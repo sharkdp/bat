@@ -8,6 +8,8 @@
 
 ## Other
 
+- CI: pin GitHub Actions to commit SHAs and declare workflow permissions, see #3881 (@Totara-thib)
+
 ## Syntaxes
 
 ## Themes
