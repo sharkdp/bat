@@ -1,0 +1,32 @@
+# Plumber overlay: inherits every control from the CLI's built-in
+# baseline, only the differences for this repo are written here.
+# Run 'plumber config resolve' to see the full effective config.
+extends: plumber:default
+version: '2.0'
+
+github:
+  controls:
+    githubActionMustComeFromAuthorizedSources:
+      # Keep the curated default list and trust the toolchain, release
+      # and winget actions this repo already uses on top of it.
+      includePlumberDefaults: true
+      trustedGithubActions:
+        - dtolnay/rust-toolchain
+        - softprops/action-gh-release
+        - vedantmgoyal9/winget-releaser
+        # Called by winget-releaser's own action, not by these workflows.
+        - cargo-bins/cargo-binstall
+
+    # Off: the finding is the rustup bootstrap inside rust-toolchain,
+    # which fetches sh.rustup.rs only on a runner without rustup. The
+    # GitHub-hosted images used here ship it, so that fetch never runs
+    # in this CI. The alternative is replacing the action with rustup
+    # calls in six jobs.
+    actionsMustNotExecuteMutableRemoteCode:
+      enabled: false
+
+    # Off until the release tags are covered by a tag ruleset (a new
+    # tag ruleset on v* under Settings > Rules > Rulesets). Delete this
+    # block once it exists and the check comes back on.
+    tagMustBeProtected:
+      enabled: false
