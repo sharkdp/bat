@@ -5,6 +5,7 @@
 ## Bugfixes
 
 - Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
+- Fix `--line-range -N:` including one extra line when another range has a larger offset from the end, see #4147 (@thejesh23)
 
 ## Other
 
