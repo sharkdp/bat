@@ -18,6 +18,8 @@ use std::io::{self, BufRead, Write};
 use std::mem;
 
 use clircle::{Clircle, Identifier};
+use content_inspector::ContentType;
+use encoding_rs::{UTF_16BE, UTF_16LE};
 
 pub struct Controller<'a> {
     config: &'a Config<'a>,
@@ -167,12 +169,10 @@ impl Controller<'_> {
                 crate::input::OpenedInputKind::OrdinaryFile(ref path) => {
                     let diff = get_git_diff(path);
 
-                    // Skip files without Git modifications
+                    // Skip files without Git modifications, and files for which
+                    // there is no Git information (untracked, outside a repository)
                     if self.config.visible_lines.diff_mode()
-                        && diff
-                            .as_ref()
-                            .map(|changes| changes.is_empty())
-                            .unwrap_or(false)
+                        && diff.as_ref().is_none_or(|changes| changes.is_empty())
                     {
                         return Ok(());
                     }
@@ -190,6 +190,14 @@ impl Controller<'_> {
         };
 
         let mut printer: Box<dyn Printer> = if self.config.loop_through {
+            if self.config.language.is_some() {
+                self.assets.get_syntax(
+                    self.config.language,
+                    self.config.fallback_syntax,
+                    &mut opened_input,
+                    &self.config.syntax_mapping,
+                )?;
+            }
             Box::new(SimplePrinter::new(self.config))
         } else {
             Box::new(InteractivePrinter::new(
@@ -280,9 +288,21 @@ impl Controller<'_> {
                     // line counter for empty lines (content-free lines that contain
                     // only the line terminator).
                     if self.config.number_nonblank
-                        && current_line_buffer
-                            .iter()
-                            .all(|&b| b == b'\r' || b == b'\n')
+                        && match reader.content_type {
+                            Some(ContentType::UTF_16LE) => UTF_16LE
+                                .decode_with_bom_removal(&current_line_buffer)
+                                .0
+                                .trim_end_matches(['\r', '\n'])
+                                .is_empty(),
+                            Some(ContentType::UTF_16BE) => UTF_16BE
+                                .decode_with_bom_removal(&current_line_buffer)
+                                .0
+                                .trim_end_matches(['\r', '\n'])
+                                .is_empty(),
+                            _ => current_line_buffer
+                                .iter()
+                                .all(|&b| b == b'\r' || b == b'\n'),
+                        }
                     {
                         buffered_lines
                             .push_back((mem::take(&mut current_line_buffer), current_line_number));
