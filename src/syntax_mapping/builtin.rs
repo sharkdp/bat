@@ -5,6 +5,105 @@ use once_cell::sync::Lazy;
 
 use crate::syntax_mapping::{make_glob_matcher, Case, MappingTarget};
 
+/// A builtin syntax mapping rule paired with a fast compile-time matcher or
+/// prefilter so common paths avoid compiling regex-backed `GlobMatcher`s.
+pub(crate) struct BuiltinMapping {
+    pub(crate) fast: FastMatcher,
+    pub(crate) glob: Lazy<Option<GlobMatcher>>,
+    pub(crate) target: MappingTarget<'static>,
+}
+
+/// Fast-path matcher / prefilter generated at build time for builtin rules.
+///
+/// All string slices stored here are guaranteed to be pure ASCII, matching
+/// `globset`'s `(?-u)` ASCII-only case folding semantics.
+pub(crate) enum FastMatcher {
+    Exact(&'static str, Case),
+    Extension(&'static str, Case),
+    LiteralPath(&'static str, Case),
+    Prefilter {
+        required_sub: &'static str,
+        required_suffix: &'static str,
+        case: Case,
+    },
+}
+
+#[inline]
+fn eq_bytes(candidate: &[u8], pattern: &[u8], case: Case) -> bool {
+    match case {
+        Case::Sensitive => candidate == pattern,
+        Case::Insensitive => candidate.eq_ignore_ascii_case(pattern),
+    }
+}
+
+#[inline]
+fn ends_with_bytes(candidate: &[u8], suffix: &[u8], case: Case) -> bool {
+    let Some(tail) = candidate
+        .len()
+        .checked_sub(suffix.len())
+        .map(|start| &candidate[start..])
+    else {
+        return false;
+    };
+    eq_bytes(tail, suffix, case)
+}
+
+#[inline]
+fn contains_bytes(candidate: &[u8], needle: &[u8], case: Case) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    match case {
+        Case::Sensitive => candidate.windows(needle.len()).any(|w| w == needle),
+        Case::Insensitive => candidate
+            .windows(needle.len())
+            .any(|w| w.eq_ignore_ascii_case(needle)),
+    }
+}
+
+impl FastMatcher {
+    /// Returns `Some(true)` on a definitive match, `Some(false)` when no
+    /// candidate can possibly match, or `None` when the full `GlobMatcher`
+    /// must be evaluated.
+    #[inline]
+    pub(crate) fn quick_match(&self, candidates: &[&[u8]]) -> Option<bool> {
+        match *self {
+            Self::Exact(lit, case) | Self::LiteralPath(lit, case) => {
+                let pat = lit.as_bytes();
+                Some(candidates.iter().any(|c| eq_bytes(c, pat, case)))
+            }
+            Self::Extension(ext, case) => {
+                let pat = ext.as_bytes();
+                Some(
+                    candidates
+                        .iter()
+                        .any(|c| ends_with_bytes(c, pat, case) && !c.contains(&b'/')),
+                )
+            }
+            Self::Prefilter {
+                required_sub,
+                required_suffix,
+                case,
+            } => {
+                if required_sub.is_empty() && required_suffix.is_empty() {
+                    return None;
+                }
+                let sub = required_sub.as_bytes();
+                let suf = required_suffix.as_bytes();
+                let maybe_matches = candidates.iter().any(|c| {
+                    (suf.is_empty() || ends_with_bytes(c, suf, case))
+                        && (sub.is_empty() || contains_bytes(c, sub, case))
+                });
+                if maybe_matches {
+                    None
+                } else {
+                    Some(false)
+                }
+            }
+        }
+    }
+}
+
 // Static syntax mappings generated from /src/syntax_mapping/builtins/ by the
 // build script (/build/syntax_mapping.rs).
 include!(concat!(

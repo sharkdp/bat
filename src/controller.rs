@@ -102,10 +102,35 @@ impl Controller<'_> {
             clircle::Identifier::stdout()
         };
 
+        // Buffer owned stdout/pager writes to avoid per-line/per-token syscalls
+        // and repeated stdout mutex locking.
+        const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
+        let mut buffered_stdout: Option<io::BufWriter<io::StdoutLock<'_>>> = None;
+        #[cfg(feature = "paging")]
+        let mut buffered_pager: Option<io::BufWriter<&mut std::process::ChildStdin>> = None;
+
         let mut writer = match (output_handle, &mut output_type_opt) {
             (Some(OutputHandle::FmtWrite(w)), _) => OutputHandle::FmtWrite(w),
             (Some(OutputHandle::IoWrite(w)), _) => OutputHandle::IoWrite(w),
-            (None, Some(ot)) => ot.handle()?,
+            (None, Some(OutputType::Stdout(stdout))) => {
+                let buf = buffered_stdout.insert(io::BufWriter::with_capacity(
+                    OUTPUT_BUFFER_CAPACITY,
+                    stdout.lock(),
+                ));
+                OutputHandle::IoWrite(buf)
+            }
+            #[cfg(feature = "paging")]
+            (None, Some(OutputType::Pager(command))) => {
+                let stdin = command
+                    .stdin
+                    .as_mut()
+                    .ok_or("Could not open stdin for pager")?;
+                let buf = buffered_pager
+                    .insert(io::BufWriter::with_capacity(OUTPUT_BUFFER_CAPACITY, stdin));
+                OutputHandle::IoWrite(buf)
+            }
+            #[cfg(feature = "paging")]
+            (None, Some(ot @ OutputType::BuiltinPager(_))) => ot.handle()?,
             (None, None) => unreachable!("No output handle and no output type available"),
         };
         let mut no_errors: bool = true;
@@ -119,7 +144,8 @@ impl Controller<'_> {
             } else {
                 // Use dummy stdin since stdin is actually not used (#1902)
                 self.print_input(input, &mut writer, io::empty(), identifier, is_first)
-            };
+            }
+            .and_then(|()| writer.flush());
             if let Err(error) = result {
                 match writer {
                     // It doesn't make much sense to send errors straight to stderr if the user
@@ -128,7 +154,11 @@ impl Controller<'_> {
                     OutputHandle::IoWrite(ref mut writer) => {
                         if attached_to_pager {
                             handle_error(&error, writer);
+                            let _ = writer.flush();
                         } else {
+                            // Flush any buffered stdout before printing errors to stderr
+                            // so output ordering stays consistent.
+                            let _ = writer.flush();
                             handle_error(&error, &mut stderr.lock());
                         }
                     }
@@ -322,7 +352,7 @@ impl Controller<'_> {
                 continue;
             }
 
-            let Some((line, line_nr)) = buffered_lines.pop_front() else {
+            let Some((mut line, line_nr)) = buffered_lines.pop_front() else {
                 break;
             };
 
@@ -366,6 +396,12 @@ impl Controller<'_> {
                 RangeCheckResult::AfterLastRange => {
                     break;
                 }
+            }
+
+            // Reuse the popped line buffer to avoid a heap allocation per line.
+            if current_line_buffer.capacity() == 0 {
+                line.clear();
+                current_line_buffer = line;
             }
         }
         Ok(())
