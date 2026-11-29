@@ -139,6 +139,12 @@ pub fn get_pager_executable(config_pager: Option<&str>) -> Option<String> {
         })
 }
 
+/// Splits a line of arguments, e.g. from the config file, by the rules of the pager command.
+#[cfg(all(feature = "minimal-application", feature = "paging"))]
+pub fn split_arguments(line: &str) -> Result<Vec<String>, shell_words::ParseError> {
+    crate::pager::split_command(line)
+}
+
 #[test]
 fn default_config_should_include_all_lines() {
     use crate::line_range::MaxBufferedLineNumber;
