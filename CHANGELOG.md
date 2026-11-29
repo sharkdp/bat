@@ -8,6 +8,8 @@
 
 ## Other
 
+- Speed up builtin syntax mapping with compile-time fast matchers/prefilters, lazily deserialize integrated themes, buffer owned stdout/pager writes, and reuse line buffers, see #4165 (@alexander-src)
+
 ## Syntaxes
 
 ## Themes
