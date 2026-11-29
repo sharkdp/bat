@@ -148,7 +148,7 @@ fn get_args_from_str(content: &str) -> Result<Vec<OsString>, shell_words::ParseE
         .map(|line| line.trim())
         .filter(|line| !line.is_empty())
         .filter(|line| !line.starts_with('#'))
-        .map(shell_words::split)
+        .map(bat::config::split_arguments)
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(args_per_line
@@ -203,6 +203,15 @@ fn quotes() {
     assert_eq!(
         vec!["--theme", "Sublime Snazzy"],
         get_args_from_str("--theme \"Sublime Snazzy\"").unwrap()
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_paths_keep_backslashes() {
+    assert_eq!(
+        vec![r"--pager=C:\tools\less.exe", "--paging=always"],
+        get_args_from_str(r"--pager=C:\tools\less.exe --paging=always").unwrap()
     );
 }
 
