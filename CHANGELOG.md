@@ -4,6 +4,8 @@
 
 ## Bugfixes
 
+- Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
+
 ## Other
 
 ## Syntaxes
