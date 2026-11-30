@@ -2,7 +2,7 @@
 
 ## Features
 
-- Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #PRNUM (@Harp404)
+- Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 
 ## Bugfixes
 
