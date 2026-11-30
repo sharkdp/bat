@@ -256,6 +256,25 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_python_tool_configs_to_ini() {
+        let map = SyntaxMapping::new();
+
+        // each of these is read with Python's configparser
+        for path in [
+            "/path/to/.flake8",
+            "/home/user/.pypirc",
+            "/home/user/.config/pip/pip.conf",
+            "/etc/pip.conf",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("INI")),
+                "{path} should map to INI"
+            );
+        }
+    }
+
+    #[test]
     fn all_fixed_builtin_mappings_can_compile() {
         let map = SyntaxMapping::new();
 
