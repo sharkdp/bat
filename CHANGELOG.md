@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add repeatable `--pager-arg` options to extend pager arguments without replacing the configured command, see #3941 (@Matei02355)
 
 ## Bugfixes
 
