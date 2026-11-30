@@ -2,6 +2,8 @@
 
 ## Features
 
+- Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #PRNUM (@Harp404)
+
 ## Bugfixes
 
 - Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
