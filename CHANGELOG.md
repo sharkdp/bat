@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add a `highlight-indicator` style component for text markers beside highlighted lines, see #3940 (@Matei02355)
 
 ## Bugfixes
 
