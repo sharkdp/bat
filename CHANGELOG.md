@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add `--max-bytes` (`--head`) to bound reads before line buffering, see #3947 (@Matei02355)
 
 ## Bugfixes
 
