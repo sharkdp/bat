@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add header components for absolute paths, modification times, and permissions, see #3950 (@Matei02355)
 
 ## Bugfixes
 
