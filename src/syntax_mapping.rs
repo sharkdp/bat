@@ -275,6 +275,25 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_dot_ignore_to_git_ignore() {
+        let map = SyntaxMapping::new();
+
+        // `.ignore` (ripgrep, fd) uses the .gitignore syntax, like the other
+        // ignore dotfiles
+        for path in [
+            "/path/to/.ignore",
+            "/path/to/.dockerignore",
+            "/path/to/.rgignore",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Git Ignore")),
+                "{path} should map to Git Ignore"
+            );
+        }
+    }
+
+    #[test]
     fn all_fixed_builtin_mappings_can_compile() {
         let map = SyntaxMapping::new();
 
