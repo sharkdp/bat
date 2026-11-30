@@ -111,8 +111,8 @@ pub struct Config<'a> {
     /// Whether or not to strip ANSI escape codes from the input
     pub strip_ansi: StripAnsiMode,
 
-    /// Substitute terminal-active and spoofing-relevant bytes; implies strip_ansi.
-    pub sanitize: StripAnsiMode,
+    /// Substitute terminal-active and spoofing-relevant bytes; overrides strip_ansi.
+    pub sanitize: bool,
 
     /// Whether or not to produce no output when input is empty
     pub quiet_empty: bool,
@@ -137,6 +137,12 @@ pub fn get_pager_executable(config_pager: Option<&str>) -> Option<String> {
                 None
             }
         })
+}
+
+/// Splits a line of arguments, e.g. from the config file, by the rules of the pager command.
+#[cfg(all(feature = "minimal-application", feature = "paging"))]
+pub fn split_arguments(line: &str) -> Result<Vec<String>, shell_words::ParseError> {
+    crate::pager::split_command(line)
 }
 
 #[test]
