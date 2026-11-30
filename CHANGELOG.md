@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add `changes-highlight` style for whole-line highlighting of Git changes, see #3946 (@Matei02355)
 
 ## Bugfixes
 
