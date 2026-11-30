@@ -21,9 +21,11 @@ pub fn assets_from_cache_or_binary(
     config_dir: &Path,
     cache_dir: &Path,
 ) -> Result<HighlightingAssets> {
-    if use_custom_assets {
-        ensure_cache_built(config_dir, cache_dir);
+    if !use_custom_assets {
+        return Ok(HighlightingAssets::from_binary());
     }
+
+    ensure_cache_built(config_dir, cache_dir);
 
     if let Some(metadata) = AssetsMetadata::load_from_folder(cache_dir)? {
         if !metadata.is_compatible_with(crate_version!()) {
@@ -41,12 +43,8 @@ pub fn assets_from_cache_or_binary(
         }
     }
 
-    let custom_assets = if use_custom_assets {
-        HighlightingAssets::from_cache(cache_dir).ok()
-    } else {
-        None
-    };
-    Ok(custom_assets.unwrap_or_else(HighlightingAssets::from_binary))
+    Ok(HighlightingAssets::from_cache(cache_dir)
+        .unwrap_or_else(|_| HighlightingAssets::from_binary()))
 }
 
 fn clear_asset(path: PathBuf, description: &str) -> Result<()> {
@@ -76,7 +74,15 @@ fn ensure_cache_built(config_dir: &Path, cache_dir: &Path) {
     }
 
     eprintln!("bat: custom themes or syntaxes found, building cache ...");
-    if let Err(err) = bat::assets::build(config_dir, true, false, cache_dir, crate_version!()) {
+    let mut progress = io::stderr();
+    if let Err(err) = bat::assets::build(
+        config_dir,
+        true,
+        false,
+        cache_dir,
+        crate_version!(),
+        &mut progress,
+    ) {
         eprintln!("bat: automatic cache build failed ({err}), falling back to integrated assets.");
     }
 }
@@ -98,11 +104,9 @@ fn custom_sources_exist(config_dir: &Path) -> bool {
 
 #[cfg(feature = "build-assets")]
 fn dir_has_files(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| entry.ok())
-                .any(|entry| entry.path().is_file())
-        })
-        .unwrap_or(false)
+    walkdir::WalkDir::new(dir)
+        .follow_links(true)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+        .any(|entry| entry.path().is_file())
 }

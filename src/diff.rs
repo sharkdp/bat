@@ -40,13 +40,31 @@ fn collect_changes_from_hunks(hunks: HunkIter) -> Option<LineChanges> {
     Some(changes)
 }
 
+// The repository config can define filter commands and must not be trusted.
+fn is_not_repository_config(meta: &gix::config::file::Metadata) -> bool {
+    meta.source.kind() != gix::config::source::Kind::Repository
+}
+
 pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
     let filepath_absolute = filename.canonicalize().ok()?;
-    let repository = gix::discover(filepath_absolute.parent().ok()?).ok()?;
+    let mut trust_map = gix::sec::trust::Mapping::<gix::open::Options>::default();
+    trust_map.full = trust_map
+        .full
+        .filter_config_section(is_not_repository_config);
+    trust_map.reduced = trust_map
+        .reduced
+        .filter_config_section(is_not_repository_config);
+    let repository = gix::ThreadSafeRepository::discover_opts(
+        filepath_absolute.parent().ok()?,
+        Default::default(),
+        trust_map,
+    )
+    .ok()?
+    .to_thread_local();
     let repo_path_absolute = repository.workdir()?.canonicalize().ok()?;
-    let filepath_relative_to_repo = gix::path::to_unix_separators_on_windows(gix::path::into_bstr(
-        filepath_absolute.strip_prefix(&repo_path_absolute).ok()?,
-    ));
+    let filepath_relative_to_repo = gix::path::to_unix_separators_on_windows(
+        gix::path::into_bstr(filepath_absolute.strip_prefix(&repo_path_absolute).ok()?).ok()?,
+    );
     let index = repository.index_or_load_from_head_or_empty().ok()?;
     let index_entry = index.entry_by_path(filepath_relative_to_repo.as_ref())?;
     let mut cache = repository
@@ -132,6 +150,32 @@ mod tests {
     }
 
     #[test]
+    fn diff_is_calculated_in_sha256_repository() {
+        let dir = tempfile::tempdir().expect("can create temporary directory");
+        let repo = dir.path();
+        let init = Command::new("git")
+            .args(["init", "--object-format=sha256"])
+            .current_dir(repo)
+            .output()
+            .expect("git command can run");
+        if !init.status.success() {
+            eprintln!("skipping: git does not support sha256 repositories");
+            return;
+        }
+        git(repo, &["config", "user.email", "test@test.test"]);
+        git(repo, &["config", "user.name", "Test"]);
+        let filepath = repo.join("file.txt");
+        std::fs::write(&filepath, "file\n").expect("can write file");
+        git(repo, &["add", "file.txt"]);
+        git(repo, &["commit", "-m", "initial"]);
+
+        std::fs::write(&filepath, "file\nline 2 added\n").expect("can write file");
+
+        let changes = get_git_diff(&filepath).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Added));
+    }
+
+    #[test]
     fn diff_is_calculated_against_index() {
         let repo = setup_repo();
         let file = create_and_track_file(&repo, "file.txt");
@@ -177,6 +221,38 @@ mod tests {
         changes = get_git_diff(&file).expect("multiple changes");
         assert_eq!(changes.get(&1), Some(&LineChange::RemovedAbove));
         assert_eq!(changes.get(&2), Some(&LineChange::Added));
+    }
+
+    #[test]
+    fn diff_is_calculated_in_cone_sparse_checkout() {
+        let repo = setup_repo();
+        let file = create_and_track_file(&repo, "file.txt");
+        std::fs::write(&file, "changed\n").expect("can write file");
+
+        git(repo.path(), &["sparse-checkout", "set", "--cone"]);
+        let changes = get_git_diff(&file).expect("one change in sparse checkout");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+
+        git(repo.path(), &["sparse-checkout", "disable"]);
+        let changes = get_git_diff(&file).expect("one change after sparse checkout");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn filter_from_repository_config_is_not_executed() {
+        let repo = setup_repo();
+        let file = create_and_track_file(&repo, "file.txt");
+        let marker = repo.path().join("marker");
+        let clean = format!("touch '{}'; cat", marker.display());
+        git(repo.path(), &["config", "filter.marker.clean", &clean]);
+        std::fs::write(repo.path().join(".gitattributes"), "* filter=marker\n")
+            .expect("can write file");
+        std::fs::write(&file, "file\nline 2 added\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Added));
+        assert!(!marker.exists());
     }
 
     #[test]
