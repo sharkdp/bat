@@ -2,7 +2,7 @@
 
 ## Features
 
-- Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #PRNUM (@Harp404)
+- Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 
 ## Bugfixes
 
