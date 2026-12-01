@@ -294,6 +294,20 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_json_tool_configs_to_json() {
+        let map = SyntaxMapping::new();
+
+        // neither has an extension, and both tools read them as JSON
+        for path in ["/path/to/.jshintrc", "/path/to/.watchmanconfig"] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("JSON")),
+                "{path} should map to JSON"
+            );
+        }
+    }
+
+    #[test]
     fn all_fixed_builtin_mappings_can_compile() {
         let map = SyntaxMapping::new();
 
