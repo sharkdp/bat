@@ -4,6 +4,7 @@
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
+- Map `composer.lock` and `deno.lock` to JSON syntax highlighting, see #4179 (@shreyanshj10)
 
 ## Bugfixes
 
