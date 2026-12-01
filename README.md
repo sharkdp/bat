@@ -702,6 +702,15 @@ For `less` 530 or newer, it should work out of the box.
 The `-S`/`--chop-long-lines` option is added when `bat`'s `-S`/`--chop-long-lines` option is used. This tells `less`
 to truncate any lines larger than the terminal width.
 
+By default, `bat` wraps long lines before passing them to the pager. To let `less`
+wrap file contents when the terminal is resized, use:
+
+```sh
+bat --wrap=never --paging=always --pager='less -R' FILE
+```
+
+Horizontal grid lines still use the terminal width from when `bat` started.
+
 ### Indentation
 
 `bat` expands tabs to 4 spaces by itself, not relying on the pager. To change this, simply add the
