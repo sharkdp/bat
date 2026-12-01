@@ -65,6 +65,15 @@ function __bat_no_excl_args
         -l list-languages -l list-themes
 end
 
+function __bat_complete_quiet_empty
+    __bat_no_excl_args; and not __fish_seen_argument \
+        -l cache-dir -l completion -l diagnostics -l generate-config-file
+    or return 1
+
+    # Match -L in a short-option group before any option that takes a value.
+    not string match -rq -- '^-[^-Hlmr]*L' (commandline -opc)[2..]
+end
+
 # Returns true if the 'cache' subcommand is seen without any exclusive arguments.
 function __bat_cache_no_excl
     __bat_cache_subcommand; and not __fish_seen_argument \
@@ -160,7 +169,7 @@ complete -c $bat -l config-file -f -d "Display location of configuration file" -
 complete -c $bat -l decorations -x -a "$decorations_opts" -d "When to use --style decorations" -n __bat_no_excl_args
 
 complete -c $bat -l diagnostic -d "Print diagnostic info for bug reports" -n __fish_is_first_arg
-complete -c $bat -l quiet-empty -d "Do not produce any output when the input is empty" -n __bat_no_excl_args
+complete -c $bat -l quiet-empty -d "Do not produce any output when the input is empty" -n __bat_complete_quiet_empty
 
 complete -c $bat -s d -l diff -d "Only show lines with Git changes" -n __bat_no_excl_args
 
