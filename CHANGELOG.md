@@ -2,7 +2,7 @@
 
 ## Features
 
-- Map `.jshintrc` and `.watchmanconfig` to JSON syntax highlighting, see #PRNUM (@Harp404)
+- Map `.jshintrc` and `.watchmanconfig` to JSON syntax highlighting, see #4174 (@Harp404)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 
