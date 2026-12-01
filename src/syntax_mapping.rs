@@ -376,6 +376,44 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_python_tool_configs_to_ini() {
+        let map = SyntaxMapping::new();
+
+        // each of these is read with Python's configparser
+        for path in [
+            "/path/to/.flake8",
+            "/home/user/.pypirc",
+            "/home/user/.config/pip/pip.conf",
+            "/etc/pip.conf",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("INI")),
+                "{path} should map to INI"
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_mappings_map_dot_ignore_to_git_ignore() {
+        let map = SyntaxMapping::new();
+
+        // `.ignore` (ripgrep, fd) uses the .gitignore syntax, like the other
+        // ignore dotfiles
+        for path in [
+            "/path/to/.ignore",
+            "/path/to/.dockerignore",
+            "/path/to/.rgignore",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Git Ignore")),
+                "{path} should map to Git Ignore"
+            );
+        }
+    }
+
+    #[test]
     fn all_mapping_patterns_matches_all_mappings() {
         let mut map = SyntaxMapping::new();
         map.insert("*.myext", MappingTarget::MapTo("Rust")).unwrap();
