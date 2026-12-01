@@ -1,0 +1,6 @@
+# conda reads its YAML configuration from .condarc, and from a file named
+# condarc without an extension in its configuration directories, such as
+# /etc/conda, ~/.config/conda and ~/.conda.
+# https://docs.conda.io/projects/conda/en/stable/user-guide/configuration/use-condarc.html
+[mappings]
+"YAML" = [".condarc", "**/conda/condarc", "**/.conda/condarc"]
