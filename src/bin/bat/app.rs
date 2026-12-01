@@ -103,7 +103,11 @@ impl App {
             let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
                 Some("always") => true,
                 Some("never") => false,
-                _ => interactive_output, // auto: use color if interactive
+                // auto: use color if interactive, unless NO_COLOR is set
+                _ => {
+                    interactive_output
+                        && (!env_no_color() || matches.get_flag("force-colorization"))
+                }
             };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
