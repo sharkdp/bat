@@ -7,7 +7,7 @@
 
 ## Bugfixes
 
-- Allow `--quiet-empty` to be completed alongside other options in Fish, see #TBD (@zxx060204)
+- Allow `--quiet-empty` to be completed alongside other options in Fish, see #4178 (@zxx060204)
 - Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
 
 ## Other
