@@ -12,6 +12,8 @@
 
 ## Other
 
+- Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
+
 ## Syntaxes
 
 ## Themes

@@ -30,7 +30,6 @@ use crate::config::system_config_file;
 
 use assets::{assets_from_cache_or_binary, clear_assets};
 use directories::PROJECT_DIRS;
-use globset::GlobMatcher;
 
 use bat::{
     config::Config,
@@ -86,14 +85,14 @@ fn run_cache_subcommand(
 
 fn get_syntax_mapping_to_paths<'r, 't, I>(mappings: I) -> HashMap<&'t str, Vec<String>>
 where
-    I: IntoIterator<Item = (&'r GlobMatcher, &'r MappingTarget<'t>)>,
+    I: IntoIterator<Item = (&'r str, &'r MappingTarget<'t>)>,
     't: 'r, // target text outlives rule
 {
     let mut map = HashMap::new();
-    for mapping in mappings {
-        if let (matcher, MappingTarget::MapTo(s)) = mapping {
+    for (pattern, target) in mappings {
+        if let MappingTarget::MapTo(s) = target {
             let globs = map.entry(*s).or_insert_with(Vec::new);
-            globs.push(matcher.glob().glob().into());
+            globs.push(pattern.into());
         }
     }
     map
@@ -131,7 +130,8 @@ pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Re
 
     languages.sort_by_key(|lang| lang.name.to_uppercase());
 
-    let configured_languages = get_syntax_mapping_to_paths(config.syntax_mapping.all_mappings());
+    let configured_languages =
+        get_syntax_mapping_to_paths(config.syntax_mapping.all_mapping_patterns());
 
     for lang in &mut languages {
         if let Some(additional_paths) = configured_languages.get(lang.name.as_str()) {
