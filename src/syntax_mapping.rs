@@ -256,6 +256,20 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_json_lockfiles_to_json() {
+        let map = SyntaxMapping::new();
+
+        // Composer and Deno write their lockfiles as plain JSON under a .lock name
+        for path in ["/path/to/composer.lock", "/path/to/deno.lock"] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("JSON")),
+                "{path} should map to JSON"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_python_tool_configs_to_ini() {
         let map = SyntaxMapping::new();
 
