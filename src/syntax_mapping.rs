@@ -225,8 +225,12 @@ mod tests {
     fn builtin_mappings_map_clang_tooling_config_to_yaml() {
         let map = SyntaxMapping::new();
 
-        // clang-tidy uses the same YAML configuration format as clang-format
-        for path in ["/path/to/.clang-format", "/path/to/.clang-tidy"] {
+        // clang-tidy and clangd use YAML configuration files, like clang-format
+        for path in [
+            "/path/to/.clang-format",
+            "/path/to/.clang-tidy",
+            "/path/to/.clangd",
+        ] {
             assert_eq!(
                 map.get_syntax_for(path),
                 Some(MappingTarget::MapTo("YAML")),
