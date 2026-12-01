@@ -193,6 +193,22 @@ impl<'a> SyntaxMapping<'a> {
             .filter_map(|entry| entry.glob.as_ref().map(|glob| (glob, &entry.target)))
     }
 
+    /// Returns an iterator over all mapping glob pattern strings and targets
+    /// without forcing regex compilation for static builtin rules.
+    #[doc(hidden)]
+    pub fn all_mapping_patterns(&self) -> impl Iterator<Item = (&str, &MappingTarget<'a>)> {
+        self.custom_mappings()
+            .iter()
+            .map(|(matcher, target)| (matcher.glob().glob(), target))
+            .chain(BUILTIN_MAPPINGS.iter().filter_map(|entry| {
+                let pattern = match entry.pattern {
+                    Some(pattern) => pattern,
+                    None => entry.glob.as_ref()?.glob().glob(),
+                };
+                Some((pattern, &entry.target))
+            }))
+    }
+
     /// Returns all user-defined mappings.
     pub fn custom_mappings(&self) -> &[(GlobMatcher, MappingTarget<'a>)] {
         &self.custom_mappings
@@ -357,6 +373,21 @@ mod tests {
                 "{path} should map to YAML"
             );
         }
+    }
+
+    #[test]
+    fn all_mapping_patterns_matches_all_mappings() {
+        let mut map = SyntaxMapping::new();
+        map.insert("*.myext", MappingTarget::MapTo("Rust")).unwrap();
+        let via_patterns: Vec<(&str, MappingTarget<'_>)> = map
+            .all_mapping_patterns()
+            .map(|(pat, target)| (pat, *target))
+            .collect();
+        let via_matchers: Vec<(&str, MappingTarget<'_>)> = map
+            .all_mappings()
+            .map(|(matcher, target)| (matcher.glob().glob(), *target))
+            .collect();
+        assert_eq!(via_patterns, via_matchers);
     }
 
     #[test]

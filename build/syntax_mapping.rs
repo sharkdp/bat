@@ -480,8 +480,13 @@ impl ToTokens for MappingList {
         let len = self.0.len();
         let array_items = self.0.iter().map(|(matcher, target)| {
             let fast = matcher.fast_matcher();
+            let pattern = match matcher.segments.as_slice() {
+                [MatcherSegment::Text(text)] => quote! { Some(#text) },
+                _ => quote! { None },
+            };
             quote! {
                 BuiltinMapping {
+                    pattern: #pattern,
                     fast: #fast,
                     glob: #matcher,
                     target: #target,

@@ -8,6 +8,7 @@ use crate::syntax_mapping::{make_glob_matcher, Case, MappingTarget};
 /// A builtin syntax mapping rule paired with a fast compile-time matcher or
 /// prefilter so common paths avoid compiling regex-backed `GlobMatcher`s.
 pub(crate) struct BuiltinMapping {
+    pub(crate) pattern: Option<&'static str>,
     pub(crate) fast: FastMatcher,
     pub(crate) glob: Lazy<Option<GlobMatcher>>,
     pub(crate) target: MappingTarget<'static>,
