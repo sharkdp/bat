@@ -1,2 +1,6 @@
+# `.?*ignore` needs at least one character before "ignore", so a file named
+# just `.ignore` is listed on its own. ripgrep, fd and The Silver Searcher
+# read it with the same syntax as .gitignore.
+# https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md#automatic-filtering
 [mappings]
-"Git Ignore" = [".?*ignore"]
+"Git Ignore" = [".?*ignore", ".ignore"]
