@@ -12,7 +12,7 @@ mod unix {
     pub use std::path::PathBuf;
     pub use std::process::Stdio;
     pub use std::thread;
-    pub use std::time::Duration;
+    pub use std::time::{Duration, Instant};
 
     pub use assert_cmd::assert::OutputAssertExt;
     pub use nix::pty::{openpty, OpenptyResult};
@@ -997,6 +997,27 @@ fn valued_option_in_config_can_be_overridden_on_command_line() {
 }
 
 #[test]
+fn binary_warning_prefix_follows_color_option() {
+    for (color, prefix) in [
+        ("--color=never", "[bat warning]: Binary content from"),
+        (
+            "--color=always",
+            "\x1B[33m[bat warning]\x1B[0m: Binary content from",
+        ),
+    ] {
+        bat()
+            .arg("test.binary")
+            .arg(color)
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .arg("--paging=never")
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with(prefix));
+    }
+}
+
+#[test]
 fn squeeze_blank() {
     bat()
         .arg("empty_lines.txt")
@@ -1177,6 +1198,63 @@ fn help_with_color_never() {
         .success()
         .stdout(predicate::str::contains("\x1B[").not())
         .stdout(predicate::str::contains("Usage:"));
+}
+
+#[cfg(unix)]
+#[test]
+fn help_respects_no_color_on_terminal() {
+    for help in ["-h", "--help"] {
+        for (args, no_color, colored) in [
+            (vec![], "", true),
+            (vec![], "1", false),
+            (vec!["--force-colorization"], "1", true),
+        ] {
+            let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+            let mut master = File::from(master);
+            // Keep a slave open until the output is read: macOS discards unread PTY
+            // output when the last slave closes.
+            let slave = File::from(slave);
+            let mut child = bat_raw_command()
+                // A fixed theme, because detecting the color scheme queries the terminal.
+                .args(["--paging=never", "--theme=ansi", help])
+                .args(&args)
+                .env("TERM", "xterm-256color")
+                .env("NO_COLOR", no_color)
+                .stdin(Stdio::null())
+                .stdout(slave.try_clone().unwrap())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+
+            // The help text does not fit in the PTY buffer, so it has to be read while the
+            // child is still writing it.
+            let start = Instant::now();
+            let mut stdout = Vec::new();
+            loop {
+                let exited = child.try_wait().unwrap().is_some();
+                stdout.extend(read_pty_output(&mut master));
+                if exited {
+                    break;
+                }
+                if start.elapsed() > CHILD_WAIT_TIMEOUT {
+                    child.kill().unwrap();
+                    child.wait().unwrap();
+                    panic!("bat did not exit");
+                }
+            }
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success());
+            assert!(output.stderr.is_empty());
+
+            let stdout = String::from_utf8(stdout).unwrap();
+            assert!(stdout.contains("Usage"), "{help}: {stdout:?}");
+            assert_eq!(
+                stdout.contains('\x1b'),
+                colored,
+                "{help} {args:?} NO_COLOR={no_color:?}: {stdout:?}"
+            );
+        }
+    }
 }
 
 #[cfg(unix)]
