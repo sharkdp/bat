@@ -3,7 +3,6 @@ use std::env;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::thread::available_parallelism;
 
 use crate::{
     clap_app,
@@ -104,7 +103,11 @@ impl App {
             let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
                 Some("always") => true,
                 Some("never") => false,
-                _ => interactive_output, // auto: use color if interactive
+                // auto: use color if interactive, unless NO_COLOR is set
+                _ => {
+                    interactive_output
+                        && (!env_no_color() || matches.get_flag("force-colorization"))
+                }
             };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
@@ -319,12 +322,6 @@ impl App {
         };
 
         let mut syntax_mapping = SyntaxMapping::new();
-        // start building glob matchers for builtin mappings immediately
-        // this is an appropriate approach because it's statistically likely that
-        // all the custom mappings need to be checked
-        if available_parallelism()?.get() > 1 {
-            syntax_mapping.start_offload_build_all();
-        }
 
         if let Some(values) = self.matches.get_many::<String>("ignored-suffix") {
             for suffix in values {
