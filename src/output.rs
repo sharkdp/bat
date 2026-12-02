@@ -501,19 +501,23 @@ fn agreed_rows(texts: &[String], content_widths: &[usize]) -> Option<usize> {
 }
 
 /// Suffixes `print_header` may append once the file has been inspected.
-/// A non-zero size cannot be empty. An unknown size can be any of these.
+///
+/// A non-zero size cannot be empty. Size 0 is not proof of an empty read:
+/// `/proc`, `/sys`, and fifos report size 0 and still have content, which is
+/// printed with no suffix. Those inputs use the same candidates as an unknown
+/// size, including both no suffix and `<EMPTY>`.
 #[cfg(feature = "paging")]
 fn filename_modes(size: Option<u64>) -> &'static [&'static str] {
-    match size {
-        Some(0) => &["   <EMPTY>"],
-        Some(_) => &["", "   <BINARY>", "   <UTF-16LE>", "   <UTF-16BE>"],
-        None => &[
+    if size.is_some_and(|size| size > 0) {
+        &["", "   <BINARY>", "   <UTF-16LE>", "   <UTF-16BE>"]
+    } else {
+        &[
             "",
             "   <BINARY>",
             "   <UTF-16LE>",
             "   <UTF-16BE>",
             "   <EMPTY>",
-        ],
+        ]
     }
 }
 
@@ -632,6 +636,25 @@ mod tests {
             title: &title,
             kind: Some("File"),
             size: Some(6),
+        };
+        assert_eq!(header(&style, 40, Some(file)), Some((0, 7)));
+    }
+
+    #[test]
+    fn search_header_does_not_pin_rows_when_only_the_empty_suffix_wraps() {
+        // Stat size 0 is not an empty read. "File: " plus 25 letters is one
+        // row, but appending "   <EMPTY>" wraps, so the variants disagree.
+        let style = StyleComponents::new(&[
+            StyleComponent::Grid,
+            StyleComponent::HeaderFilename,
+            StyleComponent::HeaderFilesize,
+            StyleComponent::LineNumbers,
+        ]);
+        let title = "n".repeat(25);
+        let file = LessHeaderFile {
+            title: &title,
+            kind: Some("File"),
+            size: Some(0),
         };
         assert_eq!(header(&style, 40, Some(file)), Some((0, 7)));
     }
