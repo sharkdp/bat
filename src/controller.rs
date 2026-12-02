@@ -78,10 +78,19 @@ impl Controller<'_> {
 
             let wrapping_mode = self.config.wrapping_mode;
 
+            let search_header = if self.config.loop_through {
+                None
+            } else {
+                crate::output::less_search_header(
+                    &self.config.style_components,
+                    self.config.term_width,
+                )
+            };
             output_type_opt = Some(OutputType::from_mode(
                 paging_mode,
                 wrapping_mode,
                 self.config.pager,
+                search_header,
             )?);
         }
 

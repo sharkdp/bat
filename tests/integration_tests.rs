@@ -1831,6 +1831,79 @@ fn do_not_exit_directory() {
         .failure();
 }
 
+/// `less` 632+ can keep the line-number gutter and file header out of searches.
+#[cfg(unix)]
+#[test]
+fn pager_less_skips_line_numbers_in_search() {
+    let dir = tempdir().unwrap();
+    let less_path = dir.path().join("less");
+    std::fs::write(
+        &less_path,
+        "#!/bin/sh\n\
+         if [ \"$1\" = \"--version\" ]; then\n\
+           printf 'less %s (POSIX regular expressions)\\n' \"${LESS_FAKE_VERSION:-668}\"\n\
+           exit 0\n\
+         fi\n\
+         printf 'less-args:'\n\
+         for arg in \"$@\"; do printf ' %s' \"$arg\"; done\n\
+         printf '\\n'\n\
+         exit 0\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        &less_path,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+
+    let args_for = |version: &str, extra: &[&str]| {
+        let output = bat()
+            .env("PAGER", &less_path)
+            .env("LESS_FAKE_VERSION", version)
+            .args([
+                "--paging=always",
+                "--decorations=always",
+                "--terminal-width=80",
+            ])
+            .args(extra)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).unwrap()
+    };
+
+    let numbers = args_for("668", &["--style=numbers"]);
+    assert!(
+        numbers.contains("--header=0,5"),
+        "line numbers should be a non-searchable gutter: {numbers}"
+    );
+    assert!(
+        numbers.contains("--no-search-headers"),
+        "searches should skip the gutter: {numbers}"
+    );
+
+    let full = args_for("668", &["--style=full"]);
+    assert!(
+        full.contains("--header=4,7"),
+        "file header and gutter should be excluded: {full}"
+    );
+
+    let plain = args_for("668", &["--style=plain"]);
+    assert!(
+        !plain.contains("--header="),
+        "plain output has no gutter to skip: {plain}"
+    );
+
+    let old = args_for("551", &["--style=numbers"]);
+    assert!(
+        !old.contains("--header="),
+        "less before 632 does not support --no-search-headers: {old}"
+    );
+}
+
 #[test]
 #[serial]
 fn pager_basic() {
