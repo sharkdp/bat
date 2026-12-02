@@ -1965,6 +1965,33 @@ fn pager_less_skips_line_numbers_in_search() {
         ambiguous.contains("--header=0,7"),
         "an ambiguous wrapped filename must not pin rows: {ambiguous}"
     );
+
+    // Stat size 0, but only the `<EMPTY>` suffix wraps. A real empty read uses
+    // that suffix; `/proc`, `/sys`, and fifos do not, so the rows disagree.
+    let zero_size_name = "n".repeat(25);
+    std::fs::write(files_dir.path().join(&zero_size_name), "").unwrap();
+    let zero_size = bat()
+        .current_dir(files_dir.path())
+        .env("PAGER", &less_path)
+        .env("LESS_FAKE_VERSION", "668")
+        .args([
+            "--paging=always",
+            "--decorations=always",
+            "--color=never",
+            "--terminal-width=40",
+            "--style=full",
+        ])
+        .arg(&zero_size_name)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let zero_size = String::from_utf8(zero_size).unwrap();
+    assert!(
+        zero_size.contains("--header=0,7"),
+        "a size-0 path that wraps only with <EMPTY> must not pin rows: {zero_size}"
+    );
 }
 
 #[test]
