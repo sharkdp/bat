@@ -11,6 +11,8 @@ use crate::less::{retrieve_less_version, LessVersion};
 #[cfg(feature = "paging")]
 use crate::paging::PagingMode;
 #[cfg(feature = "paging")]
+use crate::style::StyleComponents;
+#[cfg(feature = "paging")]
 use crate::wrapping::WrappingMode;
 
 #[cfg(feature = "paging")]
@@ -78,13 +80,22 @@ impl OutputType {
         paging_mode: PagingMode,
         wrapping_mode: WrappingMode,
         pager: Option<&str>,
+        search_header: Option<(usize, usize)>,
     ) -> Result<Self> {
         use self::PagingMode::*;
         Ok(match paging_mode {
-            Always => OutputType::try_pager(SingleScreenAction::Nothing, wrapping_mode, pager)?,
-            QuitIfOneScreen => {
-                OutputType::try_pager(SingleScreenAction::Quit, wrapping_mode, pager)?
-            }
+            Always => OutputType::try_pager(
+                SingleScreenAction::Nothing,
+                wrapping_mode,
+                pager,
+                search_header,
+            )?,
+            QuitIfOneScreen => OutputType::try_pager(
+                SingleScreenAction::Quit,
+                wrapping_mode,
+                pager,
+                search_header,
+            )?,
             _ => OutputType::stdout(),
         })
     }
@@ -95,6 +106,7 @@ impl OutputType {
         single_screen_action: SingleScreenAction,
         wrapping_mode: WrappingMode,
         pager_from_config: Option<&str>,
+        search_header: Option<(usize, usize)>,
     ) -> Result<Self> {
         use crate::pager::{self, PagerKind, PagerSource};
         use std::process::{Command, Stdio};
@@ -179,6 +191,19 @@ impl OutputType {
                             p.arg("--no-init");
                         }
                         _ => {}
+                    }
+                }
+
+                // less 608 added --header and 632 added --no-search-headers.
+                // Together they keep the file header and the line-number gutter
+                // out of `/` searches. Older less, and a user-supplied less
+                // command, are left unchanged.
+                if let Some(LessVersion::Less(version)) = less_version {
+                    if version >= 632 {
+                        if let Some((lines, columns)) = search_header {
+                            p.arg(format!("--header={lines},{columns}"));
+                            p.arg("--no-search-headers");
+                        }
                     }
                 }
             } else {
@@ -273,5 +298,107 @@ impl OutputHandle<'_> {
             Self::IoWrite(handle) => handle.flush().map_err(Into::into),
             Self::FmtWrite(_) => Ok(()),
         }
+    }
+}
+
+/// Lines and columns that `less --header` should keep out of searches.
+///
+/// `None` when the printed output has neither a file header nor a line-number
+/// gutter. The git change column is not included: it is drawn only for files
+/// that actually have changes, so reserving it would hide real text otherwise.
+#[cfg(feature = "paging")]
+pub(crate) fn less_search_header(
+    style: &StyleComponents,
+    term_width: usize,
+) -> Option<(usize, usize)> {
+    let lines = less_top_header_lines(style);
+    let columns = less_gutter_columns(style, term_width);
+    if lines == 0 && columns == 0 {
+        None
+    } else {
+        Some((lines, columns))
+    }
+}
+
+/// Rows printed before the first line of file content.
+#[cfg(feature = "paging")]
+fn less_top_header_lines(style: &StyleComponents) -> usize {
+    let mut lines = 0;
+    if style.grid() {
+        lines += 1;
+    }
+    if style.header() {
+        if style.header_filename() {
+            lines += 1;
+        }
+        if style.header_filesize() {
+            lines += 1;
+        }
+        if style.grid() {
+            lines += 1;
+        }
+    }
+    lines
+}
+
+/// Printable columns of the line-number gutter, including its trailing spaces
+/// and the grid border. Matches `InteractivePrinter` when the terminal is wide
+/// enough to show the panel.
+#[cfg(feature = "paging")]
+fn less_gutter_columns(style: &StyleComponents, term_width: usize) -> usize {
+    if !style.numbers() {
+        return 0;
+    }
+
+    let mut decorations = 1usize;
+    let mut widths = 4usize;
+    if style.grid() {
+        decorations += 1;
+        widths += 1;
+    }
+    // Same cutoff as `InteractivePrinter::new`: a panel that leaves fewer than
+    // five columns for content is not drawn.
+    if term_width < decorations + widths + 5 {
+        return 0;
+    }
+
+    let mut columns = 4 + 1;
+    if style.grid() {
+        columns += 2;
+    }
+    columns
+}
+
+#[cfg(all(test, feature = "paging"))]
+mod tests {
+    use super::*;
+    use crate::style::StyleComponent;
+
+    #[test]
+    fn search_header_covers_line_numbers_only() {
+        let style = StyleComponents::new(&[StyleComponent::LineNumbers]);
+        assert_eq!(less_search_header(&style, 80), Some((0, 5)));
+    }
+
+    #[test]
+    fn search_header_covers_full_style() {
+        let style = StyleComponents::new(&[
+            StyleComponent::Grid,
+            StyleComponent::HeaderFilename,
+            StyleComponent::HeaderFilesize,
+            StyleComponent::LineNumbers,
+        ]);
+        assert_eq!(less_search_header(&style, 80), Some((4, 7)));
+    }
+
+    #[test]
+    fn search_header_is_absent_for_plain_output_and_a_narrow_terminal() {
+        let plain = StyleComponents::new(&[StyleComponent::Plain]);
+        assert_eq!(less_search_header(&plain, 80), None);
+
+        // The panel is dropped on a narrow terminal, but a grid rule is still
+        // printed, so only that row is excluded from searches.
+        let numbers = StyleComponents::new(&[StyleComponent::LineNumbers, StyleComponent::Grid]);
+        assert_eq!(less_search_header(&numbers, 8), Some((1, 0)));
     }
 }
