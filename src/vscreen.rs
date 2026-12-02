@@ -84,6 +84,18 @@ struct Attributes {
     /// OFF: ^[27m
     reverse: String,
 
+    /// ON:  ^[5m (also ^[6m, rapid blink, which terminals treat the same way)
+    /// OFF: ^[25m
+    blink: String,
+
+    /// ON:  ^[8m
+    /// OFF: ^[28m
+    conceal: String,
+
+    /// ON:  ^[53m
+    /// OFF: ^[55m
+    overline: String,
+
     /// The hyperlink sequence.
     /// FORMAT: \x1B]8;{ID};{URL}\e\\
     ///
@@ -108,6 +120,9 @@ impl Attributes {
             italic: "".to_owned(),
             strike: "".to_owned(),
             reverse: "".to_owned(),
+            blink: "".to_owned(),
+            conceal: "".to_owned(),
+            overline: "".to_owned(),
             hyperlink: "".to_owned(),
         }
     }
@@ -167,6 +182,9 @@ impl Attributes {
         self.italic.clear();
         self.strike.clear();
         self.reverse.clear();
+        self.blink.clear();
+        self.conceal.clear();
+        self.overline.clear();
     }
 
     fn update_with_sgr(&mut self, parameters: &str) -> bool {
@@ -184,12 +202,18 @@ impl Attributes {
                 2 => self.dim = "\x1B[2m".to_owned(),
                 3 => self.italic = "\x1B[3m".to_owned(),
                 4 => self.underline = "\x1B[4m".to_owned(),
+                5 | 6 => self.blink = "\x1B[5m".to_owned(),
                 7 => self.reverse = "\x1B[7m".to_owned(),
+                8 => self.conceal = "\x1B[8m".to_owned(),
                 9 => self.strike = "\x1B[9m".to_owned(),
                 23 => self.italic.clear(),
                 24 => self.underline.clear(),
+                25 => self.blink.clear(),
                 27 => self.reverse.clear(),
+                28 => self.conceal.clear(),
                 29 => self.strike.clear(),
+                53 => self.overline = "\x1B[53m".to_owned(),
+                55 => self.overline.clear(),
                 22 => {
                     self.bold.clear();
                     self.dim.clear();
@@ -271,7 +295,7 @@ impl Display for Attributes {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}{}{}{}{}{}{}{}{}{}{}",
+            "{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             self.foreground,
             self.background,
             self.underlined,
@@ -282,6 +306,9 @@ impl Display for Attributes {
             self.italic,
             self.strike,
             self.reverse,
+            self.blink,
+            self.conceal,
+            self.overline,
             self.hyperlink,
         )
     }
@@ -1198,6 +1225,104 @@ mod tests {
             final_byte: "m",
         });
         assert_eq!(attrs.reverse, "");
+    }
+
+    #[test]
+    fn test_sgr_blink_is_tracked_and_cleared() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Blink on (SGR 5, and rapid blink SGR 6 which terminals treat
+        // the same way) must be tracked so it can be re-emitted.
+        for code in ["5", "6"] {
+            attrs.update(EscapeSequence::CSI {
+                raw_sequence: "\x1B[5m",
+                parameters: code,
+                intermediates: "",
+                final_byte: "m",
+            });
+            assert_eq!(attrs.blink, "\x1B[5m", "SGR {code} should set blink");
+        }
+
+        // Blink off (SGR 25) must clear it, just like reverse video (27).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[25m",
+            parameters: "25",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.blink, "");
+    }
+
+    #[test]
+    fn test_sgr_conceal_is_tracked_and_cleared() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Conceal on (SGR 8) must be tracked so it can be re-emitted.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[8m",
+            parameters: "8",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.conceal, "\x1B[8m");
+
+        // Conceal off (SGR 28) must clear it, just like reverse video (27).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[28m",
+            parameters: "28",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.conceal, "");
+    }
+
+    #[test]
+    fn test_sgr_overline_is_tracked_and_cleared() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Overline on (SGR 53) must be tracked so it can be re-emitted.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[53m",
+            parameters: "53",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.overline, "\x1B[53m");
+
+        // Overline off (SGR 55) must clear it, just like reverse video (27).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[55m",
+            parameters: "55",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.overline, "");
+    }
+
+    #[test]
+    fn test_sgr_reset_clears_blink_conceal_and_overline() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[5;8;53m",
+            parameters: "5;8;53",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.blink, "\x1B[5m");
+        assert_eq!(attrs.conceal, "\x1B[8m");
+        assert_eq!(attrs.overline, "\x1B[53m");
+
+        // SGR 0 must clear all three, like every other tracked attribute.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[0m",
+            parameters: "0",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.blink, "");
+        assert_eq!(attrs.conceal, "");
+        assert_eq!(attrs.overline, "");
     }
 
     #[test]
