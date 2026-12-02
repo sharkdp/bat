@@ -181,7 +181,7 @@ bat main.cpp | xclip
 `MANPAGER` environment variable:
 
 ```bash
-export MANPAGER="bat -plman"
+export MANPAGER="bat -plman --strip-ansi=always"
 man 2 select
 ```
 (on some older Debian or Ubuntu releases, the executable is named `batcat` instead of `bat`)
