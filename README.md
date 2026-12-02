@@ -828,7 +828,7 @@ This can be solved by creating a wrapper or adding the following function to you
 bat() {
     local index
     local args=("$@")
-    for index in $(seq 0 ${#args[@]}) ; do
+    for index in "${!args[@]}"; do
         case "${args[index]}" in
         -*) continue;;
         *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
