@@ -1856,17 +1856,19 @@ fn pager_less_skips_line_numbers_in_search() {
     )
     .unwrap();
 
-    let args_for = |version: &str, extra: &[&str]| {
+    let args_for = |version: &str, width: &str, extra: &[&str], files: &[&str]| {
         let output = bat()
             .env("PAGER", &less_path)
             .env("LESS_FAKE_VERSION", version)
             .args([
                 "--paging=always",
                 "--decorations=always",
-                "--terminal-width=80",
+                "--color=never",
+                "--terminal-width",
+                width,
             ])
             .args(extra)
-            .arg("test.txt")
+            .args(files)
             .assert()
             .success()
             .get_output()
@@ -1875,7 +1877,7 @@ fn pager_less_skips_line_numbers_in_search() {
         String::from_utf8(output).unwrap()
     };
 
-    let numbers = args_for("668", &["--style=numbers"]);
+    let numbers = args_for("668", "80", &["--style=numbers"], &["test.txt"]);
     assert!(
         numbers.contains("--header=0,5"),
         "line numbers should be a non-searchable gutter: {numbers}"
@@ -1885,22 +1887,83 @@ fn pager_less_skips_line_numbers_in_search() {
         "searches should skip the gutter: {numbers}"
     );
 
-    let full = args_for("668", &["--style=full"]);
+    let full = args_for("668", "80", &["--style=full"], &["test.txt"]);
     assert!(
         full.contains("--header=4,7"),
-        "file header and gutter should be excluded: {full}"
+        "a single file's header and gutter should be excluded: {full}"
     );
 
-    let plain = args_for("668", &["--style=plain"]);
+    let two_files = args_for("668", "80", &["--style=full"], &["test.txt", "test.txt"]);
+    assert!(
+        two_files.contains("--header=0,7"),
+        "multiple files must not pin file 1's header: {two_files}"
+    );
+    assert!(
+        !two_files.contains("--header=4,"),
+        "multiple files keep only the column freeze: {two_files}"
+    );
+
+    let plain = args_for("668", "80", &["--style=plain"], &["test.txt"]);
     assert!(
         !plain.contains("--header="),
         "plain output has no gutter to skip: {plain}"
     );
 
-    let old = args_for("551", &["--style=numbers"]);
+    let old = args_for("551", "80", &["--style=numbers"], &["test.txt"]);
     assert!(
         !old.contains("--header="),
         "less before 632 does not support --no-search-headers: {old}"
+    );
+
+    let files_dir = tempdir().unwrap();
+    let wrapped_name = "n".repeat(40);
+    std::fs::write(files_dir.path().join(&wrapped_name), "hello\n").unwrap();
+    let wrapped = bat()
+        .current_dir(files_dir.path())
+        .env("PAGER", &less_path)
+        .env("LESS_FAKE_VERSION", "668")
+        .args([
+            "--paging=always",
+            "--decorations=always",
+            "--color=never",
+            "--terminal-width=40",
+            "--style=full",
+        ])
+        .arg(&wrapped_name)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let wrapped = String::from_utf8(wrapped).unwrap();
+    assert!(
+        wrapped.contains("--header=5,7"),
+        "a filename that wraps onto two rows must be fully inside L: {wrapped}"
+    );
+
+    let ambiguous_name = "n".repeat(27);
+    std::fs::write(files_dir.path().join(&ambiguous_name), "hello\n").unwrap();
+    let ambiguous = bat()
+        .current_dir(files_dir.path())
+        .env("PAGER", &less_path)
+        .env("LESS_FAKE_VERSION", "668")
+        .args([
+            "--paging=always",
+            "--decorations=always",
+            "--color=never",
+            "--terminal-width=40",
+            "--style=full",
+        ])
+        .arg(&ambiguous_name)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let ambiguous = String::from_utf8(ambiguous).unwrap();
+    assert!(
+        ambiguous.contains("--header=0,7"),
+        "an ambiguous wrapped filename must not pin rows: {ambiguous}"
     );
 }
 

@@ -78,12 +78,26 @@ impl Controller<'_> {
 
             let wrapping_mode = self.config.wrapping_mode;
 
+            // `less --header=L` pins the first L lines for the whole session.
+            // Every file is one stream, so a non-zero L is only safe for a
+            // single input; further files would keep file 1's header on screen.
             let search_header = if self.config.loop_through {
                 None
             } else {
+                let single_file = (inputs.len() == 1).then(|| {
+                    let input = &inputs[0];
+                    crate::output::LessHeaderFile {
+                        title: input.description().title().as_str(),
+                        kind: input.description().kind().map(String::as_str),
+                        size: input.metadata.size,
+                    }
+                });
                 crate::output::less_search_header(
                     &self.config.style_components,
                     self.config.term_width,
+                    self.config.colored_output,
+                    self.config.quiet_empty,
+                    single_file,
                 )
             };
             output_type_opt = Some(OutputType::from_mode(

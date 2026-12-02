@@ -14,7 +14,7 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
-- Keep pager searches out of the file header and the line-number gutter when `less` supports `--header` and `--no-search-headers`, see #XXXX (@tonycoder-hub)
+- Keep pager searches out of the line-number gutter, and out of a single file's header, when `less` supports `--header` and `--no-search-headers`, see #XXXX (@tonycoder-hub)
 
 ## Other
 
