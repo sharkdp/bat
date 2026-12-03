@@ -14,6 +14,11 @@ impl AnsiStyle {
         AnsiStyle { attributes: None }
     }
 
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.attributes.is_none()
+    }
+
     pub fn update(&mut self, sequence: EscapeSequence) -> bool {
         match &mut self.attributes {
             Some(a) => a.update(sequence),
@@ -75,6 +80,10 @@ struct Attributes {
     /// OFF: ^[29m
     strike: String,
 
+    /// ON:  ^[7m
+    /// OFF: ^[27m
+    reverse: String,
+
     /// The hyperlink sequence.
     /// FORMAT: \x1B]8;{ID};{URL}\e\\
     ///
@@ -98,6 +107,7 @@ impl Attributes {
             underline: "".to_owned(),
             italic: "".to_owned(),
             strike: "".to_owned(),
+            reverse: "".to_owned(),
             hyperlink: "".to_owned(),
         }
     }
@@ -115,7 +125,7 @@ impl Attributes {
                 ..
             } => {
                 if command.starts_with("8;") {
-                    return self.update_with_hyperlink(raw_sequence);
+                    return self.update_with_hyperlink(command, raw_sequence);
                 }
                 /* defer to update_with_unsupported */
             }
@@ -156,6 +166,7 @@ impl Attributes {
         self.underline.clear();
         self.italic.clear();
         self.strike.clear();
+        self.reverse.clear();
     }
 
     fn update_with_sgr(&mut self, parameters: &str) -> bool {
@@ -173,8 +184,12 @@ impl Attributes {
                 2 => self.dim = "\x1B[2m".to_owned(),
                 3 => self.italic = "\x1B[3m".to_owned(),
                 4 => self.underline = "\x1B[4m".to_owned(),
+                7 => self.reverse = "\x1B[7m".to_owned(),
+                9 => self.strike = "\x1B[9m".to_owned(),
                 23 => self.italic.clear(),
                 24 => self.underline.clear(),
+                27 => self.reverse.clear(),
+                29 => self.strike.clear(),
                 22 => {
                     self.bold.clear();
                     self.dim.clear();
@@ -199,9 +214,9 @@ impl Attributes {
         false
     }
 
-    fn update_with_hyperlink(&mut self, sequence: &str) -> bool {
-        if sequence == "8;;" {
-            // Empty hyperlink ID and HREF -> end of hyperlink.
+    fn update_with_hyperlink(&mut self, command: &str, sequence: &str) -> bool {
+        // OSC 8 ; params ; URI -- an empty URI ends the hyperlink (params may be set).
+        if command.splitn(3, ';').nth(2).is_none_or(str::is_empty) {
             self.hyperlink.clear();
         } else {
             self.hyperlink.clear();
@@ -256,7 +271,7 @@ impl Display for Attributes {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}{}{}{}{}{}{}{}{}{}",
+            "{}{}{}{}{}{}{}{}{}{}{}",
             self.foreground,
             self.background,
             self.underlined,
@@ -266,6 +281,7 @@ impl Display for Attributes {
             self.underline,
             self.italic,
             self.strike,
+            self.reverse,
             self.hyperlink,
         )
     }
@@ -355,14 +371,52 @@ impl EscapeSequenceOffsets {
 /// ```
 pub struct EscapeSequenceOffsetsIterator<'a> {
     text: &'a str,
-    chars: Peekable<CharIndices<'a>>,
+    chars: Peekable<OffsetCharIndices<'a>>,
+}
+
+/// `CharIndices` over a suffix of the text, reporting indices into the whole text.
+struct OffsetCharIndices<'a> {
+    base: usize,
+    inner: CharIndices<'a>,
+}
+
+impl Iterator for OffsetCharIndices<'_> {
+    type Item = (usize, char);
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next().map(|(i, c)| (i + self.base, c))
+    }
+}
+
+/// Returns the byte index of the first sequence introducer at or after `from`,
+/// or the text length if there is none.
+fn find_sequence_introducer(text: &str, from: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut i = from;
+    while let Some(off) = bytes[i..].iter().position(|&b| b == 0x1B || b == 0xC2) {
+        i += off;
+        // ESC, or the UTF-8 encoding of an 8-bit C1 introducer (0xC2 0x9x).
+        if bytes[i] == 0x1B
+            || matches!(
+                bytes.get(i + 1),
+                Some(0x90 | 0x98 | 0x9B | 0x9D | 0x9E | 0x9F)
+            )
+        {
+            return i;
+        }
+        i += 1;
+    }
+    bytes.len()
 }
 
 impl<'a> EscapeSequenceOffsetsIterator<'a> {
     pub fn new(text: &'a str) -> EscapeSequenceOffsetsIterator<'a> {
         EscapeSequenceOffsetsIterator {
             text,
-            chars: text.char_indices().peekable(),
+            chars: OffsetCharIndices {
+                base: 0,
+                inner: text.char_indices(),
+            }
+            .peekable(),
         }
     }
 
@@ -386,8 +440,15 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
     }
 
     fn next_text(&mut self) -> Option<EscapeSequenceOffsets> {
-        self.chars_take_while(|c| !is_sequence_introducer(c))
-            .map(|(start, end)| EscapeSequenceOffsets::Text { start, end })
+        let start = self.chars.peek()?.0;
+        // Scan bytes for the next introducer, then resume char iteration there.
+        let end = find_sequence_introducer(self.text, start);
+        self.chars = OffsetCharIndices {
+            base: end,
+            inner: self.text[end..].char_indices(),
+        }
+        .peekable();
+        Some(EscapeSequenceOffsets::Text { start, end })
     }
 
     fn next_sequence(&mut self) -> Option<EscapeSequenceOffsets> {
@@ -451,69 +512,13 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
         start_sequence: usize,
         start_command: usize,
     ) -> EscapeSequenceOffsets {
-        let mut start_terminator: usize;
-        let mut end_sequence: usize;
-
-        loop {
-            // ST is BEL, ESC `\\`, or U+009C.
-            match self.chars_take_while(|c| !matches!(c, '\x07' | '\x1B' | '\u{9C}')) {
-                None => {
-                    start_terminator = self.text.len();
-                    end_sequence = start_terminator;
-                    break;
-                }
-
-                Some((_, end)) => {
-                    start_terminator = end;
-                    end_sequence = end;
-                }
-            }
-
-            match self.chars.next() {
-                Some((ti, '\x07')) => {
-                    end_sequence = ti + '\x07'.len_utf8();
-                    break;
-                }
-
-                Some((ti, '\u{9C}')) => {
-                    end_sequence = ti + '\u{9C}'.len_utf8();
-                    break;
-                }
-
-                Some((ti, '\x1B')) => {
-                    match self.chars.next() {
-                        Some((i, '\\')) => {
-                            end_sequence = i + '\\'.len_utf8();
-                            break;
-                        }
-
-                        None => {
-                            end_sequence = ti + '\x1B'.len_utf8();
-                            break;
-                        }
-
-                        _ => {
-                            // Repeat, since `\\`(anything) isn't a valid ST.
-                        }
-                    }
-                }
-
-                None => {
-                    // Prematurely ends.
-                    break;
-                }
-
-                Some((_, tc)) => {
-                    panic!("this should not be reached: char {tc:?}")
-                }
-            }
-        }
+        let start_terminator = self.take_string_body();
 
         EscapeSequenceOffsets::OSC {
             start_sequence,
             start_command,
             start_terminator,
-            end: end_sequence,
+            end: self.take_string_terminator(start_terminator),
         }
     }
 
@@ -522,50 +527,36 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
         &mut self,
         start_sequence: usize,
     ) -> Option<EscapeSequenceOffsets> {
-        let mut end_sequence: usize;
-
-        loop {
-            match self.chars_take_while(|c| !matches!(c, '\x07' | '\x1B' | '\u{9C}')) {
-                None => {
-                    end_sequence = self.text.len();
-                    break;
-                }
-                Some((_, end)) => {
-                    end_sequence = end;
-                }
-            }
-
-            match self.chars.next() {
-                Some((ti, '\x07')) => {
-                    end_sequence = ti + '\x07'.len_utf8();
-                    break;
-                }
-                Some((ti, '\u{9C}')) => {
-                    end_sequence = ti + '\u{9C}'.len_utf8();
-                    break;
-                }
-                Some((ti, '\x1B')) => match self.chars.next() {
-                    Some((i, '\\')) => {
-                        end_sequence = i + '\\'.len_utf8();
-                        break;
-                    }
-                    None => {
-                        end_sequence = ti + '\x1B'.len_utf8();
-                        break;
-                    }
-                    _ => {}
-                },
-                None => break,
-                Some((_, tc)) => {
-                    panic!("this should not be reached: char {tc:?}")
-                }
-            }
-        }
+        let start_terminator = self.take_string_body();
 
         Some(EscapeSequenceOffsets::Unknown {
             start: start_sequence,
-            end: end_sequence,
+            end: self.take_string_terminator(start_terminator),
         })
+    }
+
+    /// Consumes a string body up to BEL, ESC or U+009C and returns where it ends.
+    fn take_string_body(&mut self) -> usize {
+        match self.chars_take_while(|c| !matches!(c, '\x07' | '\x1B' | '\u{9C}')) {
+            Some((_, end)) => end,
+            None => self.text.len(),
+        }
+    }
+
+    /// Consumes a BEL, U+009C or ESC `\` terminator; any other ESC is left for the next sequence.
+    fn take_string_terminator(&mut self, start_terminator: usize) -> usize {
+        match self.chars.peek() {
+            Some(&(i, c @ ('\x07' | '\u{9C}'))) => {
+                self.chars.next();
+                i + c.len_utf8()
+            }
+            Some(&(i, '\x1B')) if self.text[i + 1..].starts_with('\\') => {
+                self.chars.next();
+                self.chars.next();
+                i + 2
+            }
+            _ => start_terminator,
+        }
     }
 
     fn next_csi(&mut self, start_sequence: usize) -> Option<EscapeSequenceOffsets> {
@@ -653,6 +644,12 @@ impl Iterator for EscapeSequenceOffsetsIterator<'_> {
             None => None,
         }
     }
+}
+
+/// Fast pre-scan for bytes that can start an ANSI/VT escape sequence.
+#[inline]
+pub(crate) fn has_ansi_introducer(s: &str) -> bool {
+    find_sequence_introducer(s, 0) < s.len()
 }
 
 /// True for ESC and the 8-bit C1 sequence introducers (DCS/SOS/CSI/OSC/PM/APC).
@@ -1112,10 +1109,10 @@ mod tests {
     fn test_sgr_attributes_do_not_leak_into_wrong_field() {
         let mut attrs = crate::vscreen::Attributes::new();
 
-        // Bold, Dim, Italic, Underline, Foreground, Background
+        // Bold, Dim, Italic, Underline, Strike, Foreground, Background
         attrs.update(EscapeSequence::CSI {
-            raw_sequence: "\x1B[1;2;3;4;31;41m",
-            parameters: "1;2;3;4;31;41",
+            raw_sequence: "\x1B[1;2;3;4;9;31;41m",
+            parameters: "1;2;3;4;9;31;41",
             intermediates: "",
             final_byte: "m",
         });
@@ -1124,6 +1121,7 @@ mod tests {
         assert_eq!(attrs.dim, "\x1B[2m");
         assert_eq!(attrs.italic, "\x1B[3m");
         assert_eq!(attrs.underline, "\x1B[4m");
+        assert_eq!(attrs.strike, "\x1B[9m");
         assert_eq!(attrs.foreground, "\x1B[31m");
         assert_eq!(attrs.background, "\x1B[41m");
 
@@ -1139,5 +1137,95 @@ mod tests {
         assert_eq!(attrs.bold, "\x1B[1m");
         assert_eq!(attrs.foreground, "\x1B[94m");
         assert_eq!(attrs.background, "\x1B[103m");
+    }
+
+    #[test]
+    fn test_sgr_strike_is_tracked_and_cleared() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Strikethrough on (SGR 9) must be tracked so it can be re-emitted.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[9m",
+            parameters: "9",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.strike, "\x1B[9m");
+
+        // Strikethrough off (SGR 29) must clear it, just like italic (23) and underline (24).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[29m",
+            parameters: "29",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.strike, "");
+    }
+
+    #[test]
+    fn test_has_ansi_introducer() {
+        use crate::vscreen::has_ansi_introducer;
+
+        assert!(!has_ansi_introducer("plain ascii text"));
+        // 0xC2 0xA9 (copyright sign) is in U+0080..U+00BF but not a C1 introducer.
+        assert!(!has_ansi_introducer("Copyright \u{00A9} 2026"));
+        assert!(!has_ansi_introducer("\u{0080}\u{008F}\u{00A0}\u{00BF}"));
+        assert!(has_ansi_introducer("\x1B[31mred\x1B[0m"));
+        assert!(has_ansi_introducer("\u{009B}31mred"));
+        for c in ['\u{90}', '\u{98}', '\u{9B}', '\u{9D}', '\u{9E}', '\u{9F}'] {
+            assert!(has_ansi_introducer(&format!("x{c}y")));
+        }
+    }
+
+    #[test]
+    fn test_sgr_reverse_is_tracked_and_cleared() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Reverse video on (SGR 7) must be tracked so it can be re-emitted.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[7m",
+            parameters: "7",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.reverse, "\x1B[7m");
+
+        // Reverse video off (SGR 27) must clear it, just like strikethrough (29).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[27m",
+            parameters: "27",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.reverse, "");
+    }
+
+    #[test]
+    fn test_osc8_hyperlink_is_tracked_and_closed() {
+        for (open, close) in [
+            ("\x1B]8;;https://example.com/\x1B\\", "\x1B]8;;\x1B\\"),
+            ("\x1B]8;;https://example.com/\x07", "\x1B]8;;\x07"),
+            (
+                "\x1B]8;id=1;https://example.com/\x1B\\",
+                "\x1B]8;id=1;\x1B\\",
+            ),
+        ] {
+            let mut style = crate::vscreen::AnsiStyle::new();
+
+            // Opening a hyperlink must be tracked so it can be re-emitted and closed.
+            for seq in EscapeSequenceIterator::new(open) {
+                assert!(style.update(seq));
+            }
+            assert_eq!(style.to_string(), open);
+            assert_eq!(style.to_reset_sequence(), "\x1B]8;;\x1B\\");
+
+            // An OSC 8 with an empty URI ends the hyperlink, so nothing is left
+            // to re-emit before the next chunk or to close after it.
+            for seq in EscapeSequenceIterator::new(close) {
+                assert!(style.update(seq));
+            }
+            assert_eq!(style.to_string(), "", "after {close:?}");
+            assert_eq!(style.to_reset_sequence(), "", "after {close:?}");
+        }
     }
 }
