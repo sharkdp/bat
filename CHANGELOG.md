@@ -14,6 +14,7 @@
 ## Other
 
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
+- Document how to write and use a local syntax highlighting definition, see #4189 (@puzi12138)
 
 ## Syntaxes
 
