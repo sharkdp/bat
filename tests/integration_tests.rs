@@ -1158,6 +1158,28 @@ fn long_help_with_highlighting() {
 }
 
 #[test]
+fn help_uses_24bit_colors_only_on_truecolor_terminals() {
+    // A theme with RGB colors, which are approximated in the 256-color palette.
+    const THEME: &str = "--theme=Monokai Extended";
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;5;"))
+            .stdout(predicate::str::contains("\x1B[38;2;").not());
+
+        bat()
+            .env("COLORTERM", "truecolor")
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;2;"))
+            .stdout(predicate::str::contains("\x1B[38;5;").not());
+    }
+}
+
+#[test]
 fn help_with_color_never() {
     bat()
         .arg("--help")
