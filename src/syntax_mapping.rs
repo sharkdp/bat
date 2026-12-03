@@ -1,4 +1,6 @@
 use std::{
+    borrow::Cow,
+    ffi::OsStr,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -34,6 +36,30 @@ fn without_verbatim_prefix(path: &Path) -> Option<PathBuf> {
     match path.strip_prefix(r"\\?\UNC\") {
         Some(rest) => Some(format!(r"\\{rest}").into()),
         None => path.strip_prefix(r"\\?\").map(PathBuf::from),
+    }
+}
+
+fn path_to_normalized_bytes(path: &OsStr) -> Option<Cow<'_, [u8]>> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(Cow::Borrowed(path.as_bytes()))
+    }
+    #[cfg(not(unix))]
+    {
+        let s = path.to_str()?;
+        let bytes = s.as_bytes();
+        if bytes.contains(&b'\\') {
+            let mut normalized = bytes.to_vec();
+            for b in &mut normalized {
+                if *b == b'\\' {
+                    *b = b'/';
+                }
+            }
+            Some(Cow::Owned(normalized))
+        } else {
+            Some(Cow::Borrowed(bytes))
+        }
     }
 }
 
@@ -102,11 +128,11 @@ impl<'a> SyntaxMapping<'a> {
     pub fn start_offload_build_all(&self) {
         let halt = Arc::clone(&self.halt_glob_build);
         thread::spawn(move || {
-            for (matcher, _) in BUILTIN_MAPPINGS.iter() {
+            for entry in BUILTIN_MAPPINGS.iter() {
                 if halt.load(Ordering::Relaxed) {
                     break;
                 }
-                Lazy::force(matcher);
+                Lazy::force(&entry.glob);
             }
         });
         // Note that this thread is not joined upon completion because there's
@@ -164,7 +190,23 @@ impl<'a> SyntaxMapping<'a> {
     ) -> impl Iterator<Item = (&'static GlobMatcher, &'static MappingTarget<'static>)> {
         BUILTIN_MAPPINGS
             .iter()
-            .filter_map(|(matcher, target)| matcher.as_ref().map(|glob| (glob, target)))
+            .filter_map(|entry| entry.glob.as_ref().map(|glob| (glob, &entry.target)))
+    }
+
+    /// Returns an iterator over all mapping glob pattern strings and targets
+    /// without forcing regex compilation for static builtin rules.
+    #[doc(hidden)]
+    pub fn all_mapping_patterns(&self) -> impl Iterator<Item = (&str, &MappingTarget<'a>)> {
+        self.custom_mappings()
+            .iter()
+            .map(|(matcher, target)| (matcher.glob().glob(), target))
+            .chain(BUILTIN_MAPPINGS.iter().filter_map(|entry| {
+                let pattern = match entry.pattern {
+                    Some(pattern) => pattern,
+                    None => entry.glob.as_ref()?.glob().glob(),
+                };
+                Some((pattern, &entry.target))
+            }))
     }
 
     /// Returns all user-defined mappings.
@@ -173,31 +215,109 @@ impl<'a> SyntaxMapping<'a> {
     }
 
     pub fn get_syntax_for(&self, path: impl AsRef<Path>) -> Option<MappingTarget<'a>> {
-        // Try matching on the file name as-is.
-        let candidate = Candidate::new(&path);
-        let simplified_path = without_verbatim_prefix(path.as_ref());
-        let candidate_simplified = simplified_path.as_ref().map(Candidate::new);
-        let candidate_filename = path.as_ref().file_name().map(Candidate::new);
-        for (glob, syntax) in self.all_mappings() {
-            if glob.is_match_candidate(&candidate)
-                || candidate_simplified
-                    .as_ref()
-                    .is_some_and(|simplified| glob.is_match_candidate(simplified))
-                || candidate_filename
-                    .as_ref()
-                    .is_some_and(|filename| glob.is_match_candidate(filename))
-            {
+        struct LazyGlobCandidates<'p> {
+            path: &'p Path,
+            simplified_path: Option<&'p Path>,
+            file_name: Option<&'p OsStr>,
+            built: Option<(Candidate<'p>, Option<Candidate<'p>>, Option<Candidate<'p>>)>,
+        }
+
+        impl<'p> LazyGlobCandidates<'p> {
+            fn is_match(&mut self, glob: &GlobMatcher) -> bool {
+                let (candidate, candidate_simplified, candidate_filename) =
+                    self.built.get_or_insert_with(|| {
+                        (
+                            Candidate::new(self.path),
+                            self.simplified_path.map(Candidate::new),
+                            self.file_name.map(Candidate::new),
+                        )
+                    });
+                glob.is_match_candidate(candidate)
+                    || candidate_simplified
+                        .as_ref()
+                        .is_some_and(|simplified| glob.is_match_candidate(simplified))
+                    || candidate_filename
+                        .as_ref()
+                        .is_some_and(|filename| glob.is_match_candidate(filename))
+            }
+        }
+
+        let path = path.as_ref();
+        let simplified_path = without_verbatim_prefix(path);
+        let file_name = path.file_name();
+        let mut glob_candidates = LazyGlobCandidates {
+            path,
+            simplified_path: simplified_path.as_deref(),
+            file_name,
+            built: None,
+        };
+
+        // User-defined mappings always take precedence over builtins.
+        for (glob, syntax) in self.custom_mappings() {
+            if glob_candidates.is_match(glob) {
                 return Some(*syntax);
             }
         }
+
+        // Fast-path builtin matching: evaluate exact names, extensions, and
+        // literal paths directly, and prefilter complex globs before compiling
+        // regex-backed `GlobMatcher`s.
+        let path_bytes = path_to_normalized_bytes(path.as_os_str());
+        let simplified_bytes = simplified_path
+            .as_deref()
+            .map(|p| path_to_normalized_bytes(p.as_os_str()));
+        let filename_bytes = file_name.map(path_to_normalized_bytes);
+
+        let can_use_fast_path = path_bytes.is_some()
+            && simplified_bytes.as_ref().is_none_or(Option::is_some)
+            && filename_bytes.as_ref().is_none_or(Option::is_some);
+
+        if can_use_fast_path {
+            let mut fast_candidates: [&[u8]; 3] = [&[]; 3];
+            let mut count = 0;
+            if let Some(Some(ref fb)) = filename_bytes {
+                fast_candidates[count] = fb.as_ref();
+                count += 1;
+            }
+            if let Some(ref pb) = path_bytes {
+                fast_candidates[count] = pb.as_ref();
+                count += 1;
+            }
+            if let Some(Some(ref sb)) = simplified_bytes {
+                fast_candidates[count] = sb.as_ref();
+                count += 1;
+            }
+            let candidates_slice = &fast_candidates[..count];
+
+            for entry in BUILTIN_MAPPINGS.iter() {
+                match entry.fast.quick_match(candidates_slice) {
+                    Some(true) => return Some(entry.target),
+                    Some(false) => continue,
+                    None => {
+                        if let Some(glob) = entry.glob.as_ref() {
+                            if glob_candidates.is_match(glob) {
+                                return Some(entry.target);
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            for (glob, syntax) in self.builtin_mappings() {
+                if glob_candidates.is_match(glob) {
+                    return Some(*syntax);
+                }
+            }
+        }
+
         // Try matching on the file name after removing an ignored suffix.
-        let file_name = path.as_ref().file_name()?;
+        let file_name = file_name?;
         self.ignored_suffixes
             .try_with_stripped_suffix(file_name, |stripped_file_name| {
                 if Path::new(stripped_file_name).file_name().is_none() {
                     return Ok(self.get_syntax_for(stripped_file_name));
                 }
-                Ok(self.get_syntax_for(path.as_ref().with_file_name(stripped_file_name)))
+                Ok(self.get_syntax_for(path.with_file_name(stripped_file_name)))
             })
             .ok()?
     }
@@ -253,6 +373,73 @@ mod tests {
                 "{path} should map to YAML"
             );
         }
+    }
+
+    #[test]
+    fn builtin_mappings_map_json_lockfiles_to_json() {
+        let map = SyntaxMapping::new();
+
+        // Composer and Deno write their lockfiles as plain JSON under a .lock name
+        for path in ["/path/to/composer.lock", "/path/to/deno.lock"] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("JSON")),
+                "{path} should map to JSON"
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_mappings_map_python_tool_configs_to_ini() {
+        let map = SyntaxMapping::new();
+
+        // each of these is read with Python's configparser
+        for path in [
+            "/path/to/.flake8",
+            "/home/user/.pypirc",
+            "/home/user/.config/pip/pip.conf",
+            "/etc/pip.conf",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("INI")),
+                "{path} should map to INI"
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_mappings_map_dot_ignore_to_git_ignore() {
+        let map = SyntaxMapping::new();
+
+        // `.ignore` (ripgrep, fd) uses the .gitignore syntax, like the other
+        // ignore dotfiles
+        for path in [
+            "/path/to/.ignore",
+            "/path/to/.dockerignore",
+            "/path/to/.rgignore",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Git Ignore")),
+                "{path} should map to Git Ignore"
+            );
+        }
+    }
+
+    #[test]
+    fn all_mapping_patterns_matches_all_mappings() {
+        let mut map = SyntaxMapping::new();
+        map.insert("*.myext", MappingTarget::MapTo("Rust")).unwrap();
+        let via_patterns: Vec<(&str, MappingTarget<'_>)> = map
+            .all_mapping_patterns()
+            .map(|(pat, target)| (pat, *target))
+            .collect();
+        let via_matchers: Vec<(&str, MappingTarget<'_>)> = map
+            .all_mappings()
+            .map(|(matcher, target)| (matcher.glob().glob(), *target))
+            .collect();
+        assert_eq!(via_patterns, via_matchers);
     }
 
     #[test]
@@ -465,5 +652,168 @@ mod tests {
             map.get_syntax_for("/path/to/Build"),
             Some(MappingTarget::MapToUnknown)
         );
+    }
+
+    #[test]
+    fn fast_builtin_matcher_matches_globset_exactly() {
+        let map = SyntaxMapping::new();
+
+        // Reference implementation: force and evaluate every builtin GlobMatcher.
+        let globset_match = |path: &Path| -> Option<MappingTarget<'static>> {
+            let candidate = Candidate::new(path);
+            let simplified_path = without_verbatim_prefix(path);
+            let candidate_simplified = simplified_path.as_ref().map(Candidate::new);
+            let candidate_filename = path.file_name().map(Candidate::new);
+            for (glob, target) in map.builtin_mappings() {
+                if glob.is_match_candidate(&candidate)
+                    || candidate_simplified
+                        .as_ref()
+                        .is_some_and(|simplified| glob.is_match_candidate(simplified))
+                    || candidate_filename
+                        .as_ref()
+                        .is_some_and(|filename| glob.is_match_candidate(filename))
+                {
+                    return Some(*target);
+                }
+            }
+            None
+        };
+
+        let sample_paths = [
+            "",
+            ".",
+            "..",
+            "/",
+            "src/lib.rs",
+            "/home/user/project/src/config.rs",
+            "/path/to/BUILD",
+            "/path/to/build",
+            "/path/to/Build",
+            "/path/to/httpd.conf",
+            "/path/to/HTTPD.CONF",
+            "/path/to/foo.conf",
+            "/path/to/.conf",
+            ".conf",
+            "/path/to/foo.conf/",
+            "/path/to/foo.h",
+            "/path/to/foo.H",
+            "/path/to/foo.jsonl",
+            "/path/to/Containerfile",
+            "/path/to/justfile",
+            "/path/to/my.justfile",
+            "/path/to/.gitignore",
+            "/path/to/.dockerignore",
+            "/path/to/.ignore",
+            "/path/to/ignore",
+            "/home/user/.aws/credentials",
+            ".aws/credentials",
+            "/home/user/.aws/config",
+            "/home/user/.config/bat/config",
+            "bat/config",
+            "/home/user/.config/gcloud/configurations/config_default",
+            "/home/user/.kube/config",
+            "/home/user/.ssh/config",
+            "/home/user/.ssh/conf.d/config",
+            ".ssh/config",
+            "/home/user/.sshconfig",
+            "/home/user/.config/yamllint/config",
+            "/etc/os-release",
+            "/etc/OS-RELEASE",
+            "/etc//os-release",
+            "/usr/lib/os-release",
+            "/usr/lib/extension-release.d/extension-release.foo",
+            "/etc/dnf/dnf.conf",
+            "/etc/yum.repos.d/fedora.repo",
+            "/etc/kubernetes/admin.conf",
+            "/etc/pacman.conf",
+            "/etc/pacman.d/hooks/my.hook",
+            "/usr/share/libalpm/hooks/my.hook",
+            "/etc/containers/registries.conf",
+            "/etc/containers/registries.conf.d/00-shortnames.conf",
+            "/usr/share/containers/storage.conf",
+            "/etc/containers/systemd/my.container",
+            "/etc/containers/systemd/sub/my.volume",
+            "/etc/containers/systemd/my.txt",
+            "/etc/systemd/system/foo.service",
+            "/etc/systemd/journald.conf",
+            "/etc/systemd/sub/foo.example",
+            "/etc/apache2/apache2.conf",
+            "/etc/apache2/sites-enabled/000-default",
+            "/etc/httpd/conf/httpd.conf",
+            "/etc/letsencrypt/renewal/example.com.conf",
+            "/etc/nginx/nginx.conf",
+            "/etc/nginx/conf.d/default.conf",
+            "/etc/nginx/sites-available/default",
+            "/etc/wireguard/wg0.conf",
+            "/var/mail/root",
+            "/var/spool/mail/root",
+            "/var/log/dmesg",
+            "/etc/profile",
+            "/home/user/.bashrc",
+            "/home/user/bashrc",
+            "/home/user/fish_history",
+            "/home/user/.config/ghostty/themes/nord",
+            "/home/user/.config/ghostty/sub/custom.ghostty",
+            "/path/to/paru.conf",
+            "/path/to/rails",
+            "/path/to/bin/rails",
+        ];
+
+        for raw in sample_paths {
+            let path = Path::new(raw);
+            let expected = globset_match(path);
+            let actual = map.get_syntax_for(path);
+            assert_eq!(actual, expected, "mismatch for path: {raw:?}");
+        }
+
+        // Also check dynamic env-expanded paths when HOME / XDG_CONFIG_HOME are set.
+        let mut dynamic_paths = Vec::new();
+        if let Ok(home) = std::env::var("HOME") {
+            dynamic_paths.push(PathBuf::from(&home).join(".config/git/config"));
+            dynamic_paths.push(PathBuf::from(&home).join(".config/git/ignore"));
+            dynamic_paths.push(PathBuf::from(&home).join(".config/git/attributes"));
+            dynamic_paths.push(PathBuf::from(&home).join(".config/containers/storage.conf"));
+        }
+        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+            dynamic_paths.push(PathBuf::from(&xdg).join("git/config"));
+            dynamic_paths.push(PathBuf::from(&xdg).join("git/ignore"));
+            dynamic_paths.push(PathBuf::from(&xdg).join("git/attributes"));
+            dynamic_paths.push(PathBuf::from(&xdg).join("containers/storage.conf"));
+        }
+        for path in &dynamic_paths {
+            assert_eq!(
+                map.get_syntax_for(path),
+                globset_match(path),
+                "mismatch for dynamic path: {}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn fast_builtin_matcher_skips_unrelated_paths_without_glob_fallback() {
+        let candidates: [&[u8]; 2] = [b"config.rs", b"/home/user/repo/src/config.rs"];
+        for entry in BUILTIN_MAPPINGS.iter() {
+            if let Some(matched) = entry.fast.quick_match(&candidates) {
+                assert!(
+                    !matched,
+                    "unrelated Rust path should not match builtin rule"
+                );
+            } else {
+                // Only rules with no static literal tokens (e.g. `${PARU_CONF}`)
+                // may fall through to `entry.glob` for an unrelated `.rs` path.
+                assert!(
+                    matches!(
+                        entry.fast,
+                        builtin::FastMatcher::Prefilter {
+                            required_sub: "",
+                            required_suffix: "",
+                            ..
+                        }
+                    ),
+                    "unexpected prefilter fallthrough for src/config.rs"
+                );
+            }
+        }
     }
 }
