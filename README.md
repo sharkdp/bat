@@ -558,10 +558,11 @@ There is also the `--force-colorization` option, which is an alias for `--decora
 Should you find that a particular syntax is not available within `bat`, you can follow these
 instructions to easily add new syntaxes to your current `bat` installation.
 
-`bat` uses the excellent [`syntect`](https://github.com/trishume/syntect/)
-library for syntax highlighting. `syntect` can read any
-[Sublime Text `.sublime-syntax` file](https://www.sublimetext.com/docs/3/syntax.html)
-and theme.
+`bat` uses [`syntect`](https://github.com/trishume/syntect/) to load
+[Sublime Text `.sublime-syntax` files](https://www.sublimetext.com/docs/syntax.html).
+Use Sublime Text 3 syntax features. If a definition relies on Sublime Text 4's
+[`extends` inheritance](https://www.sublimetext.com/docs/syntax.html#inheritance),
+use a standalone definition with its own contexts.
 
 A good resource for finding Sublime Syntax packages is [Package Control](https://packagecontrol.io/). Once you found a
 syntax:
@@ -594,6 +595,37 @@ syntax:
 4. If you think that a specific syntax should be included in `bat` by default, please
    consider opening a "syntax request" ticket after reading the policies and
    instructions [here](doc/assets.md): [Open Syntax Request](https://github.com/sharkdp/bat/issues/new?labels=syntax-request&template=syntax_request.md).
+
+#### Writing a local syntax
+
+Run `bat --config-dir` to find your configuration directory. Save this example
+as `Demo Record.sublime-syntax` in its `syntaxes` subdirectory.
+
+```yaml
+%YAML 1.2
+---
+name: Demo Record
+file_extensions: [demo-record]
+scope: source.demo-record
+contexts:
+  main:
+    - match: '^record\b'
+      scope: keyword.control.demo-record
+    - match: '#.*$'
+      scope: comment.line.number-sign.demo-record
+```
+
+Save the following line in `example.demo-record`.
+
+```text
+record 17 # queued
+```
+
+Run `bat cache --build`, then `bat example.demo-record`. `bat` uses the
+`demo-record` extension to select the syntax, which highlights `record` as a
+keyword and `# queued` as a comment. The `name` field appears in
+`bat --list-languages`. You can also use `--language="Demo Record"` to select
+the syntax explicitly for a file with a different extension.
 
 ### Adding new themes
 
