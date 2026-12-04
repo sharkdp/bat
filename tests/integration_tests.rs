@@ -1214,6 +1214,18 @@ fn long_help_with_highlighting() {
 }
 
 #[test]
+fn help_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
+}
+
+#[test]
 fn help_uses_24bit_colors_only_on_truecolor_terminals() {
     // A theme with RGB colors, which are approximated in the 256-color palette.
     const THEME: &str = "--theme=Monokai Extended";

@@ -100,13 +100,14 @@ impl App {
                 _ => !matches.get_flag("no-paging"),
             };
 
-            let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
-                Some("always") => true,
-                Some("never") => false,
-                // auto: use color if interactive, unless NO_COLOR is set
-                _ => {
-                    interactive_output
-                        && (!env_no_color() || matches.get_flag("force-colorization"))
+            let use_color = if matches.get_flag("force-colorization") {
+                true
+            } else {
+                match matches.get_one::<String>("color").map(|s| s.as_str()) {
+                    Some("always") => true,
+                    Some("never") => false,
+                    // auto: use color if interactive, unless NO_COLOR is set
+                    _ => interactive_output && !env_no_color(),
                 }
             };
 
