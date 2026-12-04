@@ -147,6 +147,37 @@ fn completion_does_not_panic_on_closed_stdout() {
 }
 
 #[test]
+fn unknown_map_syntax_is_rejected_without_highlighting() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
+
+    bat()
+        .current_dir(tmp_dir.path())
+        .args([
+            "--color=never",
+            "--map-syntax=*.foo:InvalidSyntax",
+            "input.foo",
+        ])
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+}
+
+#[test]
+fn known_map_syntax_still_applies() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
+
+    bat()
+        .current_dir(tmp_dir.path())
+        .args(["--color=never", "--map-syntax=*.foo:TOML", "input.foo"])
+        .assert()
+        .success()
+        .stdout("x = 1\n");
+}
+
+#[test]
 fn piped_output_rejects_unknown_language() {
     bat()
         .arg("--language=InvalidSyntax")
@@ -1158,6 +1189,28 @@ fn long_help_with_highlighting() {
 }
 
 #[test]
+fn help_uses_24bit_colors_only_on_truecolor_terminals() {
+    // A theme with RGB colors, which are approximated in the 256-color palette.
+    const THEME: &str = "--theme=Monokai Extended";
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;5;"))
+            .stdout(predicate::str::contains("\x1B[38;2;").not());
+
+        bat()
+            .env("COLORTERM", "truecolor")
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;2;"))
+            .stdout(predicate::str::contains("\x1B[38;5;").not());
+    }
+}
+
+#[test]
 fn help_with_color_never() {
     bat()
         .arg("--help")
@@ -1333,6 +1386,72 @@ fn bat_warning_respects_no_color() {
         .stderr(
             "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("/tmp")
+        .assert()
+        .failure()
+        .stderr("[bat error]: '/tmp' is a directory.\n");
+}
+
+#[test]
+fn bat_warning_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=grid,rule")
+        .arg("--terminal-width=80")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stderr(
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+        );
+}
+
+#[cfg(unix)]
+fn bat_error_on_terminal_stderr(no_color: Option<&str>) -> String {
+    let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+    let mut master = File::from(master);
+    // Keep a slave open until the output is read: macOS discards unread PTY
+    // output when the last slave closes.
+    let slave = File::from(slave);
+    let mut cmd = bat_raw_command();
+    cmd.arg("/tmp")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(slave.try_clone().unwrap());
+    if let Some(value) = no_color {
+        cmd.env("NO_COLOR", value);
+    }
+    let mut child = cmd.spawn().unwrap();
+
+    if child.wait_timeout(CHILD_WAIT_TIMEOUT).unwrap().is_none() {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("bat did not exit");
+    }
+    assert!(!child.wait().unwrap().success());
+
+    String::from_utf8(read_pty_output(&mut master)).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_colored_when_stderr_is_a_terminal() {
+    assert!(bat_error_on_terminal_stderr(None)
+        .starts_with("\x1b[31m[bat error]\x1b[0m: '/tmp' is a directory."));
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_on_terminal_respects_no_color() {
+    assert!(
+        bat_error_on_terminal_stderr(Some("1")).starts_with("[bat error]: '/tmp' is a directory.")
+    );
 }
 
 #[cfg(unix)]
@@ -3544,7 +3663,7 @@ Single Line
 ",
         )
         .stderr(
-            "\x1b[33m[bat warning]\x1b[0m: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
 }
 
@@ -5127,9 +5246,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 
     bat()
         .env("LESSOPEN", "|echo File is %s")
@@ -5147,9 +5264,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 }
 
 // Regression test for issue #2520 and PR #2650
