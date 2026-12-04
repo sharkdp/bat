@@ -4511,7 +4511,7 @@ fn ansi_passthrough_emit() {
             .write_stdin("\x1B[33mColor\nColor \x1B[m\nPlain\n")
             .assert()
             .success()
-            .stdout("\x1B[33m\x1B[33mColor\n\x1B[33mColor \x1B[m\nPlain\n")
+            .stdout("\x1B[33mColor\n\x1B[33mColor \x1B[m\nPlain\n")
             .stderr("");
     }
 }
@@ -4530,8 +4530,7 @@ fn ansi_sgr_emitted_when_wrapped() {
         .write_stdin("\x1B[33mColor...............Also color.\n")
         .assert()
         .success()
-        .stdout("\x1B[33m\x1B[33mColor...............\n\x1B[33mAlso color.\n")
-        // FIXME:              ~~~~~~~~ should not be emitted twice.
+        .stdout("\x1B[33mColor...............\n\x1B[33mAlso color.\n")
         .stderr("");
 }
 
@@ -4549,8 +4548,7 @@ fn ansi_hyperlink_emitted_when_wrapped() {
         .write_stdin("\x1B]8;;http://example.com/\x1B\\Hyperlinks..........Wrap across lines.\n")
         .assert()
         .success()
-        .stdout("\x1B]8;;http://example.com/\x1B\\\x1B]8;;http://example.com/\x1B\\Hyperlinks..........\x1B]8;;\x1B\\\n\x1B]8;;http://example.com/\x1B\\Wrap across lines.\n")
-        // FIXME:                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ should not be emitted twice.
+        .stdout("\x1B]8;;http://example.com/\x1B\\Hyperlinks..........\x1B]8;;\x1B\\\n\x1B]8;;http://example.com/\x1B\\Wrap across lines.\n")
         .stderr("");
 }
 
@@ -4567,8 +4565,7 @@ fn ansi_sgr_joins_attributes_when_wrapped() {
             .write_stdin("\x1B[33mColor. \x1B[1mBold.........Also bold and color.\n")
             .assert()
             .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[1m\x1B[33m\x1B[1mBold.........\n\x1B[33m\x1B[1mAlso bold and color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stdout("\x1B[33mColor. \x1B[1mBold.........\n\x1B[33m\x1B[1mAlso bold and color.\n")
             .stderr("");
 }
 
@@ -4586,8 +4583,7 @@ fn ansi_sgr_strike_joins_attributes_when_wrapped() {
             .write_stdin("\x1B[33mColor. \x1B[9mStrike.......Struck+color.\n")
             .assert()
             .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[9m\x1B[33m\x1B[9mStrike.......\n\x1B[33m\x1B[9mStruck+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stdout("\x1B[33mColor. \x1B[9mStrike.......\n\x1B[33m\x1B[9mStruck+color.\n")
             .stderr("");
 }
 
@@ -4605,8 +4601,7 @@ fn ansi_sgr_reverse_joins_attributes_when_wrapped() {
             .write_stdin("\x1B[33mColor. \x1B[7mReverse......Reversed+color.\n")
             .assert()
             .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[7m\x1B[33m\x1B[7mReverse......\n\x1B[33m\x1B[7mReversed+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stdout("\x1B[33mColor. \x1B[7mReverse......\n\x1B[33m\x1B[7mReversed+color.\n")
             .stderr("");
 }
 

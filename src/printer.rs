@@ -243,6 +243,7 @@ pub(crate) struct InteractivePrinter<'a> {
     decorations: Vec<Box<dyn Decoration>>,
     panel_width: usize,
     ansi_style: AnsiStyle,
+    ansi_style_on_line: bool,
     content_type: Option<ContentType>,
     #[cfg(feature = "git")]
     pub line_changes: &'a Option<LineChanges>,
@@ -369,6 +370,7 @@ impl<'a> InteractivePrinter<'a> {
             decorations,
             content_type: input.reader.content_type,
             ansi_style: AnsiStyle::new(),
+            ansi_style_on_line: false,
             #[cfg(feature = "git")]
             line_changes,
             highlighter_from_set,
@@ -378,6 +380,26 @@ impl<'a> InteractivePrinter<'a> {
             sanitize,
             strip_overstrike,
         })
+    }
+
+    fn ansi_text_prefix(&mut self) -> String {
+        if self.ansi_style.is_empty() || self.ansi_style_on_line {
+            String::new()
+        } else {
+            self.ansi_style_on_line = true;
+            self.ansi_style.to_string()
+        }
+    }
+
+    fn mark_passthrough_escape(&mut self, before: &str, raw: &str) {
+        let after = self.ansi_style.to_string();
+        if self.ansi_style_on_line
+            || before.is_empty()
+            || after == raw
+            || after == format!("{before}{raw}")
+        {
+            self.ansi_style_on_line = true;
+        }
     }
 
     fn print_horizontal_line_term(
@@ -849,6 +871,8 @@ impl Printer for InteractivePrinter<'_> {
             }
         }
 
+        self.ansi_style_on_line = false;
+
         // Line contents.
         if matches!(self.config.wrapping_mode, WrappingMode::NoWrapping(_)) {
             let true_color = self.config.true_color;
@@ -878,12 +902,13 @@ impl Printer for InteractivePrinter<'_> {
                                     )
                                 )?;
                             } else {
+                                let prefix = self.ansi_text_prefix();
                                 write!(
                                     handle,
                                     "{}{}",
                                     as_terminal_escaped(
                                         style,
-                                        &format!("{}{text_trimmed}", self.ansi_style),
+                                        &format!("{prefix}{text_trimmed}"),
                                         true_color,
                                         colored_output,
                                         italics,
@@ -914,8 +939,11 @@ impl Printer for InteractivePrinter<'_> {
 
                         // ANSI escape passthrough.
                         _ => {
-                            write!(handle, "{}", chunk.raw())?;
+                            let raw = chunk.raw().to_owned();
+                            let before = self.ansi_style.to_string();
+                            write!(handle, "{raw}")?;
                             self.ansi_style.update(chunk);
+                            self.mark_passthrough_escape(&before, &raw);
                         }
                     }
                 }
@@ -974,12 +1002,13 @@ impl Printer for InteractivePrinter<'_> {
                                         )
                                     )?;
                                 } else {
+                                    let prefix = self.ansi_text_prefix();
                                     write!(
                                         handle,
                                         "{}",
                                         as_terminal_escaped(
                                             style,
-                                            &format!("{}{text}", self.ansi_style),
+                                            &format!("{prefix}{text}"),
                                             self.config.true_color,
                                             self.config.colored_output,
                                             self.config.use_italic_text,
@@ -1044,12 +1073,13 @@ impl Printer for InteractivePrinter<'_> {
                                             wrap_prefix
                                         )?;
                                     } else {
+                                        let prefix = self.ansi_text_prefix();
                                         write!(
                                             handle,
                                             "{}{}\n{}",
                                             as_terminal_escaped(
                                                 style,
-                                                &format!("{}{line_buf}", self.ansi_style),
+                                                &format!("{prefix}{line_buf}"),
                                                 self.config.true_color,
                                                 self.config.colored_output,
                                                 self.config.use_italic_text,
@@ -1059,6 +1089,7 @@ impl Printer for InteractivePrinter<'_> {
                                             wrap_prefix
                                         )?;
                                     }
+                                    self.ansi_style_on_line = false;
 
                                     cursor = 0;
                                     max_width = cursor_max;
@@ -1094,12 +1125,13 @@ impl Printer for InteractivePrinter<'_> {
                                     )
                                 )?;
                             } else {
+                                let prefix = self.ansi_text_prefix();
                                 write!(
                                     handle,
                                     "{}",
                                     as_terminal_escaped(
                                         style,
-                                        &format!("{}{line_buf}", self.ansi_style),
+                                        &format!("{prefix}{line_buf}"),
                                         self.config.true_color,
                                         self.config.colored_output,
                                         self.config.use_italic_text,
@@ -1111,8 +1143,11 @@ impl Printer for InteractivePrinter<'_> {
 
                         // ANSI escape passthrough.
                         _ => {
-                            write!(handle, "{}", chunk.raw())?;
+                            let raw = chunk.raw().to_owned();
+                            let before = self.ansi_style.to_string();
+                            write!(handle, "{raw}")?;
                             self.ansi_style.update(chunk);
+                            self.mark_passthrough_escape(&before, &raw);
                         }
                     }
                 }
