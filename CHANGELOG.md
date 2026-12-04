@@ -29,6 +29,7 @@
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
 - CI: add Plumber workflow security check, see #3882 (@Totara-thib)
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
+- Document the automatic theme fallback and explicit dark and light selection, see #4197 (@ShianMike)
 
 ## Syntaxes
 
