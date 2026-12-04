@@ -1,0 +1,7 @@
+# Python tools that read their settings with configparser, i.e. INI, from
+# files without an .ini extension.
+# https://flake8.pycqa.org/en/latest/user/configuration.html
+# https://packaging.python.org/en/latest/specifications/pypirc/
+# https://pip.pypa.io/en/stable/topics/configuration/
+[mappings]
+"INI" = [".flake8", ".pypirc", "pip.conf"]
