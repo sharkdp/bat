@@ -264,10 +264,16 @@ impl Controller<'_> {
     ) -> Result<()> {
         let mut current_line_buffer: Vec<u8> = Vec::new();
         let mut current_line_number: usize = 1;
-        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF
-        let buffer_size: usize = line_ranges.largest_offset_from_end() + 1;
         // Buffers multiple line data and line number
-        let mut buffered_lines: VecDeque<(Vec<u8>, usize)> = VecDeque::with_capacity(buffer_size);
+        let mut buffered_lines: VecDeque<(Vec<u8>, usize)> =
+            VecDeque::with_capacity(line_ranges.largest_offset_from_end() + 1);
+        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF.
+        // Highlighted line ranges can also be relative to the end of the file, so they
+        // need the same look-ahead to know where the file ends (#4198).
+        let buffer_size: usize = line_ranges
+            .largest_offset_from_end()
+            .max(self.config.highlighted_lines.0.largest_offset_from_end())
+            .saturating_add(1);
 
         let mut reached_eof: bool = false;
         let mut first_range: bool = true;

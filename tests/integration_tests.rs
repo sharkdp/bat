@@ -694,6 +694,31 @@ fn line_range_up_to_2_from_back_single_line_is_empty() {
 }
 
 #[test]
+fn highlight_line_offset_from_end() {
+    // `--highlight-line` accepts the same offsets from the end as `--line-range`
+    // and must highlight the same lines as the equivalent absolute range.
+    let highlight = |range: &str| {
+        let output = bat()
+            .arg("--color=always")
+            .arg("--style=numbers")
+            .arg(format!("--highlight-line={range}"))
+            .write_stdin("line 1\nline 2\nline 3\nline 4\nline 5\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    let plain = highlight("0");
+    assert_ne!(highlight("4:5"), plain);
+    assert_ne!(highlight("1:4"), plain);
+    assert_eq!(highlight("-2:"), highlight("4:5"));
+    assert_eq!(highlight(":-1"), highlight("1:4"));
+}
+
+#[test]
 fn line_range_from_back_last_two() {
     bat()
         .arg("multiline.txt")
