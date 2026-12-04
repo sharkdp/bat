@@ -10,6 +10,7 @@
 
 - Reject an unknown `--map-syntax` target when the output is not highlighted, instead of silently ignoring it and exiting 0. Closes #4120, see #4166 (@Fleeting-Starfall)
 - Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
+- Fix `--line-range -N:` including one extra line when another range has a larger offset from the end, see #4147 (@thejesh23)
 - Respect `NO_COLOR` in `--help`, and don't color the binary content warning when colors are disabled, see #4182 (@imeerkhurram)
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
