@@ -482,6 +482,10 @@ bat --list-themes | fzf --preview="bat --theme={} --color=always /path/to/file"
 You can use the `--theme-dark` / `--theme-light` options or the `BAT_THEME_DARK` / `BAT_THEME_LIGHT` environment variables
 to customize the themes used. This is especially useful if you frequently switch between dark and light mode.
 
+With `auto`, `bat` falls back to its built-in dark theme (`Monokai Extended`) when output is redirected
+or terminal colors are unavailable. In tmux, automatic theme selection uses the colors tmux reports.
+Set `BAT_THEME=dark` or `BAT_THEME=light` to select the corresponding configured theme explicitly.
+
 You can also use a custom theme by following the
 ['Adding new themes' section below](#adding-new-themes).
 
