@@ -17,6 +17,7 @@
 
 ## Other
 
+- Man page: list `-K`/`--quit-on-intr` and `-S`/`--chop-long-lines` among the options passed to `less`, see #4066 (@ump45nose)
 - Cancel superseded PR runs, see #4191 (@niteshb3495)
 - CI: pin GitHub Actions to commit SHAs and declare workflow permissions, see #3881 (@Totara-thib)
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
