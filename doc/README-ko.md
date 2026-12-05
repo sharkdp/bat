@@ -826,7 +826,7 @@ cargo install --locked --force
 비교는 [이 문서](../doc/alternatives.md)를 참조해 주세요.
 
 ## 라이센스
-Copyright (c) 2018-2021 [bat-developers](https://github.com/sharkdp/bat).
+Copyright (c) 2018-2026 [bat-developers](https://github.com/sharkdp/bat).
 
 `bat`는 여러분의 선택에 따라 MIT 라이센스 또는 Apache 라이센스 2.0의 조건에 따라
 배포됩니다.
