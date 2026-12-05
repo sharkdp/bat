@@ -1,7 +1,7 @@
 The `coffeescript.coffee` file has been added from https://github.com/jashkenas/coffeescript under the following license:
 
 ```text
-Copyright (c) 2009-2018 Jeremy Ashkenas
+Copyright (c) 2009-2026 Jeremy Ashkenas
 
 Permission is hereby granted, free of charge, to any person
 obtaining a copy of this software and associated documentation
