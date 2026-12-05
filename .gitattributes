@@ -1,0 +1,2 @@
+# Pin line endings so checkouts are identical across platforms.
+* text=auto eol=lf
