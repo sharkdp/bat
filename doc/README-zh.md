@@ -426,24 +426,24 @@ bat --list-themes | fzf --preview="bat --theme={} --color=always /path/to/file"
 当你找到一份语法文件，按照下列方法：
 
 1. 创建包含语法描述文件的目录：
-   
+
    ```bash
    mkdir -p "$(bat --config-dir)/syntaxes"
    cd "$(bat --config-dir)/syntaxes"
-   
+
    # Put new '.sublime-syntax' language definition files
    # in this folder (or its subdirectories), for example:
    git clone https://github.com/tellnobody1/sublime-purescript-syntax
    ```
 
 2. 调用下面指令把文件转换为二进制缓存：
-   
+
    ```bash
    bat cache --build
    ```
 
 3. 最后用`bat --list-languages`来检查新的语法是否被成功导入。如果想要回滚到最初状态，执行：
-   
+
    ```bash
    bat cache --clear
    ```

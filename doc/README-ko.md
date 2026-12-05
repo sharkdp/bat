@@ -117,7 +117,7 @@ fzf --preview 'bat --color=always --style=numbers --line-range=:500 {}'
 
 #### `find`와 `fd`
 
-`find`의 `-exec` 옵션을 사용하여 모든 검색 결과를 `bat`로 미리 볼 수 있습니다: 
+`find`의 `-exec` 옵션을 사용하여 모든 검색 결과를 `bat`로 미리 볼 수 있습니다:
 ```bash
 find … -exec bat {} +
 ```
@@ -198,7 +198,7 @@ man 2 select
 
 이 기능을 포함한 새로운 명령어를 선호한다면,
 [`batman`](https://github.com/eth-p/bat-extras/blob/master/doc/batman.md)을 쓸
-수도 있습니다. 
+수도 있습니다.
 
 참고로 [Manpage 문법](../assets/syntaxes/Manpage.sublime-syntax)은 본 저장소에서
 개발 중에 있으며, 아직 더 손봐야 합니다.
@@ -285,7 +285,7 @@ dnf install bat
 
 ### Funtoo Linux에서
 
-dev-kit을 통해 [`bat` 패키지](https://github.com/funtoo/dev-kit/tree/1.4-release/sys-apps/bat)를 설치할 수 있습니다: 
+dev-kit을 통해 [`bat` 패키지](https://github.com/funtoo/dev-kit/tree/1.4-release/sys-apps/bat)를 설치할 수 있습니다:
 
 ```bash
 emerge sys-apps/bat
@@ -811,7 +811,7 @@ cargo install --locked --force
 
 ## 보안 취약점
 
-만약 `bat`의 취약점을 발견하였다면, [David Peter](https://david-peter.de/)에게 메일로 연락주시기 바랍니다. 
+만약 `bat`의 취약점을 발견하였다면, [David Peter](https://david-peter.de/)에게 메일로 연락주시기 바랍니다.
 
 ## 프로젝트 목표와 대안들
 
