@@ -1,0 +1,6 @@
+# yamlfmt reads its configuration from .yamlfmt, which has no extension,
+# or from yamlfmt.yaml / .yamlfmt.yml and similar names that already have one.
+# The format is YAML.
+# https://github.com/google/yamlfmt/blob/main/docs/config-file.md
+[mappings]
+"YAML" = [".yamlfmt"]
