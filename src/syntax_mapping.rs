@@ -399,6 +399,7 @@ mod tests {
             "/home/user/.pypirc",
             "/home/user/.config/pip/pip.conf",
             "/etc/pip.conf",
+            "/path/to/.sqlfluff",
         ] {
             assert_eq!(
                 map.get_syntax_for(path),
