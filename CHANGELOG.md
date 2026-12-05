@@ -5,6 +5,7 @@
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 - Map `composer.lock` and `deno.lock` to JSON syntax highlighting, see #4179 (@shreyanshj10)
+- Map `*.csh`, `*.tcsh`, and C-shell startup files (`cshrc`, `*.cshrc`, `tcshrc`, `*.tcshrc`, `/etc/csh.cshrc`, `/etc/csh.login`, `/etc/csh.logout`) to Bourne Again Shell (bash) syntax highlighting, closes #3187, see #4162 (@tranhoangtu-it)
 
 ## Bugfixes
 
