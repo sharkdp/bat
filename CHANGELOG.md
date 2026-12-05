@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- pr_farmer: fix_blank_lines, see #4210 (@Abyandzk)
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
