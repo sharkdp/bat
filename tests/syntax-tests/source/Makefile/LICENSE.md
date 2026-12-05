@@ -1,4 +1,4 @@
-The `Makefile` (https://github.com/redis/redis/blob/6.0.8/src/Makefile) file has been added from Redis (https://github.com/redis/redis) under the following license: 
+The `Makefile` (https://github.com/redis/redis/blob/6.0.8/src/Makefile) file has been added from Redis (https://github.com/redis/redis) under the following license:
 
 Copyright (c) 2006-2020, Salvatore Sanfilippo
 All rights reserved.
