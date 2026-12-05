@@ -1,0 +1,4 @@
+# JSHint reads .jshintrc as JSON, with comments allowed.
+# https://jshint.com/docs/
+[mappings]
+"JSON" = [".jshintrc"]

@@ -1,0 +1,4 @@
+# Watchman reads the per-root configuration file .watchmanconfig as JSON.
+# https://facebook.github.io/watchman/docs/config
+[mappings]
+"JSON" = [".watchmanconfig"]
