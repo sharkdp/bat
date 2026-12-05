@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- pr_farmer: fix_markdown_lists, see #4209 (@Abyandzk)
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
@@ -955,7 +956,7 @@ You can see the API documentation here: https://docs.rs/bat/
 
   The option now works like this:
   ```bash
-  --map-syntax <glob-pattern>:<syntax-name>
+  - -map-syntax <glob-pattern>:<syntax-name>
   ```
 
   For more information, see the `--help` text, the man page or the README.
@@ -1199,16 +1200,16 @@ You can see the API documentation here: https://docs.rs/bat/
 - Support for a configuration file with the following simple format:
 
   ```bash
-  --tabs=4
-  --theme="Sublime Snazzy"
+  - -tabs=4
+  - -theme="Sublime Snazzy"
 
   # A line-comment
-  --map-syntax .ignore:.gitignore
-  --map-syntax PKGBUILD:bash
-  --map-syntax Podfile:ruby
+  - -map-syntax .ignore:.gitignore
+  - -map-syntax PKGBUILD:bash
+  - -map-syntax Podfile:ruby
 
   # Flags and options can also be on a single line:
-  --wrap=never --paging=never
+  - -wrap=never --paging=never
   ```
 
   The configuration file path can be accessed via `bat --config-file`. On Linux,
