@@ -205,7 +205,6 @@ The `sessionDetail.jsp` file has been added from https://github.com/apache/tomca
    limitations under the License.
 
 
-
 APACHE TOMCAT SUBCOMPONENTS:
 
 Apache Tomcat includes a number of subcomponents with separate copyright notices

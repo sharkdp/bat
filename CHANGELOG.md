@@ -667,7 +667,6 @@
 - Dark+ VS Code theme, see #1588 and #1598 (@PatriotRossii)
 
 
-
 # v0.18.0
 
 ## Features
