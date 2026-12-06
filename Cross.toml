@@ -1,13 +1,14 @@
-# Pin Linux GNU release images to older glibc environments so prebuilt
-# binaries remain compatible with older distributions (see #2106, #4212).
-# `arm-unknown-linux-gnueabihf` already builds against glibc 2.17 via
-# crosstool-ng in the default `cross` image.
+# Pin Linux GNU release images to older glibc environments by digest so
+# prebuilt binaries remain compatible with older distributions (see #2106, #4212).
 
 [target.x86_64-unknown-linux-gnu]
-image = "ghcr.io/cross-rs/x86_64-unknown-linux-gnu:main-centos"
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-gnu:main-centos@sha256:1be9b0f725e4fdd4f7fb90c8e29678414cda08e7ddd2489d78555e6b2fe4176b"
 
 [target.aarch64-unknown-linux-gnu]
-image = "ghcr.io/cross-rs/aarch64-unknown-linux-gnu:main-centos"
+image = "ghcr.io/cross-rs/aarch64-unknown-linux-gnu:main-centos@sha256:9ec1b89cec97d627755eda0f4ad56ab6e861b6d12ffece1ecbfdbbb120d8f115"
 
 [target.i686-unknown-linux-gnu]
-image = "ghcr.io/cross-rs/i686-unknown-linux-gnu:0.2.5"
+image = "ghcr.io/cross-rs/i686-unknown-linux-gnu:0.2.5@sha256:2647400f884dd399a3ce6f6d918fec0776d43e73f471f52e310cbe664ac1671f"
+
+[target.arm-unknown-linux-gnueabihf]
+image = "ghcr.io/cross-rs/arm-unknown-linux-gnueabihf:main@sha256:84188d79978548a79250c3d7c497493fc468d9b89131b74e5b1fe8fe01a7edac"
