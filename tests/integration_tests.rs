@@ -598,6 +598,31 @@ fn line_range_up_to_2_from_back_single_line_is_empty() {
 }
 
 #[test]
+fn highlight_line_offset_from_end() {
+    // `--highlight-line` accepts the same offsets from the end as `--line-range`
+    // and must highlight the same lines as the equivalent absolute range.
+    let highlight = |range: &str| {
+        let output = bat()
+            .arg("--color=always")
+            .arg("--style=numbers")
+            .arg(format!("--highlight-line={range}"))
+            .write_stdin("line 1\nline 2\nline 3\nline 4\nline 5\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    let plain = highlight("0");
+    assert_ne!(highlight("4:5"), plain);
+    assert_ne!(highlight("1:4"), plain);
+    assert_eq!(highlight("-2:"), highlight("4:5"));
+    assert_eq!(highlight(":-1"), highlight("1:4"));
+}
+
+#[test]
 fn line_range_from_back_last_two() {
     bat()
         .arg("multiline.txt")
@@ -1426,6 +1451,72 @@ fn bat_warning_respects_no_color() {
         .stderr(
             "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("/tmp")
+        .assert()
+        .failure()
+        .stderr("[bat error]: '/tmp' is a directory.\n");
+}
+
+#[test]
+fn bat_warning_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=grid,rule")
+        .arg("--terminal-width=80")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stderr(
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+        );
+}
+
+#[cfg(unix)]
+fn bat_error_on_terminal_stderr(no_color: Option<&str>) -> String {
+    let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+    let mut master = File::from(master);
+    // Keep a slave open until the output is read: macOS discards unread PTY
+    // output when the last slave closes.
+    let slave = File::from(slave);
+    let mut cmd = bat_raw_command();
+    cmd.arg("/tmp")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(slave.try_clone().unwrap());
+    if let Some(value) = no_color {
+        cmd.env("NO_COLOR", value);
+    }
+    let mut child = cmd.spawn().unwrap();
+
+    if child.wait_timeout(CHILD_WAIT_TIMEOUT).unwrap().is_none() {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("bat did not exit");
+    }
+    assert!(!child.wait().unwrap().success());
+
+    String::from_utf8(read_pty_output(&mut master)).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_colored_when_stderr_is_a_terminal() {
+    assert!(bat_error_on_terminal_stderr(None)
+        .starts_with("\x1b[31m[bat error]\x1b[0m: '/tmp' is a directory."));
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_on_terminal_respects_no_color() {
+    assert!(
+        bat_error_on_terminal_stderr(Some("1")).starts_with("[bat error]: '/tmp' is a directory.")
+    );
 }
 
 #[cfg(unix)]
@@ -3637,7 +3728,7 @@ Single Line
 ",
         )
         .stderr(
-            "\x1b[33m[bat warning]\x1b[0m: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
 }
 
@@ -4559,6 +4650,63 @@ fn ansi_sgr_reverse_joins_attributes_when_wrapped() {
             .stderr("");
 }
 
+// Ensure that blink (SGR 5) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_blink_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[5mBlink.......Blinked+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[5m\x1B[33m\x1B[5mBlink.......B\n\x1B[33m\x1B[5mlinked+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
+// Ensure that conceal (SGR 8) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_conceal_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[8mConceal......Concealed+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[8m\x1B[33m\x1B[8mConceal......\n\x1B[33m\x1B[8mConcealed+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
+// Ensure that overline (SGR 53) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_overline_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[53mOverline.....Overlined+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[53m\x1B[33m\x1B[53mOverline.....\n\x1B[33m\x1B[53mOverlined+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
 #[test]
 fn ignored_suffix_arg() {
     bat()
@@ -5220,9 +5368,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 
     bat()
         .env("LESSOPEN", "|echo File is %s")
@@ -5240,9 +5386,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 }
 
 // Regression test for issue #2520 and PR #2650
