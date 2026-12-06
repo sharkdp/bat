@@ -125,6 +125,32 @@ pub struct Config<'a> {
     pub number_nonblank: bool,
 }
 
+impl Config<'_> {
+    /// Validates explicitly configured syntax selectors (`language`, `fallback_syntax`, or custom
+    /// `syntax_mapping` rules) even when highlighting is disabled.
+    pub(crate) fn validate_explicit_syntax(
+        &self,
+        assets: &crate::assets::HighlightingAssets,
+        input: &mut crate::input::OpenedInput,
+    ) -> crate::error::Result<()> {
+        if self.language.is_some()
+            || self.fallback_syntax.is_some()
+            || !self.syntax_mapping.custom_mappings().is_empty()
+        {
+            match assets.get_syntax(
+                self.language,
+                self.fallback_syntax,
+                input,
+                &self.syntax_mapping,
+            ) {
+                Ok(_) | Err(crate::error::Error::UndetectedSyntax(_)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(all(feature = "minimal-application", feature = "paging"))]
 pub fn get_pager_executable(config_pager: Option<&str>) -> Option<String> {
     crate::pager::get_pager(config_pager)

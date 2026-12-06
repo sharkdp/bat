@@ -200,6 +200,55 @@ fn piped_output_rejects_unknown_language_with_empty_input() {
 }
 
 #[test]
+fn no_color_rejects_unknown_language_and_map_syntax() {
+    for extra in [&["--decorations=always"][..], &["--number"][..]] {
+        bat()
+            .arg("--color=never")
+            .args(extra)
+            .arg("--language=InvalidSyntax")
+            .write_stdin("fn main() {}\n")
+            .assert()
+            .code(1)
+            .stdout("")
+            .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+    }
+
+    for extra in [&[][..], &["--decorations=always"][..]] {
+        bat()
+            .arg("--color=never")
+            .args(extra)
+            .arg("--map-syntax=*.unknownext:InvalidSyntax")
+            .arg("--file-name=sample.unknownext")
+            .write_stdin("fn main() {}\n")
+            .assert()
+            .code(1)
+            .stdout("")
+            .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+
+        bat()
+            .arg("--color=never")
+            .args(extra)
+            .arg("--fallback-syntax=InvalidSyntax")
+            .arg("--file-name=sample.unknownext")
+            .write_stdin("foo=bar\n")
+            .assert()
+            .code(1)
+            .stdout("")
+            .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+    }
+
+    // Intentional Plain Text mapping keeps succeeding without color.
+    bat()
+        .arg("--color=never")
+        .arg("--map-syntax=*.unknownext:Plain Text")
+        .arg("--file-name=sample.unknownext")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stdout("hello\n");
+}
+
+#[test]
 fn piped_output_with_language_preserves_input() {
     let input = "fn main() {\r\n\tprintln!(\"hello\");\r\n}\n";
     for language in ["Rust", "rust", "rs"] {

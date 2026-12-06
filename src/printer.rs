@@ -348,6 +348,9 @@ impl<'a> InteractivePrinter<'a> {
                 Err(e) => return Err(e),
             }
         } else {
+            if !is_printing_binary || matches!(config.binary, BinaryBehavior::AsText) {
+                config.validate_explicit_syntax(assets, input)?;
+            }
             (false, false, None)
         };
 
