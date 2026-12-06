@@ -173,7 +173,7 @@ impl App {
             paging_mode,
             pager,
             colored_output: use_color,
-            true_color: use_color,
+            true_color: is_truecolor_terminal(),
             language: if use_color { Some("help") } else { None },
             theme: theme(theme_options).to_string(),
             ..Default::default()
