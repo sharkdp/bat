@@ -32,6 +32,7 @@ use assets::{assets_from_cache_or_binary, clear_assets};
 use directories::PROJECT_DIRS;
 
 use bat::{
+    assets::HighlightingAssets,
     config::Config,
     controller::Controller,
     error::*,
@@ -288,6 +289,29 @@ fn get_new_terminal_title(inputs: &Vec<Input>) -> String {
     new_terminal_title
 }
 
+/// Reject `--map-syntax` entries that name a syntax bat does not know.
+///
+/// The mapping is only consulted while a syntax is resolved, which does not
+/// happen when the output is not highlighted; without this check a typo like
+/// `--map-syntax "*.foo:Markdow"` is silently ignored and the run exits 0.
+/// See #4120.
+fn validate_requested_syntax(config: &Config, assets: &HighlightingAssets) -> Result<()> {
+    // Loading the syntax set is not free, so only do it when the user
+    // actually asked for a mapping.
+    if config.syntax_mapping.custom_mappings().is_empty() {
+        return Ok(());
+    }
+    let syntax_set = assets.get_syntax_set()?;
+    for (_, target) in config.syntax_mapping.custom_mappings() {
+        if let MappingTarget::MapTo(name) = target {
+            if syntax_set.find_syntax_by_token(name).is_none() {
+                return Err(Error::UnknownSyntax(name.to_string()));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run_controller(
     inputs: Vec<Input>,
     config: &Config,
@@ -295,6 +319,7 @@ fn run_controller(
     cache_dir: &Path,
 ) -> Result<bool> {
     let assets = assets_from_cache_or_binary(config.use_custom_assets, config_dir, cache_dir)?;
+    validate_requested_syntax(config, &assets)?;
     let controller = Controller::new(config, &assets);
     if config.paging_mode != PagingMode::Never && config.set_terminal_title {
         set_terminal_title_to(get_new_terminal_title(&inputs))?;

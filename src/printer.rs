@@ -592,12 +592,17 @@ impl Printer for InteractivePrinter<'_> {
                 && !self.config.show_nonprintable
                 && !matches!(self.config.binary, BinaryBehavior::AsText)
             {
+                let prefix_style = if self.config.colored_output {
+                    Yellow.normal()
+                } else {
+                    Style::default()
+                };
                 writeln!(
                     handle,
                     "{}: Binary content from {} will not be printed to the terminal \
                      (but will be present if the output of 'bat' is piped). You can use 'bat -A' \
                      to show the binary file contents.",
-                    Yellow.paint("[bat warning]"),
+                    prefix_style.paint("[bat warning]"),
                     sanitize_for_terminal(&input.description.summary()),
                 )?;
             } else if self.config.style_components.grid() {
