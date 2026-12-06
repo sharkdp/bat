@@ -54,15 +54,29 @@ function __bat_cache_subcommand
     __fish_seen_subcommand_from cache
 end
 
-# Returns true if no exclusive arguments seen.
-function __bat_no_excl_args
-    not __bat_cache_subcommand; and not __fish_seen_argument \
-        -s h -l help \
-        -s V -l version \
+function __bat_seen_excl_args
+    __bat_cache_subcommand; or __fish_seen_argument \
+        -l help -l version \
         -l acknowledgements \
         -l config-dir -l config-file \
-        -l diagnostic -l quiet-empty \
-        -l list-languages -l list-themes
+        -l diagnostic \
+        -l list-languages -l list-themes \
+        $argv
+end
+
+# Returns true if no exclusive arguments seen.
+function __bat_no_excl_args
+    not __bat_seen_excl_args -s h -s V
+end
+
+function __bat_complete_quiet_empty
+    set -l args (commandline -pxc 2>/dev/null; or commandline -opc)[2..]
+    not contains -- -- $args
+    # Older Fish matches the whole --completion=... token.
+    and not __bat_seen_excl_args \
+        -l cache-dir -l completion -l 'completion=*' -l diagnostics -l generate-config-file
+    # A short option that takes a value consumes the rest of the group.
+    and not string match -rq -- '^-[^-Hlmr]*[hVL]' $args
 end
 
 # Returns true if the 'cache' subcommand is seen without any exclusive arguments.
@@ -160,7 +174,7 @@ complete -c $bat -l config-file -f -d "Display location of configuration file" -
 complete -c $bat -l decorations -x -a "$decorations_opts" -d "When to use --style decorations" -n __bat_no_excl_args
 
 complete -c $bat -l diagnostic -d "Print diagnostic info for bug reports" -n __fish_is_first_arg
-complete -c $bat -l quiet-empty -d "Do not produce any output when the input is empty" -n __fish_is_first_arg
+complete -c $bat -l quiet-empty -d "Do not produce any output when the input is empty" -n __bat_complete_quiet_empty
 
 complete -c $bat -s d -l diff -d "Only show lines with Git changes" -n __bat_no_excl_args
 
