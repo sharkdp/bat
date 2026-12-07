@@ -4572,6 +4572,47 @@ fn ansi_sgr_joins_attributes_when_wrapped() {
 // A highlighter reset on the same line clears a passthrough SGR. The next
 // fragment has to emit it again, or the rest of the line loses that style.
 #[test]
+fn ansi_sgr_earlier_attribute_restored_after_later_sgr() {
+    bat()
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--style=plain")
+        .arg("--wrap=never")
+        .write_stdin("\x1B[1mone\x1B[9mtwo\x1B[0m\n")
+        .assert()
+        .success()
+        .stdout("\x1B[1mone\x1B[9mtwo\x1B[0m\n")
+        .stderr("");
+
+    let output = bat()
+        .arg("--paging=never")
+        .arg("--color=always")
+        .arg("--style=plain")
+        .arg("--wrap=never")
+        .arg("--language=txt")
+        .arg("--theme=Monokai Extended")
+        .write_stdin("\x1B[1mone\x1B[9mtwo\x1B[0m\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).unwrap();
+    let two = text.find("two").expect("two");
+    let before = &text[..two];
+    let reset = before.rfind("\x1B[0m").expect("reset");
+    let after_reset = &before[reset..];
+    assert!(
+        after_reset.contains("\x1B[1m"),
+        "bold must be restored after the highlighter reset: {text:?}"
+    );
+    assert!(
+        after_reset.contains("\x1B[9m"),
+        "strikethrough must still be present before two: {text:?}"
+    );
+}
+
+#[test]
 fn ansi_hyperlink_closed_once_when_colored() {
     let output = bat()
         .arg("--paging=never")

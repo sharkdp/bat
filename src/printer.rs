@@ -395,11 +395,7 @@ impl<'a> InteractivePrinter<'a> {
 
     fn mark_passthrough_escape(&mut self, before: &str, raw: &str) {
         let after = self.ansi_style.to_string();
-        if self.ansi_style_on_line
-            || before.is_empty()
-            || after == raw
-            || after == format!("{before}{raw}")
-        {
+        if self.ansi_style_on_line || before.is_empty() || after == raw {
             self.ansi_style_on_line = true;
         }
     }
