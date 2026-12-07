@@ -19,6 +19,7 @@
 
 ## Other
 
+- Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
 - Avoid copying the buffered prefix when identifying input content, see #4214 (@gibkim)
 - Cancel superseded PR runs, see #4191 (@niteshb3495)
@@ -72,6 +73,7 @@
 - Fix automatic cache build progress polluting stdout, see #4130 (@intertermux-code)
 - Don't emit `--highlight-line` escape sequences (background color or `ansi` theme underline) when colors are disabled with `--color=never`. Closes #4099, see #4100 (@DeviousCardi)
 - Fix missing colors, pager, and decorations in mintty/MSYS2 and Cygwin terminals on Windows, see #4115 (@rezamuliawijaya)
+- Don't start the output with a blank line or rule when the first input prints nothing (an empty input with `--quiet-empty`, or an unchanged file with `--diff`), see #4116 (@sarthaksaini041)
 - Make full-path `--map-syntax` patterns and the built-in `$HOME` and `$XDG_CONFIG_HOME` mappings work on Windows, see #4113 (@b84330808)
 - Keep configuration and BAT_OPTS active for option-like filenames after `--`, and report invalid configuration for help-like filenames, see #4112 (@Marve10s)
 - Keep emoji sequences together within text chunks when wrapping content, and measure their combined display width, see #4108 (@Marve10s)
