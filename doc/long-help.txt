@@ -171,8 +171,10 @@ Options:
 
       --strip-ansi <when>
           Specify when to strip ANSI escape sequences from the input. The automatic mode will remove
-          escape sequences unless the syntax highlighting language is plain text. Piped output is
-          not stripped. Possible values: auto, always, *never*.
+          escape sequences unless the syntax highlighting language is plain text, and with colored
+          output it re-applies the input's own formatting (bold, underline, hyperlinks) on top of
+          the syntax highlighting, so both are preserved. This is the recommended mode for use as
+          MANPAGER. Piped output is not stripped. Possible values: auto, always, *never*.
 
       --sanitize <when>
           Specify when to sanitize input bytes for safe terminal display. Substitutes
