@@ -402,6 +402,14 @@ impl<'a> InteractivePrinter<'a> {
         }
     }
 
+    // A highlighted fragment ends in ESC[0m, which clears a passthrough SGR.
+    // The next fragment has to emit it again. A plain fragment does not.
+    fn note_highlight_reset(&mut self, painted: &str) {
+        if painted.contains("\u{1b}[0m") || painted.contains("\u{1b}[m") {
+            self.ansi_style_on_line = false;
+        }
+    }
+
     fn print_horizontal_line_term(
         &mut self,
         handle: &mut OutputHandle,
@@ -889,33 +897,33 @@ impl Printer for InteractivePrinter<'_> {
                             let text_trimmed = text.trim_end_matches(['\r', '\n']);
 
                             if self.ansi_style.is_empty() {
-                                write!(
-                                    handle,
-                                    "{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        text_trimmed,
-                                        true_color,
-                                        colored_output,
-                                        italics,
-                                        background_color
-                                    )
-                                )?;
+                                let painted = as_terminal_escaped(
+                                    style,
+                                    text_trimmed,
+                                    true_color,
+                                    colored_output,
+                                    italics,
+                                    background_color,
+                                );
+                                write!(handle, "{painted}")?;
+                                self.note_highlight_reset(&painted);
                             } else {
                                 let prefix = self.ansi_text_prefix();
+                                let painted = as_terminal_escaped(
+                                    style,
+                                    &format!("{prefix}{text_trimmed}"),
+                                    true_color,
+                                    colored_output,
+                                    italics,
+                                    background_color,
+                                );
                                 write!(
                                     handle,
                                     "{}{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        &format!("{prefix}{text_trimmed}"),
-                                        true_color,
-                                        colored_output,
-                                        italics,
-                                        background_color
-                                    ),
+                                    painted,
                                     self.ansi_style.to_reset_sequence(),
                                 )?;
+                                self.note_highlight_reset(&painted);
                             }
 
                             // Pad the rest of the line.
@@ -989,32 +997,28 @@ impl Printer for InteractivePrinter<'_> {
                                 grapheme_index += text.len();
                                 cursor += text.len();
                                 if self.ansi_style.is_empty() {
-                                    write!(
-                                        handle,
-                                        "{}",
-                                        as_terminal_escaped(
-                                            style,
-                                            &text,
-                                            self.config.true_color,
-                                            self.config.colored_output,
-                                            self.config.use_italic_text,
-                                            background_color
-                                        )
-                                    )?;
+                                    let painted = as_terminal_escaped(
+                                        style,
+                                        &text,
+                                        self.config.true_color,
+                                        self.config.colored_output,
+                                        self.config.use_italic_text,
+                                        background_color,
+                                    );
+                                    write!(handle, "{painted}")?;
+                                    self.note_highlight_reset(&painted);
                                 } else {
                                     let prefix = self.ansi_text_prefix();
-                                    write!(
-                                        handle,
-                                        "{}",
-                                        as_terminal_escaped(
-                                            style,
-                                            &format!("{prefix}{text}"),
-                                            self.config.true_color,
-                                            self.config.colored_output,
-                                            self.config.use_italic_text,
-                                            background_color
-                                        )
-                                    )?;
+                                    let painted = as_terminal_escaped(
+                                        style,
+                                        &format!("{prefix}{text}"),
+                                        self.config.true_color,
+                                        self.config.colored_output,
+                                        self.config.use_italic_text,
+                                        background_color,
+                                    );
+                                    write!(handle, "{painted}")?;
+                                    self.note_highlight_reset(&painted);
                                 }
                                 continue;
                             }
@@ -1059,35 +1063,34 @@ impl Printer for InteractivePrinter<'_> {
                                     // It wraps.
                                     let wrap_prefix = panel_wrap.as_deref().unwrap();
                                     if self.ansi_style.is_empty() {
-                                        write!(
-                                            handle,
-                                            "{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &line_buf,
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
-                                            wrap_prefix
-                                        )?;
+                                        let painted = as_terminal_escaped(
+                                            style,
+                                            &line_buf,
+                                            self.config.true_color,
+                                            self.config.colored_output,
+                                            self.config.use_italic_text,
+                                            background_color,
+                                        );
+                                        write!(handle, "{painted}\n{wrap_prefix}")?;
+                                        self.note_highlight_reset(&painted);
                                     } else {
                                         let prefix = self.ansi_text_prefix();
+                                        let painted = as_terminal_escaped(
+                                            style,
+                                            &format!("{prefix}{line_buf}"),
+                                            self.config.true_color,
+                                            self.config.colored_output,
+                                            self.config.use_italic_text,
+                                            background_color,
+                                        );
                                         write!(
                                             handle,
                                             "{}{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &format!("{prefix}{line_buf}"),
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
+                                            painted,
                                             self.ansi_style.to_reset_sequence(),
                                             wrap_prefix
                                         )?;
+                                        self.note_highlight_reset(&painted);
                                     }
                                     self.ansi_style_on_line = false;
 
@@ -1112,32 +1115,28 @@ impl Printer for InteractivePrinter<'_> {
                             // flush the buffer
                             cursor += current_width;
                             if self.ansi_style.is_empty() {
-                                write!(
-                                    handle,
-                                    "{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        &line_buf,
-                                        self.config.true_color,
-                                        self.config.colored_output,
-                                        self.config.use_italic_text,
-                                        background_color
-                                    )
-                                )?;
+                                let painted = as_terminal_escaped(
+                                    style,
+                                    &line_buf,
+                                    self.config.true_color,
+                                    self.config.colored_output,
+                                    self.config.use_italic_text,
+                                    background_color,
+                                );
+                                write!(handle, "{painted}")?;
+                                self.note_highlight_reset(&painted);
                             } else {
                                 let prefix = self.ansi_text_prefix();
-                                write!(
-                                    handle,
-                                    "{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        &format!("{prefix}{line_buf}"),
-                                        self.config.true_color,
-                                        self.config.colored_output,
-                                        self.config.use_italic_text,
-                                        background_color
-                                    )
-                                )?;
+                                let painted = as_terminal_escaped(
+                                    style,
+                                    &format!("{prefix}{line_buf}"),
+                                    self.config.true_color,
+                                    self.config.colored_output,
+                                    self.config.use_italic_text,
+                                    background_color,
+                                );
+                                write!(handle, "{painted}")?;
+                                self.note_highlight_reset(&painted);
                             }
                         }
 

@@ -4569,6 +4569,48 @@ fn ansi_sgr_joins_attributes_when_wrapped() {
         .stderr("");
 }
 
+// A highlighter reset on the same line clears a passthrough SGR. The next
+// fragment has to emit it again, or the rest of the line loses that style.
+#[test]
+fn ansi_sgr_strike_restored_after_highlight_reset() {
+    let output = bat()
+        .arg("--paging=never")
+        .arg("--color=always")
+        .arg("--style=plain")
+        .arg("--wrap=never")
+        .arg("--language=sh")
+        .arg("--theme=Monokai Extended")
+        .write_stdin("\x1B[9mecho $HOME\x1B[0m\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).unwrap();
+    let echo = text.find("echo").expect("echo");
+    assert_eq!(
+        text[..echo].matches("\x1B[9m").count(),
+        1,
+        "the passthrough escape must not be written twice before echo: {text:?}"
+    );
+    for token in ["$", "HOME"] {
+        let at = text
+            .find(token)
+            .unwrap_or_else(|| panic!("{token} missing in {text:?}"));
+        let before = &text[..at];
+        let reset = before
+            .rfind("\x1B[0m")
+            .unwrap_or_else(|| panic!("no reset before {token}: {text:?}"));
+        let strike = before
+            .rfind("\x1B[9m")
+            .unwrap_or_else(|| panic!("no strikethrough before {token}: {text:?}"));
+        assert!(
+            strike > reset,
+            "strikethrough must be restored after the highlighter reset, before {token}: {text:?}"
+        );
+    }
+}
+
 // Ensure that strikethrough (SGR 9) is tracked like the other attributes, so it is
 // re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
 #[test]
