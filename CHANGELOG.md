@@ -18,6 +18,7 @@
 
 ## Other
 
+- Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
 - Avoid copying the buffered prefix when identifying input content, see #4214 (@gibkim)
 - Cancel superseded PR runs, see #4191 (@niteshb3495)
 - CI: pin GitHub Actions to commit SHAs and declare workflow permissions, see #3881 (@Totara-thib)
