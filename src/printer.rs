@@ -244,6 +244,7 @@ pub(crate) struct InteractivePrinter<'a> {
     panel_width: usize,
     ansi_style: AnsiStyle,
     ansi_style_on_line: bool,
+    hyperlink_reset_pending: bool,
     content_type: Option<ContentType>,
     #[cfg(feature = "git")]
     pub line_changes: &'a Option<LineChanges>,
@@ -371,6 +372,7 @@ impl<'a> InteractivePrinter<'a> {
             content_type: input.reader.content_type,
             ansi_style: AnsiStyle::new(),
             ansi_style_on_line: false,
+            hyperlink_reset_pending: false,
             #[cfg(feature = "git")]
             line_changes,
             highlighter_from_set,
@@ -408,6 +410,31 @@ impl<'a> InteractivePrinter<'a> {
         if painted.contains("\u{1b}[0m") || painted.contains("\u{1b}[m") {
             self.ansi_style_on_line = false;
         }
+    }
+
+    fn note_style_reset(&mut self, reset: &str) {
+        if is_hyperlink_close(reset) {
+            self.hyperlink_reset_pending = true;
+        }
+    }
+
+    fn write_passthrough(
+        &mut self,
+        handle: &mut OutputHandle,
+        chunk: EscapeSequence<'_>,
+    ) -> Result<()> {
+        let raw = chunk.raw().to_owned();
+        if self.hyperlink_reset_pending && is_hyperlink_close(&raw) {
+            self.hyperlink_reset_pending = false;
+            self.ansi_style.update(chunk);
+            return Ok(());
+        }
+        self.hyperlink_reset_pending = false;
+        let before = self.ansi_style.to_string();
+        write!(handle, "{raw}")?;
+        self.ansi_style.update(chunk);
+        self.mark_passthrough_escape(&before, &raw);
+        Ok(())
     }
 
     fn print_horizontal_line_term(
@@ -917,13 +944,10 @@ impl Printer for InteractivePrinter<'_> {
                                     italics,
                                     background_color,
                                 );
-                                write!(
-                                    handle,
-                                    "{}{}",
-                                    painted,
-                                    self.ansi_style.to_reset_sequence(),
-                                )?;
+                                let reset = self.ansi_style.to_reset_sequence();
+                                write!(handle, "{painted}{reset}")?;
                                 self.note_highlight_reset(&painted);
+                                self.note_style_reset(&reset);
                             }
 
                             // Pad the rest of the line.
@@ -947,11 +971,7 @@ impl Printer for InteractivePrinter<'_> {
 
                         // ANSI escape passthrough.
                         _ => {
-                            let raw = chunk.raw().to_owned();
-                            let before = self.ansi_style.to_string();
-                            write!(handle, "{raw}")?;
-                            self.ansi_style.update(chunk);
-                            self.mark_passthrough_escape(&before, &raw);
+                            self.write_passthrough(handle, chunk)?;
                         }
                     }
                 }
@@ -1083,14 +1103,10 @@ impl Printer for InteractivePrinter<'_> {
                                             self.config.use_italic_text,
                                             background_color,
                                         );
-                                        write!(
-                                            handle,
-                                            "{}{}\n{}",
-                                            painted,
-                                            self.ansi_style.to_reset_sequence(),
-                                            wrap_prefix
-                                        )?;
+                                        let reset = self.ansi_style.to_reset_sequence();
+                                        write!(handle, "{painted}{reset}\n{wrap_prefix}")?;
                                         self.note_highlight_reset(&painted);
+                                        self.note_style_reset(&reset);
                                     }
                                     self.ansi_style_on_line = false;
 
@@ -1142,11 +1158,7 @@ impl Printer for InteractivePrinter<'_> {
 
                         // ANSI escape passthrough.
                         _ => {
-                            let raw = chunk.raw().to_owned();
-                            let before = self.ansi_style.to_string();
-                            write!(handle, "{raw}")?;
-                            self.ansi_style.update(chunk);
-                            self.mark_passthrough_escape(&before, &raw);
+                            self.write_passthrough(handle, chunk)?;
                         }
                     }
                 }
@@ -1174,6 +1186,16 @@ impl Printer for InteractivePrinter<'_> {
 
         Ok(())
     }
+}
+
+fn is_hyperlink_close(raw: &str) -> bool {
+    let Some(rest) = raw.strip_prefix("\u{1b}]8;") else {
+        return false;
+    };
+    let Some((_, uri)) = rest.split_once(';') else {
+        return false;
+    };
+    uri.starts_with("\u{1b}\\") || uri.starts_with('\u{7}')
 }
 
 const DEFAULT_GUTTER_COLOR: u8 = 238;

@@ -4572,6 +4572,32 @@ fn ansi_sgr_joins_attributes_when_wrapped() {
 // A highlighter reset on the same line clears a passthrough SGR. The next
 // fragment has to emit it again, or the rest of the line loses that style.
 #[test]
+fn ansi_hyperlink_closed_once_when_colored() {
+    let output = bat()
+        .arg("--paging=never")
+        .arg("--color=always")
+        .arg("--style=plain")
+        .arg("--wrap=never")
+        .write_stdin("\x1B]8;;http://example.com\x1B\\link\x1B]8;;\x1B\\\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).unwrap();
+    assert_eq!(
+        text.matches("http://example.com").count(),
+        1,
+        "hyperlink payload must be written once: {text:?}"
+    );
+    assert_eq!(
+        text.matches("\x1B]8;;\x1B\\").count(),
+        1,
+        "an empty hyperlink close must be written once: {text:?}"
+    );
+}
+
+#[test]
 fn ansi_sgr_strike_restored_after_highlight_reset() {
     let output = bat()
         .arg("--paging=never")
