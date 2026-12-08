@@ -2557,6 +2557,35 @@ fn config_file_with_utf8_bom() {
 }
 
 #[test]
+fn config_file_with_utf16_bom() {
+    // Windows PowerShell 5.1 writes UTF-16LE with a BOM for `>` and `Out-File`
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    for (bom, encode) in [
+        ([0xFF, 0xFE], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+        ([0xFE, 0xFF], u16::to_be_bytes as fn(u16) -> [u8; 2]),
+    ] {
+        for config in ["--style=numbers\r\n", "# comment\r\n--style=numbers\r\n"] {
+            let mut content = bom.to_vec();
+            for unit in config.encode_utf16() {
+                content.extend(encode(unit));
+            }
+            std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+            bat_with_config()
+                .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+                .arg("test.txt")
+                .arg("--decorations=always")
+                .assert()
+                .success()
+                .stdout("   1 hello world\n")
+                .stderr("");
+        }
+    }
+}
+
+#[test]
 fn help_uses_valid_config() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("valid-config.conf");
