@@ -248,6 +248,9 @@ pub(crate) struct InteractivePrinter<'a> {
     /// original text. This allows ANSI formatting (bold, underline, etc.)
     /// from the original input to be re-applied on top of syntect styling.
     ansi_style_overlay: Vec<(usize, AnsiStyle)>,
+    /// The input's own formatting where the next line starts, with
+    /// `--strip-ansi=auto`, so formatting can span lines.
+    ansi_style_overlay_carry: AnsiStyle,
     content_type: Option<ContentType>,
     #[cfg(feature = "git")]
     pub line_changes: &'a Option<LineChanges>,
@@ -379,6 +382,7 @@ impl<'a> InteractivePrinter<'a> {
             content_type: input.reader.content_type,
             ansi_style: AnsiStyle::new(),
             ansi_style_overlay: Vec::new(),
+            ansi_style_overlay_carry: AnsiStyle::new(),
             #[cfg(feature = "git")]
             line_changes,
             highlighter_from_set,
@@ -513,6 +517,21 @@ impl<'a> InteractivePrinter<'a> {
             return None;
         }
         Some(self.overlay_style_at(region.as_ptr() as usize - line.as_ptr() as usize))
+    }
+
+    /// What to write after a piece of text written with `style`. With
+    /// `--strip-ansi=auto` the input's own closing sequences were stripped, so
+    /// this ends every attribute and hyperlink the style turned on. Otherwise
+    /// the input ends its own formatting, and this only closes the hyperlink
+    /// where `close_hyperlink` asks.
+    fn end_of_piece(&self, style: &AnsiStyle, close_hyperlink: bool) -> String {
+        if self.reapply_ansi_overlay {
+            style.to_full_reset_sequence()
+        } else if close_hyperlink {
+            style.to_reset_sequence()
+        } else {
+            String::new()
+        }
     }
 
     /// With `--strip-ansi=auto`, split syntax regions wherever the input's own
@@ -862,7 +881,8 @@ impl Printer for InteractivePrinter<'_> {
                 // Strip before syntax highlighting, and record the style active at
                 // each byte of the stripped text, so the input's own formatting
                 // (bold, underline, OSC 8 hyperlinks) can be re-applied on output.
-                let (stripped, overlay) = strip_ansi_with_overlay(&line);
+                let (stripped, overlay) =
+                    strip_ansi_with_overlay(&line, &mut self.ansi_style_overlay_carry);
                 self.ansi_style_overlay = overlay;
                 line = stripped.into();
             } else if self.strip_ansi {
@@ -983,7 +1003,7 @@ impl Printer for InteractivePrinter<'_> {
                                         italics,
                                         background_color
                                     ),
-                                    region_style.to_reset_sequence(),
+                                    self.end_of_piece(region_style, true),
                                 )?;
                             }
 
@@ -1075,7 +1095,7 @@ impl Printer for InteractivePrinter<'_> {
                                 } else {
                                     write!(
                                         handle,
-                                        "{}",
+                                        "{}{}",
                                         as_terminal_escaped(
                                             style,
                                             &format!("{}{text}", region_style),
@@ -1083,7 +1103,8 @@ impl Printer for InteractivePrinter<'_> {
                                             self.config.colored_output,
                                             self.config.use_italic_text,
                                             background_color
-                                        )
+                                        ),
+                                        self.end_of_piece(region_style, false),
                                     )?;
                                 }
                                 continue;
@@ -1154,7 +1175,7 @@ impl Printer for InteractivePrinter<'_> {
                                                 self.config.use_italic_text,
                                                 background_color
                                             ),
-                                            region_style.to_reset_sequence(),
+                                            self.end_of_piece(region_style, true),
                                             wrap_prefix
                                         )?;
                                     }
@@ -1195,7 +1216,7 @@ impl Printer for InteractivePrinter<'_> {
                             } else {
                                 write!(
                                     handle,
-                                    "{}",
+                                    "{}{}",
                                     as_terminal_escaped(
                                         style,
                                         &format!("{}{line_buf}", region_style),
@@ -1203,7 +1224,8 @@ impl Printer for InteractivePrinter<'_> {
                                         self.config.colored_output,
                                         self.config.use_italic_text,
                                         background_color
-                                    )
+                                    ),
+                                    self.end_of_piece(region_style, false),
                                 )?;
                             }
                         }

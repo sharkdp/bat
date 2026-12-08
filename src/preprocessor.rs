@@ -322,10 +322,15 @@ fn utf8_len_from_lead(lead: u8) -> usize {
 /// This allows syntax highlighting (syntect) to operate on clean text, while
 /// preserving the original ANSI formatting (bold, underline, color, etc.) for
 /// re-application during rendering.
-pub fn strip_ansi_with_overlay(line: &str) -> (String, Vec<(usize, AnsiStyle)>) {
+///
+/// `current_style` is the style in effect where the line starts, and is left as
+/// the style in effect where it ends, so formatting can span lines.
+pub fn strip_ansi_with_overlay(
+    line: &str,
+    current_style: &mut AnsiStyle,
+) -> (String, Vec<(usize, AnsiStyle)>) {
     let mut stripped = String::with_capacity(line.len());
     let mut style_changes: Vec<(usize, AnsiStyle)> = Vec::new();
-    let mut current_style = AnsiStyle::new();
 
     for chunk in EscapeSequenceIterator::new(line) {
         match chunk {
@@ -335,7 +340,7 @@ pub fn strip_ansi_with_overlay(line: &str) -> (String, Vec<(usize, AnsiStyle)>) 
                 // Only record a style change if it differs from the last recorded one.
                 let is_style_change = style_changes
                     .last()
-                    .is_none_or(|(_, prev)| *prev != current_style);
+                    .is_none_or(|(_, prev)| prev != current_style);
 
                 if is_style_change {
                     style_changes.push((offset, current_style.clone()));
@@ -343,9 +348,19 @@ pub fn strip_ansi_with_overlay(line: &str) -> (String, Vec<(usize, AnsiStyle)>) 
 
                 stripped.push_str(text);
             }
-            _ => {
+            // Only SGR and OSC 8 hyperlinks are re-applied. Other sequences, such as
+            // cursor, erase and charset controls, are dropped as plain stripping
+            // drops them: AnsiStyle would keep them in a buffer that every
+            // recorded style copies, but never shows.
+            EscapeSequence::CSI {
+                final_byte: "m", ..
+            } => {
                 current_style.update(chunk);
             }
+            EscapeSequence::OSC { command, .. } if command.starts_with("8;") => {
+                current_style.update(chunk);
+            }
+            _ => {}
         }
     }
 
@@ -390,44 +405,62 @@ pub fn sanitize_for_terminal(input: &str) -> String {
 /// This function removes these sequences, keeping only the visible character.
 /// `first_backspace` is the position of the first backspace in the line.
 pub fn strip_overstrike(line: &str, first_backspace: usize) -> String {
-    let mut output = String::with_capacity(line.len());
-    output.push_str(&line[..first_backspace]);
-    pop_visible_char(&mut output);
+    if !has_ansi_introducer(line) {
+        // Without escape sequences, the character before a backspace is simply
+        // the last one in the output.
+        let mut output = String::with_capacity(line.len());
+        output.push_str(&line[..first_backspace]);
+        output.pop();
 
-    let mut remaining = &line[first_backspace + 1..];
-
-    loop {
-        if let Some(pos) = remaining.find('\x08') {
+        let mut remaining = &line[first_backspace + 1..];
+        while let Some(pos) = remaining.find('\x08') {
             output.push_str(&remaining[..pos]);
-            pop_visible_char(&mut output);
+            output.pop();
             remaining = &remaining[pos + 1..];
-        } else {
-            output.push_str(remaining);
-            break;
         }
+        output.push_str(remaining);
+        return output;
     }
 
-    output
-}
-
-fn pop_visible_char(output: &mut String) {
-    let mut char_to_remove = None;
-
-    for seq in EscapeSequenceOffsetsIterator::new(output) {
+    // With escape sequences, a backspace removes the last visible character
+    // before it, not the end of an escape sequence. One pass records what to
+    // drop, keeping a stack of the visible characters still kept.
+    let mut dropped = vec![false; line.len()];
+    let mut visible: Vec<(usize, usize)> = Vec::new();
+    for seq in EscapeSequenceOffsetsIterator::new(line) {
         if let EscapeSequenceOffsets::Text { .. } = seq {
             let start = seq.index_of_start();
-            let text = &output[start..seq.index_past_end()];
-
-            if let Some((relative_start, chr)) = text.char_indices().next_back() {
-                let char_start = start + relative_start;
-                char_to_remove = Some((char_start, char_start + chr.len_utf8()));
+            for (offset, chr) in line[start..seq.index_past_end()].char_indices() {
+                let at = start + offset;
+                if chr == '\x08' {
+                    dropped[at] = true;
+                    if let Some((char_start, char_end)) = visible.pop() {
+                        dropped[char_start..char_end].fill(true);
+                    }
+                } else {
+                    visible.push((at, at + chr.len_utf8()));
+                }
             }
         }
     }
 
-    if let Some((start, end)) = char_to_remove {
-        output.replace_range(start..end, "");
+    // Dropped ranges are whole characters, so every kept run is valid UTF-8.
+    let mut output = String::with_capacity(line.len());
+    let mut kept_from = None;
+    for (at, &drop) in dropped.iter().enumerate() {
+        match (drop, kept_from) {
+            (false, None) => kept_from = Some(at),
+            (true, Some(from)) => {
+                output.push_str(&line[from..at]);
+                kept_from = None;
+            }
+            _ => {}
+        }
     }
+    if let Some(from) = kept_from {
+        output.push_str(&line[from..]);
+    }
+    output
 }
 
 /// Controls when ANSI escape sequences are stripped from input before rendering.
@@ -702,7 +735,7 @@ fn overlay_style_at(offset: usize, overlay: &[(usize, AnsiStyle)]) -> AnsiStyle 
 
 #[test]
 fn test_strip_ansi_with_overlay_no_ansi() {
-    let (stripped, overlay) = strip_ansi_with_overlay("plain text");
+    let (stripped, overlay) = strip_ansi_with_overlay("plain text", &mut AnsiStyle::new());
     assert_eq!(stripped, "plain text");
     // Default style at offset 0 produces empty display (no ANSI codes)
     assert_eq!(
@@ -714,7 +747,8 @@ fn test_strip_ansi_with_overlay_no_ansi() {
 
 #[test]
 fn test_strip_ansi_with_overlay_bold_on_off() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[1mNAME\x1B[22m more");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[1mNAME\x1B[22m more", &mut AnsiStyle::new());
     assert_eq!(stripped, "NAME more");
 
     let style = overlay_style_at(0, &overlay);
@@ -733,7 +767,8 @@ fn test_strip_ansi_with_overlay_bold_on_off() {
 
 #[test]
 fn test_strip_ansi_with_overlay_underline_on_off() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[4marg\x1B[24m rest");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[4marg\x1B[24m rest", &mut AnsiStyle::new());
     assert_eq!(stripped, "arg rest");
 
     let style = overlay_style_at(0, &overlay);
@@ -752,7 +787,7 @@ fn test_strip_ansi_with_overlay_underline_on_off() {
 #[test]
 fn test_strip_ansi_with_overlay_bold_and_underline_combined() {
     let input = "\x1B[1mNAME\x1B[22m\x1B[4muname\x1B[24m";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "NAMEuname");
 
     let style_name = overlay_style_at(0, &overlay);
@@ -768,7 +803,8 @@ fn test_strip_ansi_with_overlay_bold_and_underline_combined() {
 
 #[test]
 fn test_strip_ansi_with_overlay_dim() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[2mdim text\x1B[22m");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[2mdim text\x1B[22m", &mut AnsiStyle::new());
     assert_eq!(stripped, "dim text");
 
     let style = overlay_style_at(0, &overlay);
@@ -780,7 +816,8 @@ fn test_strip_ansi_with_overlay_dim() {
 
 #[test]
 fn test_strip_ansi_with_overlay_italic() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[3mitalic\x1B[23m rest");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[3mitalic\x1B[23m rest", &mut AnsiStyle::new());
     assert_eq!(stripped, "italic rest");
 
     let style = overlay_style_at(0, &overlay);
@@ -798,7 +835,8 @@ fn test_strip_ansi_with_overlay_italic() {
 
 #[test]
 fn test_strip_ansi_with_overlay_foreground_color() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[33mColor\x1B[39m");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[33mColor\x1B[39m", &mut AnsiStyle::new());
     assert_eq!(stripped, "Color");
 
     let style = overlay_style_at(0, &overlay);
@@ -810,7 +848,8 @@ fn test_strip_ansi_with_overlay_foreground_color() {
 
 #[test]
 fn test_strip_ansi_with_overlay_256_color() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[38;5;182mHeading\x1B[39m");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[38;5;182mHeading\x1B[39m", &mut AnsiStyle::new());
     assert_eq!(stripped, "Heading");
 
     let style = overlay_style_at(0, &overlay);
@@ -822,7 +861,8 @@ fn test_strip_ansi_with_overlay_256_color() {
 
 #[test]
 fn test_strip_ansi_with_overlay_truecolor() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[38;2;255;100;0mOrange\x1B[39m");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[38;2;255;100;0mOrange\x1B[39m", &mut AnsiStyle::new());
     assert_eq!(stripped, "Orange");
 
     let style = overlay_style_at(0, &overlay);
@@ -834,7 +874,7 @@ fn test_strip_ansi_with_overlay_truecolor() {
 
 #[test]
 fn test_strip_ansi_with_overlay_background_color() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[41mBG\x1B[49m");
+    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[41mBG\x1B[49m", &mut AnsiStyle::new());
     assert_eq!(stripped, "BG");
 
     let style = overlay_style_at(0, &overlay);
@@ -846,7 +886,8 @@ fn test_strip_ansi_with_overlay_background_color() {
 
 #[test]
 fn test_strip_ansi_with_overlay_sgr_reset() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[1;33mBoldYellow\x1B[0mplain");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[1;33mBoldYellow\x1B[0mplain", &mut AnsiStyle::new());
     assert_eq!(stripped, "BoldYellowplain");
 
     let style_bold = overlay_style_at(0, &overlay);
@@ -869,7 +910,7 @@ fn test_strip_ansi_with_overlay_sgr_reset() {
 #[test]
 fn test_strip_ansi_with_overlay_osc8_hyperlink() {
     let input = "\x1B]8;;man:sshd(8)\x1B\\sshd\x1B]8;;\x1B\\";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "sshd");
 
     let style = overlay_style_at(0, &overlay);
@@ -893,7 +934,7 @@ fn test_strip_ansi_with_overlay_osc8_hyperlink() {
 #[test]
 fn test_strip_ansi_with_overlay_osc8_hyperlink_open_close() {
     let input = "before\x1B]8;;https://example.com\x1B\\linked\x1B]8;;\x1B\\after";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "beforelinkedafter");
 
     // "before" at offset 0: no hyperlink
@@ -933,7 +974,7 @@ fn test_strip_ansi_with_overlay_osc8_hyperlink_open_close() {
 #[test]
 fn test_strip_ansi_with_overlay_man_page_heading() {
     let input = "\x1B[1mNAME\x1B[22m     uname - print system information";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "NAME     uname - print system information");
 
     let style_name = overlay_style_at(0, &overlay);
@@ -952,7 +993,7 @@ fn test_strip_ansi_with_overlay_man_page_heading() {
 #[test]
 fn test_strip_ansi_with_overlay_mixed_ansi_and_text() {
     let input = "plain\x1B[1mbold\x1B[22m\x1B[4muline\x1B[24mend";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "plainboldulineend");
 
     let s0 = format!("{}", overlay_style_at(0, &overlay));
@@ -972,7 +1013,7 @@ fn test_strip_ansi_with_overlay_mixed_ansi_and_text() {
 fn test_strip_ansi_with_overlay_bold_reset_vs_specific() {
     // \x1B[22m resets BOTH bold and dim; \x1B[1m should not restore dim
     let input = "\x1B[1;2mbold+dim\x1B[22m\x1B[1monly-bold";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "bold+dimonly-bold");
 
     let s0 = format!("{}", overlay_style_at(0, &overlay));
@@ -989,7 +1030,7 @@ fn test_strip_ansi_with_overlay_adjacent_style_changes() {
     // Style changes with no text between them should produce a single overlay
     // entry for the final style state
     let input = "\x1B[1m\x1B[33mcolored\x1B[0m";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "colored");
 
     let style = overlay_style_at(0, &overlay);
@@ -1000,14 +1041,15 @@ fn test_strip_ansi_with_overlay_adjacent_style_changes() {
 
 #[test]
 fn test_strip_ansi_with_overlay_empty_input() {
-    let (stripped, overlay) = strip_ansi_with_overlay("");
+    let (stripped, overlay) = strip_ansi_with_overlay("", &mut AnsiStyle::new());
     assert_eq!(stripped, "");
     assert!(overlay.is_empty());
 }
 
 #[test]
 fn test_strip_ansi_with_overlay_only_escapes() {
-    let (stripped, overlay) = strip_ansi_with_overlay("\x1B[1m\x1B[33m\x1B[0m");
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B[1m\x1B[33m\x1B[0m", &mut AnsiStyle::new());
     assert_eq!(stripped, "");
     assert!(overlay.is_empty(), "no text means no overlay entries");
 }
@@ -1016,7 +1058,7 @@ fn test_strip_ansi_with_overlay_only_escapes() {
 fn test_strip_ansi_with_overlay_bold_with_osc8_combined() {
     // Bold heading containing a cross-reference hyperlink
     let input = "\x1B[1mSEE ALSO\x1B[22m  \x1B]8;;man:sshd(8)\x1B\\sshd(8)\x1B]8;;\x1B\\";
-    let (stripped, overlay) = strip_ansi_with_overlay(input);
+    let (stripped, overlay) = strip_ansi_with_overlay(input, &mut AnsiStyle::new());
     assert_eq!(stripped, "SEE ALSO  sshd(8)");
 
     let style_heading = overlay_style_at(0, &overlay);
@@ -1032,4 +1074,97 @@ fn test_strip_ansi_with_overlay_bold_with_osc8_combined() {
         "hyperlink active for link text"
     );
     assert!(link_fmt.contains("man:sshd(8)"), "hyperlink URI present");
+}
+
+#[test]
+fn test_strip_ansi_with_overlay_ignores_controls_that_are_not_formatting() {
+    // Erase-line and charset controls are dropped, as plain stripping drops
+    // them. They must not record a style, or every text chunk would copy them.
+    let input = "\x1B[Kx".repeat(1000) + "\x1B(0q\x1B(B";
+    let (stripped, overlay) = strip_ansi_with_overlay(&input, &mut AnsiStyle::new());
+    assert_eq!(stripped, "x".repeat(1000) + "q");
+    assert_eq!(overlay.len(), 1, "only the start of the text has a style");
+    assert!(overlay[0].1.is_empty());
+}
+
+#[test]
+fn test_strip_ansi_with_overlay_carries_style_across_lines() {
+    let mut style = AnsiStyle::new();
+    let (_, overlay) = strip_ansi_with_overlay("\x1B[1mfirst\n", &mut style);
+    assert!(format!("{}", overlay_style_at(0, &overlay)).contains("\x1B[1m"));
+
+    let (_, overlay) = strip_ansi_with_overlay("second\x1B[22m end\n", &mut style);
+    assert!(
+        format!("{}", overlay_style_at(0, &overlay)).contains("\x1B[1m"),
+        "bold continues on the next line"
+    );
+    assert!(!format!("{}", overlay_style_at(6, &overlay)).contains("\x1B[1m"));
+
+    // A line with only escape sequences still changes the style.
+    let (stripped, overlay) =
+        strip_ansi_with_overlay("\x1B]8;;https://example.com\x1B\\", &mut style);
+    assert_eq!(stripped, "");
+    assert!(overlay.is_empty());
+    let (_, overlay) = strip_ansi_with_overlay("linked\n", &mut style);
+    assert!(format!("{}", overlay_style_at(0, &overlay)).contains("https://example.com"));
+}
+
+/// `strip_overstrike` as it was before it became linear: each backspace scans
+/// the whole output again for its last visible character. The oracle for the
+/// test below.
+#[cfg(test)]
+fn strip_overstrike_by_rescanning(line: &str, first_backspace: usize) -> String {
+    fn pop_visible_char(output: &mut String) {
+        let mut char_to_remove = None;
+        for seq in EscapeSequenceOffsetsIterator::new(output) {
+            if let EscapeSequenceOffsets::Text { .. } = seq {
+                let start = seq.index_of_start();
+                let text = &output[start..seq.index_past_end()];
+                if let Some((relative_start, chr)) = text.char_indices().next_back() {
+                    let char_start = start + relative_start;
+                    char_to_remove = Some((char_start, char_start + chr.len_utf8()));
+                }
+            }
+        }
+        if let Some((start, end)) = char_to_remove {
+            output.replace_range(start..end, "");
+        }
+    }
+
+    let mut output = String::with_capacity(line.len());
+    output.push_str(&line[..first_backspace]);
+    pop_visible_char(&mut output);
+
+    let mut remaining = &line[first_backspace + 1..];
+    while let Some(pos) = remaining.find('\x08') {
+        output.push_str(&remaining[..pos]);
+        pop_visible_char(&mut output);
+        remaining = &remaining[pos + 1..];
+    }
+    output.push_str(remaining);
+    output
+}
+
+#[test]
+fn test_strip_overstrike_matches_rescanning_on_every_short_input() {
+    let tokens = ["a", "ä", "\x08", "\x1B[1m", "\x1B]8;;u\x1B\\"];
+    let mut checked = 0;
+    for length in 1..=6u32 {
+        for mut n in 0..tokens.len().pow(length) {
+            let mut line = String::new();
+            for _ in 0..length {
+                line.push_str(tokens[n % tokens.len()]);
+                n /= tokens.len();
+            }
+            if let Some(first_backspace) = line.find('\x08') {
+                assert_eq!(
+                    strip_overstrike(&line, first_backspace),
+                    strip_overstrike_by_rescanning(&line, first_backspace),
+                    "{line:?}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 10_000, "{checked}");
 }
