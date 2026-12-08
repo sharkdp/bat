@@ -558,6 +558,102 @@ fn number_nonblank_ignored_when_followed_by_plain() {
 }
 
 #[test]
+fn number_nonblank_line_range_uses_file_line_numbers() {
+    // Line ranges refer to lines in the file, not to the displayed non-blank numbers
+    bat()
+        .arg("empty_lines.txt")
+        .arg("-b")
+        .arg("--decorations=always")
+        .arg("--line-range=19:24")
+        .assert()
+        .success()
+        .stdout("     \n   3 line 20\n   4 line 21\n     \n     \n   5 line 24\n");
+}
+
+#[test]
+fn number_nonblank_skips_blank_utf16_lines() {
+    // Blank lines must be detected after decoding, otherwise the NUL bytes of a
+    // UTF-16 line terminator make blank lines look non-blank
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    for (name, bom, encode) in [
+        (
+            "le.txt",
+            [0xFF, 0xFE],
+            u16::to_le_bytes as fn(u16) -> [u8; 2],
+        ),
+        (
+            "be.txt",
+            [0xFE, 0xFF],
+            u16::to_be_bytes as fn(u16) -> [u8; 2],
+        ),
+    ] {
+        let path = tmp_dir.path().join(name);
+        let mut content = bom.to_vec();
+        for unit in "alpha\n\nbeta\r\n\r\ngamma\n".encode_utf16() {
+            content.extend(encode(unit));
+        }
+        std::fs::write(&path, content).expect("can write test file");
+
+        bat()
+            .arg(&path)
+            .arg("-b")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout("   1 alpha\n     \n   2 beta\r\n     \r\n   3 gamma\n");
+
+        // The same holds with `--show-all`: three non-blank lines, so no fourth number
+        bat()
+            .arg(&path)
+            .arg("-b")
+            .arg("-A")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\n   3 "))
+            .stdout(predicate::str::contains("\n   4 ").not());
+    }
+}
+
+#[test]
+fn number_nonblank_show_all_skips_blank_lines() {
+    // With `--show-all` the line terminator is rendered as a visible character,
+    // which must not make a blank line count as non-blank
+    for (input, expected) in [
+        ("alpha\n\nbeta\n", "   1 alpha␊\n     ␊\n   2 beta␊\n"),
+        (
+            "alpha\r\n\r\nbeta\r\n",
+            "   1 alpha␍␊\n     ␍␊\n   2 beta␍␊\n",
+        ),
+    ] {
+        bat()
+            .arg("-b")
+            .arg("-A")
+            .arg("--decorations=always")
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn number_nonblank_highlight_line_uses_file_line_numbers() {
+    // `--highlight-line 5` must highlight line 5 of the file ("line 5")
+    bat()
+        .arg("empty_lines.txt")
+        .arg("-b")
+        .arg("--decorations=always")
+        .arg("--color=always")
+        .arg("--theme=ansi")
+        .arg("--line-range=1:5")
+        .arg("--highlight-line=5")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\x1B[4mline 5"));
+}
+
+#[test]
 fn piped_output_with_number_nonblank_flag() {
     bat()
         .arg("-b")
@@ -5896,6 +5992,50 @@ fn quiet_empty_suppresses_output_on_empty_file() {
 }
 
 #[test]
+fn quiet_empty_no_padding_before_first_printed_file() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn quiet_empty_no_rule_before_first_printed_file() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header,rule")
+        .arg("--terminal-width=80")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn quiet_empty_keeps_padding_between_printed_files() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("test.txt")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nhello world\n\nFile: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
 fn cache_help_shows_help_message() {
     // Test that `bat cache --help` works (fixes #3560)
     // Run in cache_source directory which doesn't have a file named "cache"
@@ -6147,6 +6287,39 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
     .expect("can write modified test file");
 
     dir
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_no_padding_before_first_changed_file() {
+    use std::process::Command;
+
+    let repo = setup_diff_test_repo();
+
+    // A committed file without changes is skipped by --diff, so the first file that is printed
+    // must not be preceded by the padding that separates files.
+    std::fs::write(repo.path().join("clean.txt"), "unchanged\n").expect("can write clean file");
+    for args in [&["add", "clean.txt"][..], &["commit", "-m", "clean"][..]] {
+        Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .expect("git");
+    }
+
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("clean.txt")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nline 1\nline 2 modified\nline 3\nline 4 added\n")
+        .stderr("");
 }
 
 #[cfg(unix)]
