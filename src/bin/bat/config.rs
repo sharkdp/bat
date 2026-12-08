@@ -141,6 +141,11 @@ pub fn get_args_from_env_opts_var() -> Option<Result<Vec<OsString>, shell_words:
 /// and `Out-File`. Without a BOM, the file must be UTF-8.
 fn read_config_file(path: &Path) -> Option<String> {
     let bytes = fs::read(path).ok()?;
+    // `for_bom` reads the UTF-32LE BOM (FF FE 00 00) as UTF-16LE. UTF-32 is not supported,
+    // so skip such a file instead of turning its NUL bytes into arguments.
+    if bytes.starts_with(b"\xFF\xFE\x00\x00") {
+        return None;
+    }
     match encoding_rs::Encoding::for_bom(&bytes) {
         Some((encoding, bom_length)) => encoding
             .decode_without_bom_handling_and_without_replacement(&bytes[bom_length..])
