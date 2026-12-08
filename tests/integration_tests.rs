@@ -4516,6 +4516,28 @@ fn ansi_passthrough_emit() {
     }
 }
 
+// Ensure that a colon-form SGR sequence (curly underline) does not reset the
+// tracked attributes when the line is wrapped: the continuation line must
+// re-emit the bold red underline, not lose it.
+#[test]
+fn ansi_sgr_colon_form_survives_wrapping() {
+    bat()
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[1;31m\x1B[4:3mBold red underline....wrap here.\n")
+        .assert()
+        .success()
+        .stdout(
+            "\x1B[1;31m\x1B[4:3m\x1B[31m\x1B[1m\x1B[4mBold red underline..\n\
+             \x1B[31m\x1B[1m\x1B[4m..wrap here.\n",
+        )
+        .stderr("");
+}
+
 // Ensure that a simple ANSI sequence passthrough is emitted properly on wrapped lines.
 // This also helps ensure that escape sequences are counted as part of the visible characters when wrapping.
 #[test]

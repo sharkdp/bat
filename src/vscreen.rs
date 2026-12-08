@@ -188,11 +188,80 @@ impl Attributes {
     }
 
     fn update_with_sgr(&mut self, parameters: &str) -> bool {
-        let mut iter = parameters
-            .split(';')
-            .map(|p| if p.is_empty() { "0" } else { p })
-            .map(|p| p.parse::<u16>())
-            .map(|p| p.unwrap_or(0)); // Treat errors as 0.
+        // SGR parameters are `;`-separated, but ISO 8613-6 also allows
+        // `:`-separated sub-parameters, e.g. `4:3` (curly underline) or
+        // `38:2::255:0:0` (24-bit color with an empty colorspace id).
+        // A sub-parameter group must never be misread as SGR 0: parsing
+        // "4:3" as u16 fails, and mapping that failure to 0 used to reset
+        // every tracked attribute. Normalize the groups into a plain
+        // `;`-style token stream first.
+        let mut tokens: Vec<u16> = Vec::new();
+        for group in parameters.split(';') {
+            if group.is_empty() {
+                // An empty parameter means 0 (reset), as before.
+                tokens.push(0);
+                continue;
+            }
+            let mut parts = group.split(':');
+            let Some(code) = parts.next().and_then(|p| p.parse::<u16>().ok()) else {
+                // Unparseable group: ignore it instead of resetting.
+                continue;
+            };
+            let sub: Vec<&str> = parts.collect();
+            if sub.is_empty() {
+                tokens.push(code);
+                continue;
+            }
+            match code {
+                4 => {
+                    // Underline style: 4:0 means no underline, any other
+                    // style still underlines (re-emitted as plain SGR 4).
+                    let style = sub[0].parse::<u16>().unwrap_or(1);
+                    tokens.push(if style == 0 { 24 } else { 4 });
+                }
+                38 | 48 | 58 => {
+                    // Colon-form color: mode 5 takes one palette index,
+                    // mode 2 takes r;g;b, optionally preceded by a
+                    // colorspace id (empty or a number) which is dropped.
+                    let Some(mode) = sub[0].parse::<u16>().ok() else {
+                        continue;
+                    };
+                    match mode {
+                        5 => {
+                            let Some(index) = sub.get(1).and_then(|p| p.parse::<u16>().ok()) else {
+                                continue;
+                            };
+                            tokens.push(code);
+                            tokens.push(5);
+                            tokens.push(index);
+                        }
+                        2 => {
+                            let mut rgb: Vec<u16> = sub[1..]
+                                .iter()
+                                .filter(|p| !p.is_empty())
+                                .filter_map(|p| p.parse::<u16>().ok())
+                                .collect();
+                            if rgb.len() > 3 {
+                                // A leading colorspace id: drop it.
+                                rgb.remove(0);
+                            }
+                            if rgb.len() != 3 {
+                                continue;
+                            }
+                            tokens.push(code);
+                            tokens.push(2);
+                            tokens.extend_from_slice(&rgb);
+                        }
+                        _ => continue,
+                    }
+                }
+                // Other codes have no defined sub-parameters: ignore the
+                // whole group rather than applying or resetting anything.
+                _ => continue,
+            }
+        }
+
+        let mut iter = tokens.into_iter();
 
         self.has_sgr_sequences = true;
         while let Some(p) = iter.next() {
@@ -1323,6 +1392,111 @@ mod tests {
         assert_eq!(attrs.blink, "");
         assert_eq!(attrs.conceal, "");
         assert_eq!(attrs.overline, "");
+    }
+
+    #[test]
+    fn test_sgr_colon_form_does_not_reset_attributes() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        // Bold red, then a colon-form SGR (curly underline, SGR 4:3).
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[1;31m",
+            parameters: "1;31",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.foreground, "\x1B[31m");
+
+        // The colon sub-parameter must not be misread as a reset (SGR 0):
+        // "4:3" fails to parse as u16 and used to be mapped to 0, wiping
+        // every tracked attribute.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[4:3m",
+            parameters: "4:3",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.foreground, "\x1B[31m");
+        assert_eq!(attrs.underline, "\x1B[4m");
+    }
+
+    #[test]
+    fn test_sgr_colon_form_underline_off_and_color() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[1;4m",
+            parameters: "1;4",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.underline, "\x1B[4m");
+
+        // SGR 4:0 means "no underline": it clears the underline but must
+        // leave the other attributes alone.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[4:0m",
+            parameters: "4:0",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.underline, "");
+
+        // Colon-form colors: 24-bit foreground with an empty colorspace id,
+        // and a 256-color foreground.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[38:2::255:0:0m",
+            parameters: "38:2::255:0:0",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.foreground, "\x1B[38;2;255;0;0m");
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[38:5:200m",
+            parameters: "38:5:200",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.foreground, "\x1B[38;5;200m");
+        assert_eq!(attrs.bold, "\x1B[1m");
+    }
+
+    #[test]
+    fn test_sgr_colon_form_unknown_code_is_ignored() {
+        let mut attrs = crate::vscreen::Attributes::new();
+
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[1m",
+            parameters: "1",
+            intermediates: "",
+            final_byte: "m",
+        });
+
+        // Superscript (SGR 73) is not tracked; its colon form must be
+        // ignored rather than resetting the tracked attributes.
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "\x1B[73:1m",
+            parameters: "73:1",
+            intermediates: "",
+            final_byte: "m",
+        });
+        assert_eq!(attrs.bold, "\x1B[1m");
+    }
+
+    #[test]
+    fn test_sgr_colon_form_survives_the_real_parser() {
+        // The CSI parser must pass ':' through as part of the parameters,
+        // so a curly underline in real input reaches the SGR handler intact.
+        let mut style = crate::vscreen::AnsiStyle::new();
+        for seq in EscapeSequenceIterator::new("\x1B[1;31m\x1B[4:3m") {
+            style.update(seq);
+        }
+        assert_eq!(style.to_string(), "\x1B[31m\x1B[1m\x1B[4m");
     }
 
     #[test]
