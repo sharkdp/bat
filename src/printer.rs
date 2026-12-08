@@ -839,7 +839,7 @@ impl Printer for InteractivePrinter<'_> {
                 enum WrapAtom<'a> {
                     Text {
                         style: syntect::highlighting::Style,
-                        grapheme: &'a str,
+                        grapheme: std::borrow::Cow<'a, str>,
                         width: usize,
                     },
                     Escape(usize),
@@ -871,14 +871,32 @@ impl Printer for InteractivePrinter<'_> {
                         LineEvent::Text { style, text } => {
                             for grapheme in text.graphemes(true) {
                                 let width = grapheme_width(grapheme);
+                                let is_whitespace = grapheme.starts_with(char::is_whitespace);
+
+                                if width == 0 && !is_whitespace {
+                                    if let Some(WrapAtom::Text {
+                                        style: previous_style,
+                                        grapheme: previous,
+                                        width: 0,
+                                    }) = line_buf.last_mut()
+                                    {
+                                        if *previous_style == *style
+                                            && !previous.starts_with(char::is_whitespace)
+                                        {
+                                            previous.to_mut().push_str(grapheme);
+                                            continue;
+                                        }
+                                    }
+                                }
+
                                 line_buf.push(WrapAtom::Text {
                                     style: *style,
-                                    grapheme,
+                                    grapheme: std::borrow::Cow::Borrowed(grapheme),
                                     width,
                                 });
                                 current_width += width;
 
-                                if grapheme.starts_with(char::is_whitespace) {
+                                if is_whitespace {
                                     last_ws_idx = Some(line_buf.len() - 1);
                                 }
 

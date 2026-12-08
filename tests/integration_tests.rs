@@ -5448,6 +5448,29 @@ fn word_wrap_preserves_word_boundaries_across_ansi_sequences() {
     assert_eq!(strip_sgr_sequences(&output), "hello\nworld\n");
 }
 
+#[test]
+fn word_wrap_preserves_long_zero_width_runs() {
+    let zero_width = "\u{200B}".repeat(100_000);
+    let input = format!("{zero_width}one two three\n");
+
+    let output = bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=8")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    assert_eq!(output.len(), zero_width.len() + "one two\nthree\n".len());
+    assert!(output.starts_with(zero_width.as_bytes()));
+    assert!(output.ends_with(b"one two\nthree\n"));
+}
+
 fn strip_sgr_sequences(input: &str) -> String {
     let mut output = String::new();
     let mut in_escape_sequence = false;
