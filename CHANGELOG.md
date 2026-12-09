@@ -24,6 +24,7 @@
 - Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
 - Avoid copying the buffered prefix when identifying input content, see #4214 (@gibkim)
+- Remove dead links in doc/release-checklist.md and doc/assets.md, see #4225 (@dearlyzin)
 - Cancel superseded PR runs, see #4191 (@niteshb3495)
 - CI: pin GitHub Actions to commit SHAs and declare workflow permissions, see #3881 (@Totara-thib)
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
