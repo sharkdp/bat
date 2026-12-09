@@ -4375,6 +4375,21 @@ fn strip_overstrike_for_manpage_syntax() {
 }
 
 #[test]
+fn strip_overstrike_for_manpage_syntax_keeps_ansi_escapes_intact() {
+    // Some man page renderers can emit SGR resets between the first overstruck
+    // character and the backspace. The reset should be preserved, not truncated.
+    bat()
+        .arg("--force-colorization")
+        .arg("--language=man")
+        .write_stdin("NAME\n       v\x1b[22m\x08v normal\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\x1b[22v").not())
+        .stdout(predicate::str::contains("\x1b[22m"))
+        .stderr("");
+}
+
+#[test]
 fn no_strip_overstrike_for_other_syntax() {
     // Overstrike is NOT stripped for other syntaxes (e.g., Rust)
     bat()
@@ -5654,6 +5669,370 @@ fn strip_ansi_auto_does_not_strip_ansi_when_plain_text_by_option() {
     .expect("valid utf8");
 
     assert!(output.contains("\x1B[33mYellow"))
+}
+
+// --strip-ansi=auto re-applies the input's own formatting, OSC 8 hyperlinks
+// included, on top of the syntax highlighting. The tests below read bat's
+// output the way a terminal does: the visible text, which of it is bold, and
+// which text each hyperlink covers.
+
+/// One character a terminal shows, with whether it is bold and the hyperlink
+/// target covering it.
+struct Cell {
+    ch: char,
+    bold: bool,
+    link: Option<String>,
+}
+
+/// Reads `output` the way a terminal does. CSI and OSC sequences are not shown;
+/// SGR sequences switch bold on and off, and OSC 8 sequences open and close
+/// hyperlinks.
+fn terminal_cells(output: &str) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    let mut bold = false;
+    let mut link: Option<String> = None;
+    let mut chars = output.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1B' {
+            cells.push(Cell {
+                ch: c,
+                bold,
+                link: link.clone(),
+            });
+            continue;
+        }
+        match chars.next() {
+            // CSI: parameters, then one final byte in @..~.
+            Some('[') => {
+                let mut parameters = String::new();
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        if c == 'm' {
+                            bold = bold_after_sgr(&parameters, bold);
+                        }
+                        break;
+                    }
+                    parameters.push(c);
+                }
+            }
+            // OSC: up to BEL or ST (ESC \).
+            Some(']') => {
+                let mut body = String::new();
+                while let Some(c) = chars.next() {
+                    if c == '\x07' || (c == '\x1B' && chars.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                    body.push(c);
+                }
+                // OSC 8 ; params ; URI. An empty URI ends the link.
+                if let Some(rest) = body.strip_prefix("8;") {
+                    let uri = rest.split_once(';').map_or("", |(_, uri)| uri);
+                    link = (!uri.is_empty()).then(|| uri.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    cells
+}
+
+/// Whether text is bold after an SGR sequence with these parameters.
+fn bold_after_sgr(parameters: &str, mut bold: bool) -> bool {
+    let mut parameters = parameters.split(';').map(|p| p.parse::<u16>().unwrap_or(0));
+    while let Some(p) = parameters.next() {
+        match p {
+            0 | 22 => bold = false,
+            1 => bold = true,
+            // Extended colors carry their own numbers: 38;5;N and 38;2;R;G;B.
+            38 | 48 | 58 => match parameters.next() {
+                Some(5) => {
+                    parameters.next();
+                }
+                Some(2) => {
+                    parameters.nth(2);
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    bold
+}
+
+/// Runs of adjacent visible characters that share a key, in order.
+/// Characters without a key separate runs.
+fn runs<K: PartialEq>(output: &str, key: impl Fn(&Cell) -> Option<K>) -> Vec<(K, String)> {
+    let mut runs: Vec<(K, String)> = Vec::new();
+    let mut in_run = false;
+    for cell in terminal_cells(output) {
+        let Some(k) = key(&cell) else {
+            in_run = false;
+            continue;
+        };
+        match runs.last_mut() {
+            Some((last, text)) if in_run && *last == k => text.push(cell.ch),
+            _ => runs.push((k, cell.ch.to_string())),
+        }
+        in_run = true;
+    }
+    runs
+}
+
+/// The text a terminal shows: everything outside CSI and OSC sequences.
+fn visible_text(output: &str) -> String {
+    terminal_cells(output).iter().map(|cell| cell.ch).collect()
+}
+
+/// Each hyperlink target with the visible text it covers, in order. A link
+/// that is closed and reopened with the same target and no text between (as
+/// bat does around each highlighted token) counts as one stretch.
+fn hyperlinked_text(output: &str) -> Vec<(String, String)> {
+    runs(output, |cell| cell.link.clone())
+}
+
+/// Each stretch of visible text a terminal shows in bold, in order.
+fn bold_text(output: &str) -> Vec<String> {
+    runs(output, |cell| cell.bold.then_some(()))
+        .into_iter()
+        .map(|((), text)| text)
+        .collect()
+}
+
+fn man_with_strip_ansi(mode: &str, color: &str, input: &str) -> String {
+    man_with_strip_ansi_and(mode, color, &[], input)
+}
+
+/// Like `man_with_strip_ansi`, with extra arguments such as a wrapping mode.
+fn man_with_strip_ansi_and(mode: &str, color: &str, args: &[&str], input: &str) -> String {
+    String::from_utf8(
+        bat()
+            .arg("--style=plain")
+            .arg("--decorations=always")
+            .arg(format!("--color={color}"))
+            .arg("--paging=never")
+            .arg("--language=man")
+            .arg(format!("--strip-ansi={mode}"))
+            .args(args)
+            .write_stdin(input.to_string())
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .expect("valid utf8")
+}
+
+/// An option line the way groff's grotty writes it for coreutils' man pages:
+/// an OSC 8 link around a bold option with an underlined argument.
+const GROTTY_OPTION_LINE: &str = "     \x1B]8;;https://example.com/manual#seq-f\x1B\\\x1B[1m-f, --format=\x1B[22m\x1B[4mFORMAT\x1B[24m\x1B]8;;\x1B\\\n            use printf style floating-point FORMAT\n";
+
+#[test]
+fn strip_ansi_auto_keeps_man_page_hyperlinks() {
+    let output = man_with_strip_ansi("auto", "always", GROTTY_OPTION_LINE);
+
+    assert_eq!(
+        hyperlinked_text(&output),
+        vec![(
+            "https://example.com/manual#seq-f".to_string(),
+            "-f, --format=FORMAT".to_string()
+        )]
+    );
+}
+
+#[test]
+fn strip_ansi_auto_shows_no_escape_fragments_in_man_pages() {
+    let output = man_with_strip_ansi("auto", "always", GROTTY_OPTION_LINE);
+
+    assert_eq!(
+        visible_text(&output),
+        "     -f, --format=FORMAT\n            use printf style floating-point FORMAT\n"
+    );
+}
+
+#[test]
+fn strip_ansi_auto_keeps_bold_from_man_pages() {
+    let output = man_with_strip_ansi("auto", "always", GROTTY_OPTION_LINE);
+    let option_start = output.find("-f").expect("option text");
+    let line_start = output[..option_start].rfind('\n').map_or(0, |i| i + 1);
+
+    assert!(
+        output[line_start..option_start].contains("\x1B[1m"),
+        "bold should be active where the option starts: {output:?}"
+    );
+}
+
+#[test]
+fn strip_ansi_auto_link_starting_inside_a_highlight_region() {
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "See \x1B]8;;https://example.com/doc\x1B\\the full manual\x1B]8;;\x1B\\ for details.\n",
+    );
+
+    assert_eq!(
+        hyperlinked_text(&output),
+        vec![(
+            "https://example.com/doc".to_string(),
+            "the full manual".to_string()
+        )]
+    );
+    assert_eq!(visible_text(&output), "See the full manual for details.\n");
+}
+
+#[test]
+fn strip_ansi_auto_keeps_two_links_on_one_line_apart() {
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "\x1B]8;;https://a.example/\x1B\\first\x1B]8;;\x1B\\ and \x1B]8;;https://b.example/\x1B\\second\x1B]8;;\x1B\\\n",
+    );
+
+    assert_eq!(
+        hyperlinked_text(&output),
+        vec![
+            ("https://a.example/".to_string(), "first".to_string()),
+            ("https://b.example/".to_string(), "second".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn strip_ansi_auto_keeps_bel_terminated_links() {
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "     \x1B]8;;https://example.com/x\x07--all\x1B]8;;\x07 lists everything\n",
+    );
+
+    assert_eq!(
+        hyperlinked_text(&output),
+        vec![("https://example.com/x".to_string(), "--all".to_string())]
+    );
+    assert_eq!(visible_text(&output), "     --all lists everything\n");
+}
+
+#[test]
+fn strip_ansi_always_drops_man_page_hyperlinks() {
+    let output = man_with_strip_ansi("always", "always", GROTTY_OPTION_LINE);
+
+    assert!(hyperlinked_text(&output).is_empty(), "{output:?}");
+    assert!(!output.contains("\x1B]8;"), "{output:?}");
+    assert_eq!(
+        visible_text(&output),
+        "     -f, --format=FORMAT\n            use printf style floating-point FORMAT\n"
+    );
+}
+
+#[test]
+fn strip_ansi_auto_without_color_drops_hyperlinks_cleanly() {
+    let output = man_with_strip_ansi("auto", "never", GROTTY_OPTION_LINE);
+
+    assert_eq!(
+        output,
+        "     -f, --format=FORMAT\n            use printf style floating-point FORMAT\n"
+    );
+}
+
+#[test]
+fn strip_ansi_auto_closes_links_when_wrapping() {
+    let input =
+        "See \x1B]8;;https://example.com/doc\x1B\\the full manual\x1B]8;;\x1B\\ for details.\n";
+    for wrap in ["--wrap=character", "--wrap=word"] {
+        let output =
+            man_with_strip_ansi_and("auto", "always", &[wrap, "--terminal-width=80"], input);
+        assert_eq!(
+            hyperlinked_text(&output),
+            vec![(
+                "https://example.com/doc".to_string(),
+                "the full manual".to_string()
+            )],
+            "{wrap}: {output:?}"
+        );
+        assert_eq!(visible_text(&output), "See the full manual for details.\n");
+
+        // Narrow enough that the line wraps inside the link.
+        let output =
+            man_with_strip_ansi_and("auto", "always", &[wrap, "--terminal-width=12"], input);
+        let links = hyperlinked_text(&output);
+        assert!(
+            links
+                .iter()
+                .all(|(uri, _)| uri == "https://example.com/doc"),
+            "{wrap}: {output:?}"
+        );
+        // Word wrapping drops the space it breaks at, so join the runs with one.
+        let linked = links
+            .iter()
+            .map(|(_, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            linked.split_whitespace().collect::<Vec<_>>(),
+            ["the", "full", "manual"],
+            "{wrap}: {output:?}"
+        );
+        assert_eq!(
+            visible_text(&output).split_whitespace().collect::<Vec<_>>(),
+            ["See", "the", "full", "manual", "for", "details."],
+            "{wrap}"
+        );
+    }
+}
+
+#[test]
+fn strip_ansi_auto_ends_bold_where_the_input_ends_it() {
+    // The ansi theme leaves man page body text unstyled, so no reset from the
+    // syntax highlighting follows it.
+    for wrap in ["--wrap=never", "--wrap=character", "--wrap=word"] {
+        let output = man_with_strip_ansi_and(
+            "auto",
+            "always",
+            &["--theme=ansi", wrap, "--terminal-width=80"],
+            "before \x1B[1mbold\x1B[22m after\nnext line\n",
+        );
+        assert_eq!(bold_text(&output), ["bold"], "{wrap}: {output:?}");
+        assert_eq!(visible_text(&output), "before bold after\nnext line\n");
+    }
+}
+
+#[test]
+fn strip_ansi_auto_keeps_formatting_that_spans_lines() {
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "\x1B[1mfirst line\nsecond line\x1B[22m\nthird line\n",
+    );
+    assert_eq!(
+        bold_text(&output),
+        ["first line", "second line"],
+        "{output:?}"
+    );
+
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "\x1B]8;;https://example.com/\x1B\\one\ntwo\x1B]8;;\x1B\\\nthree\n",
+    );
+    assert_eq!(
+        hyperlinked_text(&output),
+        vec![
+            ("https://example.com/".to_string(), "one".to_string()),
+            ("https://example.com/".to_string(), "two".to_string()),
+        ],
+        "{output:?}"
+    );
+}
+
+#[test]
+fn strip_ansi_auto_keeps_formatting_set_on_a_line_without_text() {
+    let output = man_with_strip_ansi(
+        "auto",
+        "always",
+        "\x1B[1m\nbold line\n\x1B[22m\nplain line\n",
+    );
+    assert_eq!(bold_text(&output), ["bold line"], "{output:?}");
+    assert_eq!(visible_text(&output), "\nbold line\n\nplain line\n");
 }
 
 #[test]

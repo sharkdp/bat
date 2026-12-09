@@ -504,7 +504,10 @@ pub fn build_app(interactive_output: bool) -> Command {
                 .help("Strip colors from the input (auto, always, *never*)")
                 .long_help("Specify when to strip ANSI escape sequences from the input. \
                 The automatic mode will remove escape sequences unless the syntax highlighting \
-                language is plain text. Piped output is not stripped. \
+                language is plain text, and with colored output it re-applies the input's own \
+                formatting (bold, underline, hyperlinks) on top of the syntax highlighting, so \
+                both are preserved. This is the recommended mode for use as MANPAGER. \
+                Piped output is not stripped. \
                 Possible values: auto, always, *never*.")
                 .hide_short_help(true)
         )

@@ -5,6 +5,8 @@
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 - Map `composer.lock` and `deno.lock` to JSON syntax highlighting, see #4179 (@shreyanshj10)
+- Re-apply semantic ANSI formatting (bold, underline, hyperlinks) after syntax highlighting when using `--strip-ansi=auto`, enabling correct man page rendering with both syntax colors and man formatting. Closes #3724, see #3792 (@Anntoin)
+- With `--strip-ansi=auto`, split syntax highlight regions wherever the input's own formatting changes, so hyperlinks and bold or underlined text that start partway through a region keep their exact position, see #4217 (@pmarreck)
 
 ## Bugfixes
 
@@ -17,6 +19,7 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
+- Preserve ANSI escape sequences that appear before overstrike backspaces in man pages, see #3724 (@sjh9714)
 
 ## Other
 
@@ -30,6 +33,8 @@
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
 
 ## Syntaxes
+
+- Update Manpage syntax prototype context to consume ANSI CSI and OSC8 escape sequences, preventing garbled output when using bat as MANPAGER. See #3792 (@Anntoin)
 
 ## Themes
 

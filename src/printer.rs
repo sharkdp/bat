@@ -32,7 +32,7 @@ use crate::line_range::{MaxBufferedLineNumber, RangeCheckResult};
 use crate::output::OutputHandle;
 use crate::preprocessor::{
     expand_tabs, replace_nonprintable, sanitize, sanitize_for_terminal, strip_ansi,
-    strip_overstrike,
+    strip_ansi_with_overlay, strip_overstrike,
 };
 use crate::style::StyleComponent;
 use crate::terminal::{as_terminal_escaped, to_ansi_color};
@@ -243,6 +243,14 @@ pub(crate) struct InteractivePrinter<'a> {
     decorations: Vec<Box<dyn Decoration>>,
     panel_width: usize,
     ansi_style: AnsiStyle,
+    /// When strip_ansi is active, this stores a mapping from byte offsets
+    /// in the stripped text to the AnsiStyle active at each offset in the
+    /// original text. This allows ANSI formatting (bold, underline, etc.)
+    /// from the original input to be re-applied on top of syntect styling.
+    ansi_style_overlay: Vec<(usize, AnsiStyle)>,
+    /// The input's own formatting where the next line starts, with
+    /// `--strip-ansi=auto`, so formatting can span lines.
+    ansi_style_overlay_carry: AnsiStyle,
     content_type: Option<ContentType>,
     #[cfg(feature = "git")]
     pub line_changes: &'a Option<LineChanges>,
@@ -253,6 +261,10 @@ pub(crate) struct InteractivePrinter<'a> {
     nonblank_line_count: usize,
     strip_ansi: bool,
     sanitize: bool,
+    /// Whether to re-apply ANSI formatting from the overlay when strip_ansi
+    /// is active. Only true for StripAnsiMode::Auto with colored output;
+    /// StripAnsiMode::Always means the user wants all ANSI removed.
+    reapply_ansi_overlay: bool,
     strip_overstrike: bool,
 }
 
@@ -371,6 +383,8 @@ impl<'a> InteractivePrinter<'a> {
             decorations,
             content_type: input.reader.content_type,
             ansi_style: AnsiStyle::new(),
+            ansi_style_overlay: Vec::new(),
+            ansi_style_overlay_carry: AnsiStyle::new(),
             #[cfg(feature = "git")]
             line_changes,
             highlighter_from_set,
@@ -379,6 +393,9 @@ impl<'a> InteractivePrinter<'a> {
             nonblank_line_count: 0,
             strip_ansi,
             sanitize,
+            reapply_ansi_overlay: strip_ansi
+                && config.strip_ansi == StripAnsiMode::Auto
+                && config.colored_output,
             strip_overstrike,
         })
     }
@@ -474,6 +491,85 @@ impl<'a> InteractivePrinter<'a> {
             content_graphemes = remaining.to_vec();
         }
         self.print_header_component_with_indent(handle, content_graphemes.join("").as_str())
+    }
+
+    /// Look up the AnsiStyle from the overlay at the given byte offset.
+    /// The overlay maps byte positions in the stripped text to styles.
+    /// Uses binary search to find the last entry whose offset <= `pos`.
+    fn overlay_style_at(&self, pos: usize) -> AnsiStyle {
+        if self.ansi_style_overlay.is_empty() {
+            return AnsiStyle::new();
+        }
+        // Binary search for the rightmost entry with offset <= pos.
+        let idx = match self
+            .ansi_style_overlay
+            .binary_search_by_key(&pos, |(offset, _)| *offset)
+        {
+            Ok(idx) => idx,
+            Err(idx) => idx.saturating_sub(1),
+        };
+        self.ansi_style_overlay[idx].1.clone()
+    }
+
+    /// With `--strip-ansi=auto`, the input's own formatting for a region of the
+    /// stripped line, taken from the overlay at the region's offset. `None`
+    /// otherwise: then the live `ansi_style`, which escape sequences in the
+    /// input update as they pass, applies.
+    fn overlay_region_style(&self, region: &str, line: &str) -> Option<AnsiStyle> {
+        if !self.reapply_ansi_overlay {
+            return None;
+        }
+        Some(self.overlay_style_at(region.as_ptr() as usize - line.as_ptr() as usize))
+    }
+
+    /// What to write after a piece of text written with `style`. With
+    /// `--strip-ansi=auto` the input's own closing sequences were stripped, so
+    /// this ends every attribute and hyperlink the style turned on. Otherwise
+    /// the input ends its own formatting, and this only closes the hyperlink
+    /// where `close_hyperlink` asks.
+    fn end_of_piece(&self, style: &AnsiStyle, close_hyperlink: bool) -> String {
+        if self.reapply_ansi_overlay {
+            style.to_full_reset_sequence()
+        } else if close_hyperlink {
+            style.to_reset_sequence()
+        } else {
+            String::new()
+        }
+    }
+
+    /// With `--strip-ansi=auto`, split syntax regions wherever the input's own
+    /// formatting changes, so each piece carries one overlay style. A link or a
+    /// bold word that starts inside a region then starts at the right byte.
+    fn split_regions_at_overlay<'r>(
+        &self,
+        regions: Vec<(syntect::highlighting::Style, &'r str)>,
+        line: &'r str,
+    ) -> Vec<(syntect::highlighting::Style, &'r str)> {
+        if !self.reapply_ansi_overlay || self.ansi_style_overlay.len() < 2 {
+            return regions;
+        }
+        let base = line.as_ptr() as usize;
+        let mut pieces = Vec::with_capacity(regions.len() + self.ansi_style_overlay.len());
+        for (style, region) in regions {
+            let start = region.as_ptr() as usize - base;
+            let end = start + region.len();
+            let first = self
+                .ansi_style_overlay
+                .partition_point(|&(offset, _)| offset <= start);
+            let mut cut = 0;
+            for &(offset, _) in &self.ansi_style_overlay[first..] {
+                if offset >= end {
+                    break;
+                }
+                let at = offset - start;
+                if at > cut && region.is_char_boundary(at) {
+                    pieces.push((style, &region[cut..at]));
+                    cut = at;
+                }
+            }
+            pieces.push((style, &region[cut..]));
+        }
+        pieces
     }
 
     fn highlight_regions_for_line<'b>(
@@ -797,10 +893,19 @@ impl Printer for InteractivePrinter<'_> {
             }
 
             // Sanitize wins over strip-ansi, because stripping can hide text.
+            self.ansi_style_overlay.clear();
             if self.sanitize {
                 if let Cow::Owned(sanitized) = sanitize(&line) {
                     line = Cow::Owned(sanitized);
                 }
+            } else if self.reapply_ansi_overlay {
+                // Strip before syntax highlighting, and record the style active at
+                // each byte of the stripped text, so the input's own formatting
+                // (bold, underline, OSC 8 hyperlinks) can be re-applied on output.
+                let (stripped, overlay) =
+                    strip_ansi_with_overlay(&line, &mut self.ansi_style_overlay_carry);
+                self.ansi_style_overlay = overlay;
+                line = stripped.into();
             } else if self.strip_ansi {
                 if let Cow::Owned(stripped) = strip_ansi(&line) {
                     line = Cow::Owned(stripped);
@@ -833,6 +938,7 @@ impl Printer for InteractivePrinter<'_> {
         };
 
         let regions = self.highlight_regions_for_line(&line)?;
+        let regions = self.split_regions_at_overlay(regions, &line);
         if out_of_range {
             return Ok(());
         }
@@ -866,6 +972,9 @@ impl Printer for InteractivePrinter<'_> {
 
         if highlight_this_line && self.config.theme == "ansi" {
             self.ansi_style.update(ANSI_UNDERLINE_ENABLE);
+            for (_, overlay_style) in &mut self.ansi_style_overlay {
+                overlay_style.update(ANSI_UNDERLINE_ENABLE);
+            }
         }
 
         let background_color = self
@@ -892,15 +1001,20 @@ impl Printer for InteractivePrinter<'_> {
             let italics = self.config.use_italic_text;
 
             for &(style, region) in &regions {
+                let overlay_style = self.overlay_region_style(region, &line);
+
                 let ansi_iterator = EscapeSequenceIterator::new(region);
                 for chunk in ansi_iterator {
                     match chunk {
                         // Regular text.
                         EscapeSequence::Text(text) => {
                             let text = self.preprocess(text, &mut cursor_total);
+
+                            // The overlay style with --strip-ansi=auto, otherwise the live state.
+                            let region_style = overlay_style.as_ref().unwrap_or(&self.ansi_style);
                             let text_trimmed = text.trim_end_matches(['\r', '\n']);
 
-                            if self.ansi_style.is_empty() {
+                            if region_style.is_empty() {
                                 write!(
                                     handle,
                                     "{}",
@@ -919,13 +1033,13 @@ impl Printer for InteractivePrinter<'_> {
                                     "{}{}",
                                     as_terminal_escaped(
                                         style,
-                                        &format!("{}{text_trimmed}", self.ansi_style),
+                                        &format!("{}{text_trimmed}", region_style),
                                         true_color,
                                         colored_output,
                                         italics,
                                         background_color
                                     ),
-                                    self.ansi_style.to_reset_sequence(),
+                                    self.end_of_piece(region_style, true),
                                 )?;
                             }
 
@@ -976,6 +1090,8 @@ impl Printer for InteractivePrinter<'_> {
             let mut skip_whitespace = false;
 
             for &(style, region) in &regions {
+                let overlay_style = self.overlay_region_style(region, &line);
+
                 let ansi_iterator = EscapeSequenceIterator::new(region);
                 for chunk in ansi_iterator {
                     match chunk {
@@ -983,6 +1099,9 @@ impl Printer for InteractivePrinter<'_> {
                         EscapeSequence::Text(text) => {
                             let text = self
                                 .preprocess(text.trim_end_matches(['\r', '\n']), &mut cursor_total);
+
+                            // The overlay style with --strip-ansi=auto, otherwise the live state.
+                            let region_style = overlay_style.as_ref().unwrap_or(&self.ansi_style);
 
                             let mut max_width = cursor_max.saturating_sub(cursor);
 
@@ -996,7 +1115,7 @@ impl Printer for InteractivePrinter<'_> {
                             {
                                 grapheme_index += text.len();
                                 cursor += text.len();
-                                if self.ansi_style.is_empty() {
+                                if region_style.is_empty() {
                                     write!(
                                         handle,
                                         "{}",
@@ -1012,15 +1131,16 @@ impl Printer for InteractivePrinter<'_> {
                                 } else {
                                     write!(
                                         handle,
-                                        "{}",
+                                        "{}{}",
                                         as_terminal_escaped(
                                             style,
-                                            &format!("{}{text}", self.ansi_style),
+                                            &format!("{}{text}", region_style),
                                             self.config.true_color,
                                             self.config.colored_output,
                                             self.config.use_italic_text,
                                             background_color
-                                        )
+                                        ),
+                                        self.end_of_piece(region_style, false),
                                     )?;
                                 }
                                 continue;
@@ -1069,7 +1189,7 @@ impl Printer for InteractivePrinter<'_> {
 
                                     // It wraps.
                                     let wrap_prefix = panel_wrap.as_deref().unwrap();
-                                    if self.ansi_style.is_empty() {
+                                    if region_style.is_empty() {
                                         write!(
                                             handle,
                                             "{}\n{}",
@@ -1089,13 +1209,13 @@ impl Printer for InteractivePrinter<'_> {
                                             "{}{}\n{}",
                                             as_terminal_escaped(
                                                 style,
-                                                &format!("{}{line_buf}", self.ansi_style),
+                                                &format!("{}{line_buf}", region_style),
                                                 self.config.true_color,
                                                 self.config.colored_output,
                                                 self.config.use_italic_text,
                                                 background_color
                                             ),
-                                            self.ansi_style.to_reset_sequence(),
+                                            self.end_of_piece(region_style, true),
                                             wrap_prefix
                                         )?;
                                     }
@@ -1120,7 +1240,7 @@ impl Printer for InteractivePrinter<'_> {
 
                             // flush the buffer
                             cursor += current_width;
-                            if self.ansi_style.is_empty() {
+                            if region_style.is_empty() {
                                 write!(
                                     handle,
                                     "{}",
@@ -1136,15 +1256,16 @@ impl Printer for InteractivePrinter<'_> {
                             } else {
                                 write!(
                                     handle,
-                                    "{}",
+                                    "{}{}",
                                     as_terminal_escaped(
                                         style,
-                                        &format!("{}{line_buf}", self.ansi_style),
+                                        &format!("{}{line_buf}", region_style),
                                         self.config.true_color,
                                         self.config.colored_output,
                                         self.config.use_italic_text,
                                         background_color
-                                    )
+                                    ),
+                                    self.end_of_piece(region_style, false),
                                 )?;
                             }
                         }

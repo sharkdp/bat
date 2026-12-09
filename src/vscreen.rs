@@ -5,6 +5,7 @@ use std::{
 };
 
 // Wrapper to avoid unnecessary branching when input doesn't have ANSI escape sequences.
+#[derive(Clone, Default, PartialEq)]
 pub struct AnsiStyle {
     attributes: Option<Attributes>,
 }
@@ -35,6 +36,16 @@ impl AnsiStyle {
             None => String::new(),
         }
     }
+
+    /// Gets an escape sequence that ends everything this style turns on: an SGR
+    /// reset when it sets any SGR attribute, and the end of its hyperlink. For
+    /// formatting re-applied without the input's own closing sequences.
+    pub fn to_full_reset_sequence(&self) -> String {
+        match self.attributes {
+            Some(ref a) => a.to_full_reset_sequence(),
+            None => String::new(),
+        }
+    }
 }
 
 impl Display for AnsiStyle {
@@ -46,6 +57,7 @@ impl Display for AnsiStyle {
     }
 }
 
+#[derive(Clone, PartialEq)]
 struct Attributes {
     has_sgr_sequences: bool,
 
@@ -356,6 +368,40 @@ impl Attributes {
         //     buf.push_str("\x1B(B\x1B)B"); // setusg0 and setusg1
         // }
 
+        buf
+    }
+
+    /// Gets an ANSI escape sequence that ends every SGR attribute and the
+    /// hyperlink, where the attributes set any.
+    pub fn to_full_reset_sequence(&self) -> String {
+        // Destructured without `..`, so a new attribute must be sorted here.
+        let Attributes {
+            has_sgr_sequences: _,
+            foreground,
+            background,
+            underlined,
+            charset: _,
+            unknown_buffer: _,
+            bold,
+            dim,
+            underline,
+            italic,
+            strike,
+            reverse,
+            blink,
+            conceal,
+            overline,
+            hyperlink: _,
+        } = self;
+        let sgr_attributes = [
+            foreground, background, underlined, bold, dim, underline, italic, strike, reverse,
+            blink, conceal, overline,
+        ];
+        let mut buf = String::new();
+        if sgr_attributes.iter().any(|attribute| !attribute.is_empty()) {
+            buf.push_str("\x1B[0m");
+        }
+        buf.push_str(&self.to_reset_sequence());
         buf
     }
 }
@@ -1526,5 +1572,27 @@ mod tests {
             assert_eq!(style.to_string(), "", "after {close:?}");
             assert_eq!(style.to_reset_sequence(), "", "after {close:?}");
         }
+    }
+
+    #[test]
+    fn test_full_reset_sequence_ends_sgr_attributes_and_hyperlink() {
+        let mut style = crate::vscreen::AnsiStyle::new();
+        let mut apply = |sequences: &str| {
+            for seq in EscapeSequenceIterator::new(sequences) {
+                style.update(seq);
+            }
+            style.to_full_reset_sequence()
+        };
+
+        assert_eq!(apply(""), "");
+        assert_eq!(apply("\x1B[1m"), "\x1B[0m");
+        assert_eq!(
+            apply("\x1B]8;;https://example.com/\x1B\\"),
+            "\x1B[0m\x1B]8;;\x1B\\"
+        );
+        // Once bold is off, only the hyperlink is left to end.
+        assert_eq!(apply("\x1B[22m"), "\x1B]8;;\x1B\\");
+        assert_eq!(apply("\x1B]8;;\x1B\\"), "");
+        assert_eq!(apply("\x1B[38;5;182m"), "\x1B[0m");
     }
 }
