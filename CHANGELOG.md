@@ -42,6 +42,8 @@
 
 ## Syntaxes
 
+- Update `Email` syntax to `v1.1.0` (via `bat-source` branch), see #4188 (@mariozaizar)
+
 ## Themes
 
 ## `bat` as a library
