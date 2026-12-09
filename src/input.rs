@@ -2,6 +2,7 @@ use std::convert::TryFrom;
 use std::fs;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use clircle::{Clircle, Identifier};
@@ -256,6 +257,8 @@ pub(crate) struct InputReader<'a> {
     pub(crate) first_line: Vec<u8>,
     pub(crate) content_type: Option<ContentType>,
     pub(crate) unbuffered: bool,
+    /// The first line was cut at the inspection limit and must be finished by `read_line`.
+    first_line_truncated: bool,
 }
 
 impl<'a> InputReader<'a> {
@@ -273,10 +276,16 @@ impl<'a> InputReader<'a> {
             (prefix.len(), inspect_content_type(prefix))
         };
 
+        // Only read enough of the first line for content inspection. Completing
+        // the line happens below for text, or lazily in `read_line` for binary
+        // content, so a newline-free binary file cannot force a full-file read
+        // just to detect its type.
         let mut first_line = vec![];
-        if buffered_prefix_len > 0 {
-            reader.read_until(b'\n', &mut first_line)?;
-        }
+        let first_line_complete = if buffered_prefix_len > 0 {
+            read_prefix(&mut reader, CONTENT_INSPECTION_LIMIT, &mut first_line)?
+        } else {
+            false
+        };
 
         // A small buffer may expose fewer bytes than the first line provides.
         let first_line_prefix_len = first_line.len().min(CONTENT_INSPECTION_LIMIT);
@@ -295,10 +304,18 @@ impl<'a> InputReader<'a> {
             && !(first_line.len() % 2 == 0 && first_line.ends_with(&[0x00, 0x0A]))
         {
             read_utf16_line(&mut reader, &mut first_line, 0x0A, 0x00)?;
+        } else if !first_line.is_empty()
+            && content_type != Some(ContentType::BINARY)
+            && !first_line_complete
+        {
+            // A text line longer than the inspection limit is needed in full for
+            // first-line syntax detection and for output.
+            reader.read_until(b'\n', &mut first_line)?;
         }
 
         Ok(InputReader {
             inner: Box::new(reader),
+            first_line_truncated: content_type == Some(ContentType::BINARY) && !first_line_complete,
             first_line,
             content_type,
             unbuffered: false,
@@ -307,7 +324,13 @@ impl<'a> InputReader<'a> {
 
     pub(crate) fn read_line(&mut self, buf: &mut Vec<u8>) -> io::Result<bool> {
         if !self.first_line.is_empty() {
+            // Binary first lines are only pre-read up to the inspection limit;
+            // finish the line when the caller actually needs the content.
+            let truncated = mem::take(&mut self.first_line_truncated);
             buf.append(&mut self.first_line);
+            if truncated {
+                self.inner.read_until(b'\n', buf)?;
+            }
             return Ok(true);
         }
 
@@ -341,6 +364,32 @@ impl<'a> InputReader<'a> {
         }
         Ok(true)
     }
+}
+
+/// Read up to `limit` bytes into `buf`, stopping after a newline.
+///
+/// Returns `true` when the line is complete (newline found or EOF reached), and
+/// `false` when the limit was reached first.
+fn read_prefix<R: BufRead>(reader: &mut R, limit: usize, buf: &mut Vec<u8>) -> io::Result<bool> {
+    while buf.len() < limit {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(true);
+        }
+
+        let length = (limit - buf.len()).min(available.len());
+        let chunk = &available[..length];
+        if let Some(position) = chunk.iter().position(|&byte| byte == b'\n') {
+            buf.extend_from_slice(&chunk[..=position]);
+            reader.consume(position + 1);
+            return Ok(true);
+        }
+
+        buf.extend_from_slice(chunk);
+        reader.consume(length);
+    }
+
+    Ok(false)
 }
 
 fn inspect_content_type(first_line: &[u8]) -> Option<ContentType> {
@@ -466,6 +515,38 @@ fn input_detection_inspects_the_first_line_when_the_buffer_is_small() {
     let mut replayed = Vec::new();
     while reader.read_line(&mut replayed).unwrap() {}
     assert_eq!(content, &replayed[..]);
+}
+
+#[test]
+fn binary_first_line_is_read_lazily() {
+    let content = vec![0u8; CONTENT_INSPECTION_LIMIT * 8];
+    let mut reader = InputReader::new(&content[..]);
+
+    assert_eq!(Some(ContentType::BINARY), reader.content_type);
+    assert_eq!(CONTENT_INSPECTION_LIMIT, reader.first_line.len());
+
+    let mut line = vec![];
+    assert!(reader.read_line(&mut line).unwrap());
+    assert_eq!(content, line);
+
+    let mut buffer = vec![];
+    assert!(!reader.read_line(&mut buffer).unwrap());
+    assert!(buffer.is_empty());
+}
+
+#[test]
+fn long_text_first_line_is_still_read_in_full() {
+    let mut content = vec![b'a'; CONTENT_INSPECTION_LIMIT * 2];
+    content.push(b'\n');
+    content.extend_from_slice(b"second");
+
+    let mut reader = InputReader::new(&content[..]);
+    assert_eq!(Some(ContentType::UTF_8), reader.content_type);
+    assert_eq!(CONTENT_INSPECTION_LIMIT * 2 + 1, reader.first_line.len());
+
+    let mut line = vec![];
+    assert!(reader.read_line(&mut line).unwrap());
+    assert_eq!(content[..=CONTENT_INSPECTION_LIMIT * 2], line[..]);
 }
 
 #[test]
