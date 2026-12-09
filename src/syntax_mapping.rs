@@ -389,6 +389,20 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn builtin_mapping_for_grub_defaults() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/etc/default/grub"),
+            Some(MappingTarget::MapTo("Bourne Again Shell (bash)"))
+        );
+        assert_eq!(map.get_syntax_for("/etc/default/GRUB"), None);
+        assert_eq!(map.get_syntax_for("/some/prefix/etc/default/grub"), None);
+        assert_eq!(map.get_syntax_for("/tmp/grub"), None);
+    }
+
     #[test]
     fn builtin_mappings_map_python_tool_configs_to_ini() {
         let map = SyntaxMapping::new();
