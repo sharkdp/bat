@@ -1,11 +1,11 @@
----
+- --
 name: Syntax Request
 about: Request adding a new syntax to bat.
 title: ""
 labels: syntax-request
 assignees: ''
 
----
+- --
 
 <!--
 BEFORE YOU MAKE A REQUEST:
@@ -19,11 +19,11 @@ If you think adding this syntax would help others as well, please make sure that
 guidelines for adding new syntaxes:
 
  - 10,000 downloads on packagecontrol.io
--->
+- ->
 
 
-**Syntax:**
+* *Syntax:**
 [Name or description of the syntax/language here]
 
-**Guideline Criteria:**
+* *Guideline Criteria:**
 [packagecontrol.io link here]
