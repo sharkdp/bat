@@ -9,6 +9,7 @@ use crate::lessopen::LessOpenPreprocessor;
 #[cfg(feature = "git")]
 use crate::line_range::LineRange;
 use crate::line_range::{LineRanges, MaxBufferedLineNumber, RangeCheckResult};
+use crate::nonprintable_notation::BinaryBehavior;
 use crate::output::{OutputHandle, OutputType};
 #[cfg(feature = "paging")]
 use crate::paging::PagingMode;
@@ -18,6 +19,7 @@ use std::io::{self, BufRead, Write};
 use std::mem;
 
 use clircle::{Clircle, Identifier};
+use content_inspector::ContentType;
 
 pub struct Controller<'a> {
     config: &'a Config<'a>,
@@ -240,6 +242,17 @@ impl Controller<'_> {
     ) -> Result<()> {
         if !input.reader.first_line.is_empty() || self.config.style_components.header() {
             printer.print_header(writer, input, add_header_padding)?;
+        }
+
+        // Binary content that is not printed does not need to be read at all.
+        // Piped output (`loop_through`) still streams the raw bytes.
+        if input.reader.content_type == Some(ContentType::BINARY)
+            && !self.config.loop_through
+            && !self.config.show_nonprintable
+            && !matches!(self.config.binary, BinaryBehavior::AsText)
+        {
+            printer.print_footer(writer, input)?;
+            return Ok(());
         }
 
         if !input.reader.first_line.is_empty() {
