@@ -75,6 +75,7 @@
 - Fix automatic cache build progress polluting stdout, see #4130 (@intertermux-code)
 - Don't emit `--highlight-line` escape sequences (background color or `ansi` theme underline) when colors are disabled with `--color=never`. Closes #4099, see #4100 (@DeviousCardi)
 - Fix missing colors, pager, and decorations in mintty/MSYS2 and Cygwin terminals on Windows, see #4115 (@rezamuliawijaya)
+- Offer `-S` instead of `-c` for `--chop-long-lines` in the fish completion, see #4071 (@ump45nose)
 - Don't start the output with a blank line or rule when the first input prints nothing (an empty input with `--quiet-empty`, or an unchanged file with `--diff`), see #4116 (@sarthaksaini041)
 - Make full-path `--map-syntax` patterns and the built-in `$HOME` and `$XDG_CONFIG_HOME` mappings work on Windows, see #4113 (@b84330808)
 - Keep configuration and BAT_OPTS active for option-like filenames after `--`, and report invalid configuration for help-like filenames, see #4112 (@Marve10s)
