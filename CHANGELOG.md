@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add a `highlight-indicator` style component for text markers beside highlighted lines, see #3940 (@Matei02355)
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
