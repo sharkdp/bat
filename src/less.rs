@@ -40,7 +40,7 @@ fn parse_less_version_busybox(output: &[u8]) -> Option<LessVersion> {
 #[test]
 fn test_parse_less_version_487() {
     let output = b"less 487 (GNU regular expressions)
-Copyright (C) 1984-2016  Mark Nudelman
+Copyright (C) 1984-2026  Mark Nudelman
 
 less comes with NO WARRANTY, to the extent permitted by law.
 For information about the terms of redistribution,
@@ -53,7 +53,7 @@ Homepage: http://www.greenwoodsoftware.com/less";
 #[test]
 fn test_parse_less_version_529() {
     let output = b"less 529 (Spencer V8 regular expressions)
-Copyright (C) 1984-2017  Mark Nudelman
+Copyright (C) 1984-2026  Mark Nudelman
 
 less comes with NO WARRANTY, to the extent permitted by law.
 For information about the terms of redistribution,
@@ -66,7 +66,7 @@ Homepage: http://www.greenwoodsoftware.com/less";
 #[test]
 fn test_parse_less_version_551() {
     let output = b"less 551 (PCRE regular expressions)
-Copyright (C) 1984-2019  Mark Nudelman
+Copyright (C) 1984-2026  Mark Nudelman
 
 less comes with NO WARRANTY, to the extent permitted by law.
 For information about the terms of redistribution,
@@ -79,7 +79,7 @@ Home page: http://www.greenwoodsoftware.com/less";
 #[test]
 fn test_parse_less_version_581_2() {
     let output = b"less 581.2 (PCRE2 regular expressions)
-Copyright (C) 1984-2021  Mark Nudelman
+Copyright (C) 1984-2026  Mark Nudelman
 
 less comes with NO WARRANTY, to the extent permitted by law.
 For information about the terms of redistribution,

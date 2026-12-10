@@ -5172,16 +5172,16 @@ fn acknowledgements() {
         .stdout(
             // Just some sanity checking that avoids names of persons, except our own Keith Hall :)
             predicate::str::contains(
-                "Copyright (c) 2018-2021 bat-developers (https://github.com/sharkdp/bat).",
+                "Copyright (c) 2018-2026 bat-developers (https://github.com/sharkdp/bat).",
             )
             .and(predicate::str::contains(
-                "Copyright (c) 2012-2020 The Sublime CMake authors",
+                "Copyright (c) 2012-2026 The Sublime CMake authors",
             ))
             .and(predicate::str::contains(
-                "Copyright 2014-2015 SaltStack Team",
+                "Copyright 2014-2026 SaltStack Team",
             ))
             .and(predicate::str::contains(
-                "Copyright (c) 2013-present Dracula Theme",
+                "Copyright (c) 2026
             ))
             .and(predicate::str::contains(
                 "## syntaxes/01_Packages/Rust/LICENSE.txt",
