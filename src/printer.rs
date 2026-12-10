@@ -353,11 +353,15 @@ impl<'a> InteractivePrinter<'a> {
             // An explicitly requested syntax still has to exist when nothing is
             // highlighted. With colour off the syntax is never resolved, so a typo in
             // `--language` used to print the file and exit 0 (see #4120).
-            if let Some(language) = config.language {
-                let syntax_set = assets.get_syntax_set()?;
-                if syntax_set.find_syntax_by_token(language).is_none() {
-                    return Err(Error::UnknownSyntax(language.to_owned()));
-                }
+            // Resolve it through the same lookup the highlighting path uses, and discard
+            // the result, so the two paths cannot drift apart.
+            if config.language.is_some() {
+                assets.get_syntax(
+                    config.language,
+                    config.fallback_syntax,
+                    input,
+                    &config.syntax_mapping,
+                )?;
             }
             (false, false, None)
         };
