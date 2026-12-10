@@ -1,8 +1,12 @@
 diff --git syntaxes/01_Packages/Markdown/Markdown.sublime-syntax syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
-index 19dc685d..3a45ea05 100644
+index 19dc685d..57b433b1 100644
 --- syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
 +++ syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
-@@ -24,7 +24,6 @@ variables:
+@@ -20,83 +20,74 @@ variables:
+             (?:                              # followed by one of the following:
+                     [-](?:[ ]{,2}[-]){2,}    # - a dash,        followed by the following at least twice: between 0 to 2 spaces followed by a dash
+                 |   [*](?:[ ]{,2}[*]){2,}    # - a star,        followed by the following at least twice: between 0 to 2 spaces followed by a star
+                 |   [_](?:[ ]{,2}[_]){2,}    # - an underscore, followed by the following at least twice: between 0 to 2 spaces followed by an underscore
              )
              [ \t]*$                          # followed by any number of tabs or spaces, followed by the end of the line
          )
@@ -10,7 +14,103 @@ index 19dc685d..3a45ea05 100644
      block_quote: (?:[ ]{,3}>(?:.|$))         # between 0 and 3 spaces, followed by a greater than sign, followed by any character or the end of the line
      atx_heading: (?:[#]{1,6}\s*)             # between 1 and 6 hashes, followed by any amount of whitespace
      indented_code_block: (?:[ ]{4}|\t)       # 4 spaces or a tab
-@@ -277,69 +276,40 @@ contexts:
+     list_item: (?:[ ]{,3}(?=\d+\.|[*+-])\d*([*+.-])\s) # between 0 and 3 spaces, followed by either: at least one integer and a full stop, or (a star, plus or dash), followed by whitespace
+     escape: '\\[-`*_#+.!(){}\[\]\\>|~]'
+     backticks: |-
+         (?x:
+             (`{4})(?![\s`])(?:[^`]+(?=`)|(?!`{4})`+(?!`))+(`{4})(?!`)  # 4 backticks, followed by at least one non whitespace, non backtick character, followed by (less than 4 backticks, or at least one non backtick character) at least once, followed by exactly 4 backticks
+         |   (`{3})(?![\s`])(?:[^`]+(?=`)|(?!`{3})`+(?!`))+(`{3})(?!`)  # 3 backticks, followed by at least one non whitespace, non backtick character, followed by (less than 3 backticks, or at least one non backtick character) at least once, followed by exactly 3 backticks
+         |   (`{2})(?![\s`])(?:[^`]+(?=`)|(?!`{2})`+(?!`))+(`{2})(?!`)  # 2 backticks, followed by at least one non whitespace, non backtick character, followed by (less than 2 backticks, or at least one non backtick character) at least once, followed by exactly 2 backticks
+         |   (`{1})(?![\s`])(?:[^`]+(?=`)|(?!`{1})`+(?!`))+(`{1})(?!`)  # 1 backtick,  followed by at least one non whitespace, non backtick character, followed by (                          at least one non backtick character) at least once, followed by exactly 1 backtick
+         )
+     balance_square_brackets: |-
+         (?x:
+-          (?:
+-            {{escape}}+                 # escape characters
++            {{escape}}                  # escape characters
+           | [^\[\]`\\]+(?=[\[\]`\\]|$)  # anything that isn't a square bracket or a backtick or the start of an escape character
+           | {{backticks}}               # inline code
+           | \[(?:                       # nested square brackets (one level deep)
+                 [^\[\]`]+(?=[\[\]`])    #  anything that isn't a square bracket or a backtick
+                 {{backticks}}?          #  balanced backticks
+               )*\]                      #  closing square bracket
+-          )+                            # at least one character
+         )
+     html_entity: '&([a-zA-Z0-9]+|#\d+|#x\h+);'
+     skip_html_tags: (?:<[^>]+>)
+-    balance_square_brackets_and_emphasis: |-
++    balance_square_brackets_in_emphasis: |-
+         (?x:
+-          (?:
+-            {{escape}}+                     # escape characters
++            {{escape}}                      # escape characters
+           | [^\[\]`\\_*]+(?=[\[\]`\\_*]|$)  # anything that isn't a square bracket, a backtick, the start of an escape character, or an emphasis character
+           | {{backticks}}                   # inline code
+           | \[(?:                           # nested square brackets (one level deep)
+                 [^\[\]`]+(?=[\[\]`])        #  anything that isn't a square bracket or a backtick
+                 {{backticks}}?              #  balanced backticks
+               )*\]                          #  closing square bracket
+-          )+                                # at least one character
+         )
+-    balance_square_brackets_pipes_and_emphasis: |-
++    balance_square_brackets_in_table_cells: |-
+         (?x:
+-          (?:
+-            {{escape}}+                     # escape characters
+-          | [^\[\]`\\_*|]+(?=[\[\]`\\_*|]|$)  # anything that isn't a square bracket, a backtick, the start of an escape character, or an emphasis character
+-          | {{backticks}}                   # inline code
+-          | \[(?:                           # nested square brackets (one level deep)
+-                [^\[\]`]+(?=[\[\]`])        #  anything that isn't a square bracket or a backtick
+-                {{backticks}}?              #  balanced backticks
+-              )*\]                          #  closing square bracket
+-          )+                                # at least one character
++            {{escape}}                    # escape characters
++          | [^\[\]`\\|]+(?=[\[\]`\\|]|$)  # anything that isn't a square bracket, a backtick, the start of an escape character, or a pipe
++          | {{backticks}}                 # inline code
++          | \[(?:                         # nested square brackets (one level deep)
++                [^\[\]`]+(?=[\[\]`])      #  anything that isn't a square bracket or a backtick
++                {{backticks}}?            #  balanced backticks
++              )*\]                        #  closing square bracket
+         )
+     balanced_emphasis: |-
+       (?x:
+-          \*  (?!\*){{balance_square_brackets_and_emphasis}}+\*  (?!\*)
+-      |   \*\*      {{balance_square_brackets_and_emphasis}}+\*\*
+-      |   _   (?!_) {{balance_square_brackets_and_emphasis}}+_   (?!_)
+-      |   __        {{balance_square_brackets_and_emphasis}}+__
++          \*  (?!\*){{balance_square_brackets_in_emphasis}}+\*  (?!\*)
++      |   \*\*      {{balance_square_brackets_in_emphasis}}+\*\*
++      |   _   (?!_) {{balance_square_brackets_in_emphasis}}+_   (?!_)
++      |   __        {{balance_square_brackets_in_emphasis}}+__
+       )
+-    balanced_table_cell: |- # Pipes inside other inline spans (such as emphasis, code, etc.) will not break a cell, emphasis in table cells can't span multiple lines
++    table_cell_token: |- # Pipes inside other inline spans (such as emphasis, code, etc.) will not break a cell, emphasis in table cells can't span multiple lines
+       (?x:
+-        (?:
+-          {{balance_square_brackets_pipes_and_emphasis}}
+-        | {{balanced_emphasis}}
+-        )+                                # at least one character
++          {{balanced_emphasis}}
++        | {{balance_square_brackets_in_table_cells}}
+       )
+     table_first_row: |-
+         (?x:
+-            (?:{{balanced_table_cell}}?\|){2}           # at least 2 non-escaped pipe chars on the line
+-        |   (?!\s+\|){{balanced_table_cell}}\|(?!\s+$)  # something other than whitespace followed by a pipe char, followed by something other than whitespace and the end of the line
++            (?:{{table_cell_token}}*\|){2}           # at least 2 non-escaped pipe chars on the line
++        |   (?!\s+\|){{table_cell_token}}+\|(?!\s+$) # something other than whitespace followed by a pipe char, followed by something other than whitespace and the end of the line
+         )
+     fenced_code_block_start: |-
+         (?x:
+           ([ \t]*)
+           (
+             (`){3,}    #   3 or more backticks
+             (?![^`]*`) #   not followed by any more backticks on the same line
+@@ -273,77 +264,48 @@ contexts:
+         4: punctuation.separator.key-value.markdown
+         5: punctuation.definition.link.begin.markdown
+         6: markup.underline.link.markdown
+         7: punctuation.definition.link.end.markdown
          8: markup.underline.link.markdown
        push: [link-ref-def, after-link-title, link-title]
      - match: '^(?=\S)(?![=-]{3,}\s*$)'
@@ -112,7 +212,15 @@ index 19dc685d..3a45ea05 100644
    link-ref-def:
      - meta_scope: meta.link.reference.def.markdown
      - match: ''
-@@ -430,8 +400,6 @@ contexts:
+       pop: true
+   ampersand:
+     - match: (?!{{html_entity}})&
+       comment: |
+@@ -426,32 +388,28 @@ contexts:
+     - match: '(\*\*)(\*)(?=\S)(?!\*)'
+       captures:
+         1: punctuation.definition.bold.begin.markdown
+         2: markup.italic.markdown punctuation.definition.italic.begin.markdown
        push:
          - meta_scope: markup.bold.markdown
          - meta_content_scope: markup.italic.markdown
@@ -121,7 +229,14 @@ index 19dc685d..3a45ea05 100644
          - match: |-
              (?x)
                  [ \t]*\*{4,}    # if there are more than 3 its not applicable to be bold or italic
-@@ -446,8 +414,6 @@ contexts:
+             |   [ \t]+\*(?!\*)  # whitespace followed by 1 is also not applicable (but whitespace followed by 2 could be bold punctuation)
+             |   ^\*(?!\*)       # emphasis can't be closed at the start of the line
+         - match: (\*)(\*\*)
+           captures:
+             1: markup.italic.markdown punctuation.definition.italic.end.markdown
+             2: punctuation.definition.bold.end.markdown
+           pop: true
+         - match: \*\*
            scope: punctuation.definition.bold.end.markdown
            set:
              - meta_content_scope: markup.italic.markdown
@@ -130,7 +245,15 @@ index 19dc685d..3a45ea05 100644
              - match: |-
                  (?x)
                      [ \t]*\*{3,}    # if there are more than 3 its not applicable to be bold or italic
-@@ -463,8 +429,6 @@ contexts:
+                 |   [ \t]+\*\*+     # whitespace followed by 1 is also not applicable (but whitespace followed by 2 could be bold punctuation)
+                 |   ^\*\*           # emphasis can't be closed at the start of the line
+             - match: \*
+               scope: markup.italic.markdown punctuation.definition.italic.end.markdown
+@@ -459,16 +417,14 @@ contexts:
+             - include: inline
+             - include: bold
+             - include: bold-italic-trailing
+         - match: \*
            scope: punctuation.definition.italic.end.markdown
            set:
              - meta_content_scope: markup.bold.markdown
@@ -139,7 +262,49 @@ index 19dc685d..3a45ea05 100644
              - match: |-
                  (?x)
                      [ \t]*\*{3,}    # if there are more than 3 its not applicable to be bold or italic
-@@ -727,8 +691,6 @@ contexts:
+                 |   [ \t]+\*\*+     # whitespace followed by 1 is also not applicable (but whitespace followed by 2 could be bold punctuation)
+                 |   ^\*\*           # emphasis can't be closed at the start of the line
+             - match: \*\*
+               scope: markup.bold.markdown punctuation.definition.bold.end.markdown
+@@ -603,15 +559,15 @@ contexts:
+         - meta_content_scope: entity.name.section.markdown
+         - include: atx-heading-terminator
+         - include: inline-bold-italic
+   image-inline:
+     - match: |-
+         (?x:
+             (\!\[)                             # Images start with ![
+-            (?=   {{balance_square_brackets}}? # balanced square brackets, backticks, taking into account escapes etc.
++            (?=   {{balance_square_brackets}}* # balanced square brackets, backticks, taking into account escapes etc.
+                   \]                           # Closing square bracket
+                   [ ]?                         # Space not allowed, but we check for it anyway to mark it as invalid
+                   \(                           # Open paren
+             )
+          )
+       captures:
+         1: meta.image.inline.markdown punctuation.definition.image.begin.markdown
+@@ -662,15 +618,15 @@ contexts:
+         - meta_scope: meta.image.inline.markdown
+         - include: tag-attributes
+     - include: immediately-pop
+   image-ref:
+     - match: |-
+         (?x:
+           (\!\[)                             # Images start with ![
+-          (?=   {{balance_square_brackets}}? # balanced square brackets, backticks, taking into account escapes etc.
++          (?=   {{balance_square_brackets}}* # balanced square brackets, backticks, taking into account escapes etc.
+                 \]                           # Closing square bracket
+                 [ ]?                         # Space
+                 \[                           # [
+                 [^\]]+                       # anything other than ]
+                 \]                           # ]
+           )
+         )
+@@ -723,16 +679,14 @@ contexts:
+     - include: inline-bold-italic
+     - include: hard-line-break
+   italic:
+     - match: '\*(?=\S)(?!\*)'
        scope: punctuation.definition.italic.begin.markdown
        push:
          - meta_scope: markup.italic.markdown
@@ -148,7 +313,15 @@ index 19dc685d..3a45ea05 100644
          - match: |-
                (?x)
                    [ \t]*\*{4,}   # if there are more than 3 its not applicable to be bold or italic
-@@ -745,8 +707,6 @@ contexts:
+               |   [ \t]+\*(?!\*) # whitespace followed by 1 is also not applicable (but whitespace followed by 2 could be bold punctuation)
+               |   ^\*(?!\*)      # emphasis can't be closed at the start of the line
+         - match: \*(?!\*[^*])
+           scope: punctuation.definition.italic.end.markdown
+@@ -741,16 +695,14 @@ contexts:
+         - include: bold
+         - match: '\*+'
+         - include: bold-italic-trailing
+     - match: '\b_(?=\S)(?!_)'
        scope: punctuation.definition.italic.begin.markdown
        push:
          - meta_scope: markup.italic.markdown
@@ -157,7 +330,15 @@ index 19dc685d..3a45ea05 100644
          - match: |-
                (?x)
                    [ \t]*_{4,}   # if there are more than 3 its not applicable to be bold or italic
-@@ -773,8 +733,6 @@ contexts:
+               |   [ \t]+_(?!_)  # whitespace followed by 1 is also not applicable (but whitespace followed by 2 could be bold punctuation)
+               |   ^_(?!_)       # emphasis can't be closed at the start of the line
+         - match: _\b
+           scope: punctuation.definition.italic.end.markdown
+@@ -769,16 +721,14 @@ contexts:
+           pop: true
+         - include: inline
+         - include: bold
+         - include: italic
          - include: bold-italic-trailing
    bold-italic-trailing:
      - include: scope:text.html.basic
@@ -166,11 +347,69 @@ index 19dc685d..3a45ea05 100644
      - match: ^\s*$\n?
        scope: invalid.illegal.non-terminated.bold-italic.markdown
        pop: true
-@@ -1073,6 +1031,36 @@ contexts:
+     - match: '^(?={{list_item}})'
+       pop: true
+     - include: hard-line-break
+   hard-line-break:
+@@ -823,15 +773,15 @@ contexts:
+         - match: '[^?!.,:*_~\s<&()]+|\S'
+           scope: markup.underline.link.markdown-gfm
+   link-inline:
+     - match: |-
+         (?x:
+             (\[)
+             (?=
+-                {{balance_square_brackets}}?
++                {{balance_square_brackets}}*
+                 \]
+                 [ ]?\(
+             )
+         )
+       captures:
+         1: meta.link.inline.markdown punctuation.definition.link.begin.markdown
+       push: [link-inline-attr, link-inline-after-text, link-inline-link-text]
+@@ -880,15 +830,15 @@ contexts:
+     - match: \]
+       scope: meta.link.inline.markdown punctuation.definition.link.end.markdown
+       pop: true
+   link-ref:
+     - match: |-
+         (?x:
+           (\[)
+-          (?=   {{balance_square_brackets}}? # balanced square brackets, backticks, taking into account escapes etc.
++          (?=   {{balance_square_brackets}}* # balanced square brackets, backticks, taking into account escapes etc.
+                 \]                           # Closing square bracket
+                 [ ]?                         # Space
+                 \[                           # [
+                 [^\]]+                       # anything other than ]
+                 \]                           # ]
+           )
+         )
+@@ -919,15 +869,15 @@ contexts:
+         - include: tag-attributes
+     - include: immediately-pop
+   link-ref-literal:
+     - match: |-
+         (?x:
+           (\[)
+           (?=
+-              {{balance_square_brackets}}? # balanced square brackets, backticks, taking into account escapes etc.
++              {{balance_square_brackets}}* # balanced square brackets, backticks, taking into account escapes etc.
+               \]                           # Closing square bracket
+               [ ]?                         # Space
+               \[                           # [
+               \]                           # ]
+           )
+         )
+       captures:
+@@ -1070,14 +1020,44 @@ contexts:
+         5: constant.other.language-name.markdown
+       embed: scope:source.python
+       embed_scope: markup.raw.code-fence.python.markdown-gfm
        escape: '{{code_fence_escape}}'
        escape_captures:
          0: meta.code-fence.definition.end.python.markdown-gfm
-+        1: punctuation.definition.raw.code-fence.end.markdown
+         1: punctuation.definition.raw.code-fence.end.markdown
 +    - match: |-
 +         (?x)
 +          {{fenced_code_block_start}}
@@ -200,10 +439,19 @@ index 19dc685d..3a45ea05 100644
 +      escape: '{{code_fence_escape}}'
 +      escape_captures:
 +        0: meta.code-fence.definition.end.typescript.markdown-gfm
-         1: punctuation.definition.raw.code-fence.end.markdown
++        1: punctuation.definition.raw.code-fence.end.markdown
      - match: |-
           (?x)
-@@ -1152,7 +1155,7 @@ contexts:
+           {{fenced_code_block_start}}
+           ((?i:graphviz))
+           {{fenced_code_block_trailing_infostring_characters}}
+       captures:
+         0: meta.code-fence.definition.begin.graphviz.markdown-gfm
+@@ -1148,15 +1128,15 @@ contexts:
+       escape: '{{code_fence_escape}}'
+       escape_captures:
+         0: meta.code-fence.definition.end.csharp.markdown-gfm
+         1: punctuation.definition.raw.code-fence.end.markdown
      - match: |-
           (?x)
            {{fenced_code_block_start}}
@@ -212,3 +460,7 @@ index 19dc685d..3a45ea05 100644
            {{fenced_code_block_trailing_infostring_characters}}
        captures:
          0: meta.code-fence.definition.begin.rust.markdown-gfm
+         2: punctuation.definition.raw.code-fence.begin.markdown
+         5: constant.other.language-name.markdown
+       embed: scope:source.rust
+       embed_scope: markup.raw.code-fence.rust.markdown-gfm
