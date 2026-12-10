@@ -1918,6 +1918,19 @@ fn fail_directory() {
 }
 
 #[test]
+fn failed_input_does_not_add_padding_before_first_printed_file() {
+    bat()
+        .arg("--paging=never")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("sub_directory")
+        .arg("test.txt")
+        .assert()
+        .stdout("File: test.txt\nhello world\n")
+        .failure();
+}
+
+#[test]
 fn do_not_exit_directory() {
     bat()
         .arg("sub_directory")
