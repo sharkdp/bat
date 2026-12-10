@@ -99,24 +99,34 @@ impl LineRange {
                 Ok(new_range)
             }
             3 => {
-                // Handle context syntax: N::C or N:M:C
+                // Handle context syntax: N::C or N:M:C. These fields are plain
+                // decimal bounds; usize::parse would also accept a leading '+'.
+                let parse_bound = |value: &str, message: &'static str| -> Result<usize> {
+                    if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
+                        Ok(value.parse()?)
+                    } else {
+                        Err(message.into())
+                    }
+                };
                 if line_numbers[1].is_empty() {
                     // Format: N::C - single line with context
-                    let line_number: usize = line_numbers[0].parse()
-                        .map_err(|_| "Invalid line number in N::C format")?;
-                    let context: usize = line_numbers[2].parse()
-                        .map_err(|_| "Invalid context number in N::C format")?;
+                    let line_number =
+                        parse_bound(line_numbers[0], "Invalid line number in N::C format")?;
+                    let context =
+                        parse_bound(line_numbers[2], "Invalid context number in N::C format")?;
 
                     new_range.lower = RangeBound::Absolute(line_number.saturating_sub(context));
                     new_range.upper = RangeBound::Absolute(line_number.saturating_add(context));
                 } else {
                     // Format: N:M:C - range with context
-                    let start_line: usize = line_numbers[0].parse()
-                        .map_err(|_| "Invalid start line number in N:M:C format")?;
-                    let end_line: usize = line_numbers[1].parse()
-                        .map_err(|_| "Invalid end line number in N:M:C format")?;
-                    let context: usize = line_numbers[2].parse()
-                        .map_err(|_| "Invalid context number in N:M:C format")?;
+                    let start_line = parse_bound(
+                        line_numbers[0],
+                        "Invalid start line number in N:M:C format",
+                    )?;
+                    let end_line =
+                        parse_bound(line_numbers[1], "Invalid end line number in N:M:C format")?;
+                    let context =
+                        parse_bound(line_numbers[2], "Invalid context number in N:M:C format")?;
 
                     new_range.lower = RangeBound::Absolute(start_line.saturating_sub(context));
                     new_range.upper = RangeBound::Absolute(end_line.saturating_add(context));
@@ -337,6 +347,15 @@ fn test_parse_context_edge_cases() {
     let range = LineRange::from("30:40:0").expect("Shouldn't fail on test!");
     assert_eq!(RangeBound::Absolute(30), range.lower);
     assert_eq!(RangeBound::Absolute(40), range.upper);
+}
+
+#[test]
+fn test_parse_context_rejects_relative_bounds() {
+    assert!(LineRange::from("30:+10:2").is_err());
+    assert!(LineRange::from("+30:40:2").is_err());
+    assert!(LineRange::from("30:40:+2").is_err());
+    assert!(LineRange::from("+30::2").is_err());
+    assert!(LineRange::from("30::+2").is_err());
 }
 
 #[test]
