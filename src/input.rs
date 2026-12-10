@@ -534,6 +534,49 @@ fn binary_first_line_is_read_lazily() {
     assert!(buffer.is_empty());
 }
 
+/// A BufRead over a newline-free binary payload that panics the moment the
+/// consumer reads past the content-inspection limit.
+#[cfg(test)]
+struct InspectionLimited {
+    data: Vec<u8>,
+    pos: usize,
+}
+
+#[cfg(test)]
+impl Read for InspectionLimited {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        panic!("unbuffered read is not expected here");
+    }
+}
+
+#[cfg(test)]
+impl BufRead for InspectionLimited {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        assert!(
+            self.pos <= CONTENT_INSPECTION_LIMIT,
+            "read {} bytes of a newline-free binary file, past the {} byte inspection limit",
+            self.pos,
+            CONTENT_INSPECTION_LIMIT
+        );
+        let end = (self.pos + 64).min(self.data.len());
+        Ok(&self.data[self.pos..end])
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.pos += amount;
+    }
+}
+
+#[test]
+fn binary_first_line_is_not_read_past_the_inspection_limit() {
+    let data = vec![0u8; 1 << 20]; // 1 MiB of NULs, no newline anywhere
+    let reader = InspectionLimited { data, pos: 0 };
+    let reader = InputReader::new(reader);
+
+    assert_eq!(Some(ContentType::BINARY), reader.content_type);
+    assert_eq!(CONTENT_INSPECTION_LIMIT, reader.first_line.len());
+}
+
 #[test]
 fn long_text_first_line_is_still_read_in_full() {
     let mut content = vec![b'a'; CONTENT_INSPECTION_LIMIT * 2];
