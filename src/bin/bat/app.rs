@@ -3,7 +3,6 @@ use std::env;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::thread::available_parallelism;
 
 use crate::{
     clap_app,
@@ -104,7 +103,11 @@ impl App {
             let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
                 Some("always") => true,
                 Some("never") => false,
-                _ => interactive_output, // auto: use color if interactive
+                // auto: use color if interactive, unless NO_COLOR is set
+                _ => {
+                    interactive_output
+                        && (!env_no_color() || matches.get_flag("force-colorization"))
+                }
             };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
@@ -170,7 +173,7 @@ impl App {
             paging_mode,
             pager,
             colored_output: use_color,
-            true_color: use_color,
+            true_color: is_truecolor_terminal(),
             language: if use_color { Some("help") } else { None },
             theme: theme(theme_options).to_string(),
             ..Default::default()
@@ -319,12 +322,6 @@ impl App {
         };
 
         let mut syntax_mapping = SyntaxMapping::new();
-        // start building glob matchers for builtin mappings immediately
-        // this is an appropriate approach because it's statistically likely that
-        // all the custom mappings need to be checked
-        if available_parallelism()?.get() > 1 {
-            syntax_mapping.start_offload_build_all();
-        }
 
         if let Some(values) = self.matches.get_many::<String>("ignored-suffix") {
             for suffix in values {
@@ -454,32 +451,22 @@ impl App {
                         4
                     },
                 ),
-            strip_ansi: {
-                let sanitize = parse_strip_ansi_value(
-                    self.matches
-                        .get_one::<String>("sanitize")
-                        .map(|s| s.as_str()),
-                    "--sanitize",
-                );
-                let strip_ansi = parse_strip_ansi_value(
-                    self.matches
-                        .get_one::<String>("strip-ansi")
-                        .map(|s| s.as_str()),
-                    "--strip-ansi",
-                );
-                // --sanitize implies --strip-ansi to the same value.
-                if sanitize != StripAnsiMode::Never {
-                    sanitize
-                } else {
-                    strip_ansi
-                }
-            },
-            sanitize: parse_strip_ansi_value(
+            strip_ansi: parse_strip_ansi_value(
                 self.matches
-                    .get_one::<String>("sanitize")
+                    .get_one::<String>("strip-ansi")
                     .map(|s| s.as_str()),
-                "--sanitize",
+                "--strip-ansi",
             ),
+            sanitize: match self
+                .matches
+                .get_one::<String>("sanitize")
+                .map(|s| s.as_str())
+            {
+                Some("always") => true,
+                // Piped output stays unchanged unless sanitizing is forced.
+                Some("auto") => self.interactive_output,
+                _ => false,
+            },
             quiet_empty: self.matches.get_flag("quiet-empty"),
             unbuffered: self.matches.get_flag("unbuffered"),
             number_nonblank: self.matches.get_flag("number-nonblank")
@@ -607,6 +594,30 @@ impl App {
             return Some(StyleComponents(HashSet::from([
                 StyleComponent::LineNumbers,
             ])));
+        }
+
+        // With `--decorations=auto` (the default), decorations may only be shown when
+        // stdout is an interactive terminal. `-n`/`-b` above and `--decorations=always`
+        // (including `--force-colorization`, which implies it) are explicit exceptions.
+        let decorations = self
+            .matches
+            .get_one::<String>("decorations")
+            .map(|s| s.as_str());
+        if !self.interactive_output
+            && decorations != Some("always")
+            && !self.matches.get_flag("force-colorization")
+        {
+            let mut components = HashSet::new();
+            // When --diff is active, preserve change markers and snip separators
+            // so that diff output remains visually useful.
+            if self.matches.try_contains_id("diff").unwrap_or_default()
+                && self.matches.get_flag("diff")
+            {
+                #[cfg(feature = "git")]
+                components.insert(StyleComponent::Changes);
+                components.insert(StyleComponent::Snip);
+            }
+            return Some(StyleComponents(components));
         }
 
         // Plain if `--plain` is specified at least once.

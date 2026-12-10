@@ -2,7 +2,8 @@
   <img src="doc/logo-header.svg" alt="bat - a cat clone with wings"><br>
   <a href="https://github.com/sharkdp/bat/actions?query=workflow%3ACICD"><img src="https://github.com/sharkdp/bat/workflows/CICD/badge.svg" alt="Build Status"></a>
   <img src="https://img.shields.io/crates/l/bat.svg" alt="license">
-  <a href="https://crates.io/crates/bat"><img src="https://img.shields.io/crates/v/bat.svg?colorB=319e8c" alt="Version info"></a><br>
+  <a href="https://crates.io/crates/bat"><img src="https://img.shields.io/crates/v/bat.svg?colorB=319e8c" alt="Version info"></a>
+  <a href="https://score.getplumber.io/github.com/sharkdp/bat"><img src="https://score.getplumber.io/github.com/sharkdp/bat.svg" alt="plumber score"></a><br>
   A <i>cat(1)</i> clone with syntax highlighting and Git integration.
 </p>
 
@@ -427,7 +428,7 @@ binaries are also available: look for archives with `musl` in the file name.
 
 ### From source
 
-If you want to build `bat` from source, you need Rust 1.79.0 or
+If you want to build `bat` from source, you need Rust 1.88.0 or
 higher. You can then use `cargo` to build everything:
 
 #### From local source
@@ -849,9 +850,11 @@ If your version of `bat` supports the `--strip-ansi=auto` option, it can be used
 before syntax highlighting. Alternatively, you may disable both syntax highlighting and wrapping by
 passing the `--color=never --wrap=never` options to `bat`.
 
-For untrusted input, the `--sanitize=auto|always|never` option additionally replaces terminal-active
-control bytes and Unicode bidi / zero-width formatting characters with the Unicode replacement
-character. It implies `--strip-ansi` at the same value.
+For untrusted input, the `--sanitize=auto|always|never` option replaces terminal-active control
+bytes, including the escape character, and Unicode bidi / zero-width formatting characters with the
+Unicode replacement character. Escape sequences are not removed, so they cannot hide text.
+The `auto` mode only sanitizes output to a terminal. Use `always` to also sanitize piped output,
+for example in a file-manager preview pane.
 
 > [!NOTE]
 > The `auto` option of `--strip-ansi` avoids removing escape sequences when the syntax is plain text.

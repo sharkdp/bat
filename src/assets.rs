@@ -34,7 +34,7 @@ pub struct HighlightingAssets {
     syntax_set_cell: OnceCell<SyntaxSet>,
     serialized_syntax_set: SerializedSyntaxSet,
 
-    theme_set: LazyThemeSet,
+    theme_set_cell: OnceCell<LazyThemeSet>,
     fallback_theme: Option<&'static str>,
 }
 
@@ -61,26 +61,31 @@ pub(crate) const COMPRESS_LAZY_THEMES: bool = true;
 pub(crate) const COMPRESS_ACKNOWLEDGEMENTS: bool = true;
 
 impl HighlightingAssets {
-    fn new(serialized_syntax_set: SerializedSyntaxSet, theme_set: LazyThemeSet) -> Self {
+    fn new(
+        serialized_syntax_set: SerializedSyntaxSet,
+        theme_set_cell: OnceCell<LazyThemeSet>,
+    ) -> Self {
         HighlightingAssets {
             syntax_set_cell: OnceCell::new(),
             serialized_syntax_set,
-            theme_set,
+            theme_set_cell,
             fallback_theme: None,
         }
     }
 
     pub fn from_cache(cache_path: &Path) -> Result<Self> {
+        let theme_set =
+            asset_from_cache(&cache_path.join("themes.bin"), "theme set", COMPRESS_THEMES)?;
         Ok(HighlightingAssets::new(
             SerializedSyntaxSet::FromFile(cache_path.join("syntaxes.bin")),
-            asset_from_cache(&cache_path.join("themes.bin"), "theme set", COMPRESS_THEMES)?,
+            OnceCell::with_value(theme_set),
         ))
     }
 
     pub fn from_binary() -> Self {
         HighlightingAssets::new(
             SerializedSyntaxSet::FromBinary(get_serialized_integrated_syntaxset()),
-            get_integrated_themeset(),
+            OnceCell::new(),
         )
     }
 
@@ -107,7 +112,7 @@ impl HighlightingAssets {
     }
 
     fn get_theme_set(&self) -> &LazyThemeSet {
-        &self.theme_set
+        self.theme_set_cell.get_or_init(get_integrated_themeset)
     }
 
     pub fn themes(&self) -> impl Iterator<Item = &str> {
@@ -201,7 +206,10 @@ impl HighlightingAssets {
                     return self.get_theme("ansi");
                 }
                 if !theme.is_empty() {
-                    bat_warning!("Unknown theme '{theme}', using default.")
+                    bat_warning!(
+                        "Unknown theme '{}', using default.",
+                        crate::preprocessor::sanitize_for_terminal(theme)
+                    )
                 }
                 self.get_theme_set()
                     .get(
@@ -792,6 +800,7 @@ contexts:
             false,
             cache_dir.path(),
             env!("CARGO_PKG_VERSION"),
+            &mut std::io::sink(),
         )
         .expect("custom assets can be built");
 
