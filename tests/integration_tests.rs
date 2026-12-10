@@ -165,6 +165,70 @@ fn unknown_map_syntax_is_rejected_without_highlighting() {
 }
 
 #[test]
+fn unknown_language_is_rejected_without_highlighting() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.rs"), "fn main() {}\n")
+        .expect("can write temporary file");
+
+    // Colour off, but decorations force the interactive printer, which used to skip
+    // syntax resolution and therefore accepted any --language value (see #4120).
+    bat()
+        .current_dir(tmp_dir.path())
+        .args([
+            "--color=never",
+            "--decorations=always",
+            "--language=InvalidSyntax",
+            "input.rs",
+        ])
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+}
+
+#[test]
+fn unknown_language_is_rejected_without_highlighting_via_no_color() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.rs"), "fn main() {}\n")
+        .expect("can write temporary file");
+
+    // The case from the issue: NO_COLOR set, decorations forced. Same branch as
+    // --color=never, reached through the environment instead of the flag (see #4120).
+    bat()
+        .current_dir(tmp_dir.path())
+        .env("NO_COLOR", "1")
+        .args([
+            "--decorations=always",
+            "--language=InvalidSyntax",
+            "input.rs",
+        ])
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+}
+
+#[test]
+fn known_language_prints_plain_text_without_highlighting() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.rs"), "fn main() {}\n")
+        .expect("can write temporary file");
+
+    bat()
+        .current_dir(tmp_dir.path())
+        .args([
+            "--color=never",
+            "--decorations=always",
+            "--language=Rust",
+            "input.rs",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("fn main() {}"))
+        .stderr("");
+}
+
+#[test]
 fn known_map_syntax_still_applies() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
