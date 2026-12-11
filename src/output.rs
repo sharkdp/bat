@@ -150,9 +150,13 @@ impl OutputType {
 
                 let less_version = retrieve_less_version(&pager.bin);
 
-                // Ensures that 'less' quits together with 'bat'
-                // The BusyBox version of less does not support -K
-                if less_version != Some(LessVersion::BusyBox) {
+                // -K makes less quit with bat. BusyBox does not support it, and less
+                // 670 through 678 can mistake a keypress at a pipe's EOF for Ctrl-C
+                // (https://github.com/gwsw/less/issues/628).
+                if !matches!(
+                    less_version,
+                    Some(LessVersion::BusyBox | LessVersion::Less(670..=678))
+                ) {
                     p.arg("-K"); // Short version of '--quit-on-intr'
                 }
 

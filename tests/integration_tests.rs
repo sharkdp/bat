@@ -2182,6 +2182,46 @@ fn pager_more() {
     });
 }
 
+#[cfg(all(unix, feature = "paging"))]
+#[test]
+fn less_quit_on_intr_skips_versions_with_piped_eof_bug() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().unwrap();
+    let less = dir.path().join("less");
+    fs::write(
+        &less,
+        br#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+    printf 'less %s (test)\n' "$MOCK_LESS_VERSION"
+else
+    cat >/dev/null
+    printf '%s\n' "$@"
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&less, fs::Permissions::from_mode(0o700)).unwrap();
+    let pager = shell_words::quote(less.to_str().unwrap());
+
+    for (version, quit_on_intr) in [(669, true), (670, false), (678, false), (679, true)] {
+        let assert = bat()
+            .env("BAT_PAGER", pager.as_ref())
+            .env("MOCK_LESS_VERSION", version.to_string())
+            .args(["--paging=always", "test.txt"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("-R\n"));
+        let has_quit_on_intr = assert
+            .get_output()
+            .stdout
+            .split(|&byte| byte == b'\n')
+            .any(|arg| arg == b"-K");
+        assert_eq!(has_quit_on_intr, quit_on_intr, "less {version}");
+    }
+}
+
 #[test]
 fn alias_pager_disable() {
     bat()

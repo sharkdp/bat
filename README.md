@@ -693,6 +693,8 @@ have to press `q` to quit the pager.
 
 The `-K`/`--quit-on-intr` option instructs `less` to exit immediately when an interrupt signal is received.
 This is useful to ensure that `less` quits together with `bat` on SIGINT.
+`bat` omits `-K` for `less` versions 670 through 678, where it can cause an unexpected exit while
+scrolling past the end of piped input. See [less #628](https://github.com/gwsw/less/issues/628).
 
 The `-X`/`--no-init` option is added to versions of `less` older than version 530 (older than 558 on Windows) to
 fix a bug with the `-F`/`--quit-if-one-screen` feature. Unfortunately, it also breaks mouse-wheel support in `less`.
