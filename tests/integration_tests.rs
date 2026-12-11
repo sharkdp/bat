@@ -1149,6 +1149,46 @@ fn squeeze_blank() {
 }
 
 #[test]
+fn squeeze_blank_utf16() {
+    for little_endian in [true, false] {
+        for newline in ["\n", "\r\n"] {
+            let encode = |text: &str| {
+                let mut bytes = if little_endian {
+                    vec![0xff, 0xfe]
+                } else {
+                    vec![0xfe, 0xff]
+                };
+                for unit in text.replace('\n', newline).encode_utf16() {
+                    bytes.extend_from_slice(&if little_endian {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    });
+                }
+                bytes
+            };
+
+            for (limit, input, expected) in [
+                ("1", "\n\none\n\n\n \n\n\ntwo\n", "\none\n\n \n\ntwo\n"),
+                ("0", "\n\none\n\n", "one\n"),
+            ] {
+                bat()
+                    .args([
+                        "--paging=never",
+                        "--squeeze-blank",
+                        "--squeeze-limit",
+                        limit,
+                    ])
+                    .write_stdin(encode(input))
+                    .assert()
+                    .success()
+                    .stdout(encode(expected));
+            }
+        }
+    }
+}
+
+#[test]
 fn squeeze_blank_line_numbers() {
     bat()
         .arg("empty_lines.txt")

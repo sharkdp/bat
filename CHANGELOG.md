@@ -10,6 +10,7 @@
 ## Bugfixes
 
 - Don't let a colon-form SGR sequence (e.g. curly underline `4:3`, 24-bit color `38:2::r:g:b`) reset the tracked ANSI attributes: it used to be misread as SGR 0, dropping bold, colors and underline after the first wrapped line (@waw666waw666)
+- Fix `--squeeze-blank` retaining repeated empty lines when piping UTF-16 input, see #4177 (@pcbeingused33)
 - Track blink (SGR 5 / 25), conceal (SGR 8 / 28), and overline (SGR 53 / 55) in the ANSI style tracker so they are re-emitted like bold, dim, italic, and underline, and are no longer dropped after the first wrapped line when displaying ANSI input, see #4184 (@waw666waw666)
 - Reject an unknown `--map-syntax` target when the output is not highlighted, instead of silently ignoring it and exiting 0. Closes #4120, see #4166 (@Fleeting-Starfall)
 - Keep backslashes in the config file and `BAT_OPTS` on Windows, so `--pager=C:\tools\less.exe` is found instead of becoming `C:toolsless.exe`, see #4164 (@GuangminJu)
