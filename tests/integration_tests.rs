@@ -4879,6 +4879,48 @@ fn no_wrapping_with_chop_long_lines() {
 }
 
 #[test]
+fn last_wrapping_option_wins() {
+    for (options, expected) in [
+        (["-S", "--wrap=character"], "hello\n worl\nd\n"),
+        (["--chop-long-lines", "--wrap=word"], "hello\nworld\n"),
+        (["--wrap=character", "-S"], "hello world\n"),
+    ] {
+        bat()
+            .args(options)
+            .arg("--style=plain")
+            .arg("--color=never")
+            .arg("--decorations=always")
+            .arg("--terminal-width=5")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+}
+
+#[test]
+fn chop_long_lines_in_config_can_be_overridden_on_command_line() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+    std::fs::write(&tmp_config_path, "--chop-long-lines").expect("can write config file");
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+        .arg("--wrap=character")
+        .arg("--style=plain")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("--terminal-width=5")
+        .arg("--paging=never")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello\n worl\nd\n")
+        .stderr("");
+}
+
+#[test]
 #[serial]
 fn wrap_never_flag_respected_with_paging_always() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
