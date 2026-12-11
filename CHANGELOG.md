@@ -18,6 +18,7 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
+- Let `--wrap` override an earlier `-S` / `--chop-long-lines`, so that the flag can be set in the config file and overridden on the command line, see #4228 (@Diwiasln)
 
 ## Other
 
