@@ -54,6 +54,7 @@
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 - Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
 - Treat an empty `BAT_CONFIG_DIR` or `BAT_CACHE_PATH` as unset instead of as the current directory, so `bat` no longer reads `./config` as its config file and `bat cache` no longer writes or deletes files there, see #4383 (@harmless-bot)
+- Fix `--squeeze-blank` and `--squeeze-limit` with `--show-all` in buffered formatted output, see #4109 (@Marve10s)
 
 ## Other
 
@@ -110,7 +111,6 @@
 - Fix builtin pager (minus) not responding to search (`/`, `?`, `n`, `N`) and navigation (`PgUp`, `PgDown`, arrows, `g`, `G`) keys. `HashedEventRegister` was overriding all default `minus` bindings instead of extending them. Add `generate_default_bindings()` before custom bindings. See #3831, #3798 and #3837 (@Amilliox)
 - Build the cache automatically on first run when custom themes or syntaxes are in subdirectories, see #4131 (@NotAFlightRisk)
 - Do not run filter commands from the configuration of the Git repository that contains the displayed file, see #4127 (@curious-rabbit)
-- Fix `--squeeze-blank` and `--squeeze-limit` with `--show-all` in buffered formatted output, see #4109 (@Marve10s)
 - Ignore empty `--ignored-suffix` values to avoid a stack overflow, see #4122 (@spicysharkco)
 - Fix `--number-nonblank` counting empty UTF-16 lines, see #4118 (@pcbeingused333)
 - Fix automatic cache build progress polluting stdout, see #4130 (@intertermux-code)
