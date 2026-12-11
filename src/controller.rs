@@ -123,7 +123,7 @@ impl Controller<'_> {
                 // Use dummy stdin since stdin is actually not used (#1902)
                 self.print_input(input, &mut writer, io::empty(), identifier, is_first)
             };
-            if !matches!(result, Ok(false)) {
+            if matches!(result, Ok(true)) {
                 printed_any = true;
             }
             if let Err(error) = result {
