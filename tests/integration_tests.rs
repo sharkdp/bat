@@ -2562,20 +2562,22 @@ fn config_file_with_utf16_bom() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("config");
 
-    let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    std::fs::write(&tmp_config_path, content).expect("can write config file");
+    for to_bytes in [u16::to_le_bytes, u16::to_be_bytes] {
+        let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
+            .encode_utf16()
+            .flat_map(to_bytes)
+            .collect();
+        std::fs::write(&tmp_config_path, content).expect("can write config file");
 
-    bat_with_config()
-        .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
-        .arg("test.txt")
-        .arg("--decorations=always")
-        .assert()
-        .success()
-        .stdout("   1 hello world\n")
-        .stderr("");
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+            .arg("test.txt")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout("   1 hello world\n")
+            .stderr("");
+    }
 }
 
 #[test]
