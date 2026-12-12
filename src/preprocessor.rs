@@ -87,21 +87,6 @@ pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -
     Cow::Owned(buffer)
 }
 
-#[cfg(test)]
-fn try_parse_utf8_char(input: &[u8]) -> Option<(char, usize)> {
-    let str_from_utf8 = |seq| std::str::from_utf8(seq).ok();
-
-    let decoded = input
-        .get(0..1)
-        .and_then(str_from_utf8)
-        .map(|c| (c, 1))
-        .or_else(|| input.get(0..2).and_then(str_from_utf8).map(|c| (c, 2)))
-        .or_else(|| input.get(0..3).and_then(str_from_utf8).map(|c| (c, 3)))
-        .or_else(|| input.get(0..4).and_then(str_from_utf8).map(|c| (c, 4)));
-
-    decoded.map(|(seq, n)| (seq.chars().next().unwrap(), n))
-}
-
 pub fn replace_nonprintable(
     input: &[u8],
     tab_width: usize,
@@ -383,50 +368,6 @@ pub enum StripAnsiMode {
     /// Strip escape sequences unless the syntax highlighting language is plain
     /// text, in which case they may be part of what the input wants to display
     Auto,
-}
-
-#[test]
-fn test_try_parse_utf8_char() {
-    assert_eq!(try_parse_utf8_char(&[0x20]), Some((' ', 1)));
-    assert_eq!(try_parse_utf8_char(&[0x20, 0x20]), Some((' ', 1)));
-    assert_eq!(try_parse_utf8_char(&[0x20, 0xef]), Some((' ', 1)));
-
-    assert_eq!(try_parse_utf8_char(&[0x00]), Some(('\x00', 1)));
-    assert_eq!(try_parse_utf8_char(&[0x1b]), Some(('\x1b', 1)));
-
-    assert_eq!(try_parse_utf8_char(&[0xc3, 0xa4]), Some(('ä', 2)));
-    assert_eq!(try_parse_utf8_char(&[0xc3, 0xa4, 0xef]), Some(('ä', 2)));
-    assert_eq!(try_parse_utf8_char(&[0xc3, 0xa4, 0x20]), Some(('ä', 2)));
-
-    assert_eq!(try_parse_utf8_char(&[0xe2, 0x82, 0xac]), Some(('€', 3)));
-    assert_eq!(
-        try_parse_utf8_char(&[0xe2, 0x82, 0xac, 0xef]),
-        Some(('€', 3))
-    );
-    assert_eq!(
-        try_parse_utf8_char(&[0xe2, 0x82, 0xac, 0x20]),
-        Some(('€', 3))
-    );
-
-    assert_eq!(try_parse_utf8_char(&[0xe2, 0x88, 0xb0]), Some(('∰', 3)));
-
-    assert_eq!(
-        try_parse_utf8_char(&[0xf0, 0x9f, 0x8c, 0x82]),
-        Some(('🌂', 4))
-    );
-    assert_eq!(
-        try_parse_utf8_char(&[0xf0, 0x9f, 0x8c, 0x82, 0xef]),
-        Some(('🌂', 4))
-    );
-    assert_eq!(
-        try_parse_utf8_char(&[0xf0, 0x9f, 0x8c, 0x82, 0x20]),
-        Some(('🌂', 4))
-    );
-
-    assert_eq!(try_parse_utf8_char(&[]), None);
-    assert_eq!(try_parse_utf8_char(&[0xef]), None);
-    assert_eq!(try_parse_utf8_char(&[0xef, 0x20]), None);
-    assert_eq!(try_parse_utf8_char(&[0xf0, 0xf0]), None);
 }
 
 #[test]
