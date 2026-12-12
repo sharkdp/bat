@@ -2557,6 +2557,52 @@ fn config_file_with_utf8_bom() {
 }
 
 #[test]
+fn config_file_with_utf16_bom() {
+    // Windows PowerShell 5.1 writes UTF-16LE with a BOM for `>` and `Out-File`
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    for to_bytes in [u16::to_le_bytes, u16::to_be_bytes] {
+        let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
+            .encode_utf16()
+            .flat_map(to_bytes)
+            .collect();
+        std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+            .arg("test.txt")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout("   1 hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn config_file_with_utf32_bom_is_skipped() {
+    // UTF-32LE starts with the UTF-16LE BOM. It is not supported and must stay skipped.
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
+        .chars()
+        .flat_map(|c| u32::from(c).to_le_bytes())
+        .collect();
+    std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+        .arg("test.txt")
+        .arg("--decorations=always")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("File: test.txt"))
+        .stderr("");
+}
+
+#[test]
 fn help_uses_valid_config() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("valid-config.conf");
