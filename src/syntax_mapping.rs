@@ -442,6 +442,27 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_conda_config_to_yaml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/home/user/.condarc",
+            "/opt/miniconda3/.condarc",
+            "/etc/conda/condarc",
+            "/home/user/.config/conda/condarc",
+            "/home/user/.conda/condarc",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("YAML")),
+                "{path} should map to YAML"
+            );
+        }
+        // a file named condarc elsewhere is left alone
+        assert_eq!(map.get_syntax_for("/path/to/condarc"), None);
+    }
+
+    #[test]
     fn all_mapping_patterns_matches_all_mappings() {
         let mut map = SyntaxMapping::new();
         map.insert("*.myext", MappingTarget::MapTo("Rust")).unwrap();
