@@ -22,126 +22,7 @@ if ! command -v bat &>/dev/null; then
 fi
 
 # -----------------------------------------------------------------------------
-# Modules:
-# -----------------------------------------------------------------------------
-
-_bat_:description() {
-	_collects "Version information for 'bat'."
-	_collects "Custom syntaxes and themes for 'bat'."
-}
-
-_bat_config_:description() {
-	_collects "The environment variables used by 'bat'."
-	_collects "The 'bat' configuration file."
-}
-
-_bat_wrapper_:description() {
-	_collects "Any wrapper script used by 'bat'."
-}
-
-_bat_wrapper_function_:description() {
-	_collects "The wrapper function surrounding 'bat' (if applicable)."
-}
-
-_system_:description() {
-	_collects "Operating system name."
-	_collects "Operating system version."
-}
-
-_tool_:description() {
-	_collects "Version information for 'less'."
-}
-
-# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-_bat_:run() {
-	_out "$BAT" --version
-	_out env | grep '^BAT_\|^PAGER='
-
-	local cache_dir
-	cache_dir="$($BAT --cache-dir)"
-	if [[ -f "${cache_dir}/syntaxes.bin" ]]; then
-		_print_command "$BAT" "--list-languages"
-		echo "Found custom syntax set."
-	fi
-
-	if [[ -f "${cache_dir}/themes.bin" ]]; then
-		_print_command "$BAT" "--list-themes"
-		echo "Found custom theme set."
-	fi
-}
-
-_bat_config_:run() {
-	if [[ -f "$("$BAT" --config-file)" ]]; then
-		_out_fence cat "$("$BAT" --config-file)"
-	fi
-}
-
-_bat_wrapper_:run() {
-	_bat_wrapper_:detect_wrapper() {
-		local bat="$1"
-		if file "$(command -v "${bat}")" | grep "text executable" &> /dev/null; then
-			_out_fence cat "$(command -v "${bat}")"
-			return
-		fi
-
-		printf "\nNo wrapper script for '%s'.\n" "${bat}"
-	}
-
-	_bat_wrapper_:detect_wrapper bat
-	if [[ "$BAT" != "bat" ]]; then
-		_bat_wrapper_:detect_wrapper "$BAT"
-	fi
-}
-
-_bat_wrapper_function_:run() {
-	_bat_wrapper_function_:detect_wrapper() {
-		local command="$1"
-		case "$("$SHELL" --version | head -n 1)" in
-			*fish*)
-				if "$SHELL" --login -i -c "type ${command}" 2>&1 | grep 'function' &> /dev/null; then
-					_out_fence "$SHELL" --login -i -c "functions ${command}"
-					return
-				fi ;;
-
-			*bash* | *zsh*)
-				local type
-				type="$("$SHELL" --login -i -c "type ${command}" 2>&1)"
-				if grep 'function' <<< "$type" &> /dev/null; then
-					_out_fence "$SHELL" --login -i -c "declare -f ${command}"
-					return
-				elif grep 'alias' <<< "$type" &> /dev/null; then
-					_out_fence "$SHELL" --login -i -c "type ${command}"
-					return
-				fi ;;
-
-			*)
-				echo "Unable to determine if a wrapper function for '${command}' is set."
-				return ;;
-		esac
-		printf "\nNo wrapper function for '%s'.\n" "${command}"
-	}
-
-	_bat_wrapper_function_:detect_wrapper bat
-	_bat_wrapper_function_:detect_wrapper cat
-	if [[ "$BAT" != "bat" ]]; then
-		_bat_wrapper_function_:detect_wrapper "$BAT"
-	fi
-}
-
-_system_:run() {
-	_out uname -srm
-
-	if command -v "sw_vers" &> /dev/null; then _out sw_vers; fi
-	if command -v "lsb_release" &> /dev/null; then _out lsb_release -a; fi
-}
-
-_tool_:run() {
-	_out less --version | head -n1
-}
-
-# -----------------------------------------------------------------------------
-# Functions:
+# Helpers:
 # -----------------------------------------------------------------------------
 
 _print_command() {
@@ -166,8 +47,89 @@ _tput() {
 	tput "$@" 1>&2 2> /dev/null
 }
 
-_collects() {
-	printf " - %s\n" "$1" 1>&2
+_detect_wrapper_script() {
+	local cmd="$1"
+	local path
+	path="$(command -v "${cmd}")"
+	if [[ -n "$path" ]] && file "$path" | grep "text executable" &> /dev/null; then
+		_out_fence cat "$path"
+		return
+	fi
+	printf "\nNo wrapper script for '%s'.\n" "${cmd}"
+}
+
+_detect_wrapper_function() {
+	local cmd="$1"
+	case "$("$SHELL" --version | head -n 1)" in
+		*fish*)
+			if "$SHELL" --login -i -c "type ${cmd}" 2>&1 | grep 'function' &> /dev/null; then
+				_out_fence "$SHELL" --login -i -c "functions ${cmd}"
+				return
+			fi ;;
+		*bash* | *zsh*)
+			local type
+			type="$("$SHELL" --login -i -c "type ${cmd}" 2>&1)"
+			if grep 'function' <<< "$type" &> /dev/null; then
+				_out_fence "$SHELL" --login -i -c "declare -f ${cmd}"
+				return
+			elif grep 'alias' <<< "$type" &> /dev/null; then
+				_out_fence "$SHELL" --login -i -c "type ${cmd}"
+				return
+			fi ;;
+		*)
+			echo "Unable to determine if a wrapper function for '${cmd}' is set."
+			return ;;
+	esac
+	printf "\nNo wrapper function for '%s'.\n" "${cmd}"
+}
+
+# -----------------------------------------------------------------------------
+# Modules:
+# -----------------------------------------------------------------------------
+
+_print_module_preview() {
+	local desc cmds
+	case "$1" in
+		system)
+			desc=" - Operating system name.
+ - Operating system version."
+			cmds="uname -srm
+sw_vers (if installed)
+lsb_release -a (if installed)" ;;
+		bat)
+			desc=" - Version information for 'bat'.
+ - Custom syntaxes and themes for 'bat'."
+			cmds="${BAT} --version
+env | grep '^BAT_\\|^PAGER='
+${BAT} --cache-dir
+${BAT} --list-languages (if custom syntax cache exists)
+${BAT} --list-themes (if custom theme cache exists)" ;;
+		bat_config)
+			desc=" - The environment variables used by 'bat'.
+ - The 'bat' configuration file."
+			cmds="cat \"\$(${BAT} --config-file)\" (if config file exists)" ;;
+		bat_wrapper)
+			desc=" - Any wrapper script used by 'bat'."
+			cmds="file \"\$(command -v ${BAT})\"
+cat \"\$(command -v ${BAT})\" (if text executable)" ;;
+		bat_wrapper_function)
+			desc=" - The wrapper function surrounding 'bat' (if applicable)."
+			cmds="\"\$SHELL\" --login -i -c \"type bat\" (and cat)
+\"\$SHELL\" --login -i -c \"functions / declare -f <command>\" (if defined)" ;;
+		tool)
+			desc=" - Version information for 'less'."
+			cmds="less --version | head -n1" ;;
+	esac
+
+	_tput setaf 3
+	printf "The following data will be collected:\n" 1>&2
+	_tput sgr0
+	printf "%s\n" "$desc" 1>&2
+
+	_tput setaf 3
+	printf "\nThe following commands will be run:\n" 1>&2
+	_tput sgr0
+	printf "%s\n" "$cmds" 1>&2
 }
 
 _ask_module() {
@@ -183,22 +145,7 @@ output a small report that you can review and copy into the issue description.
 --------------------------------------------------------------------------------
 EOF
 
-	# Print description.
-	_tput setaf 3
-	printf "The following data will be collected:\n" 1>&2
-	_tput sgr0
-	"_$1_:description"
-	_tput sgr0
-
-	# Print preview.
-	_tput setaf 3
-	printf "\nThe following commands will be run:\n" 1>&2
-	_tput sgr0
-	declare -f "_$1_:run" \
-		| sed 's/^ *//; s/;$//' \
-		| grep '^_out[^ ]* ' \
-		| sed 's/^_out[^ ]* //' \
-		| sed "s/\"\$BAT\"/$BAT/" 1>&2
+	_print_module_preview "$1"
 
 	# Prompt
 	printf "\n" 1>&2
@@ -206,7 +153,7 @@ EOF
 	while true; do
 		_tput cup "$(($( tput lines || echo 22) - 2))"
 		_tput el
-		read -er -p "Collect $(sed 's/_/ /' <<< "$1") data? [Y/n] " response
+		read -er -p "Collect ${1//_/ } data? [Y/n] " response
 		case "$response" in
 			Y | y | yes | '') return 0 ;;
 			N | n | no) return 1 ;;
@@ -218,7 +165,45 @@ EOF
 _run_module() {
 	local module="$1"
 	printf "%s\n%s\n" "$module" "$(printf "%${#module}s" | tr ' ' '-')"
-	"_$1_:run"
+	case "$module" in
+		system)
+			_out uname -srm
+			if command -v "sw_vers" &> /dev/null; then _out sw_vers; fi
+			if command -v "lsb_release" &> /dev/null; then _out lsb_release -a; fi ;;
+		bat)
+			_out "$BAT" --version
+			_out env | grep '^BAT_\|^PAGER='
+
+			local cache_dir
+			cache_dir="$("$BAT" --cache-dir)"
+			if [[ -f "${cache_dir}/syntaxes.bin" ]]; then
+				_print_command "$BAT" "--list-languages"
+				echo "Found custom syntax set."
+			fi
+			if [[ -f "${cache_dir}/themes.bin" ]]; then
+				_print_command "$BAT" "--list-themes"
+				echo "Found custom theme set."
+			fi ;;
+		bat_config)
+			local config_file
+			config_file="$("$BAT" --config-file)"
+			if [[ -f "$config_file" ]]; then
+				_out_fence cat "$config_file"
+			fi ;;
+		bat_wrapper)
+			_detect_wrapper_script bat
+			if [[ "$BAT" != "bat" ]]; then
+				_detect_wrapper_script "$BAT"
+			fi ;;
+		bat_wrapper_function)
+			_detect_wrapper_function bat
+			_detect_wrapper_function cat
+			if [[ "$BAT" != "bat" ]]; then
+				_detect_wrapper_function "$BAT"
+			fi ;;
+		tool)
+			_out less --version | head -n1 ;;
+	esac
 }
 
 # -----------------------------------------------------------------------------
