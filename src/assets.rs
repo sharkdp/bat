@@ -35,6 +35,7 @@ pub struct HighlightingAssets {
     serialized_syntax_set: SerializedSyntaxSet,
 
     theme_set_cell: OnceCell<LazyThemeSet>,
+    fallback_theme: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -68,6 +69,7 @@ impl HighlightingAssets {
             syntax_set_cell: OnceCell::new(),
             serialized_syntax_set,
             theme_set_cell,
+            fallback_theme: None,
         }
     }
 
@@ -87,10 +89,22 @@ impl HighlightingAssets {
         )
     }
 
+    pub fn set_fallback_theme(&mut self, theme: &'static str) {
+        self.fallback_theme = Some(theme);
+    }
+
     /// Return the collection of syntect syntax definitions.
     pub fn get_syntax_set(&self) -> Result<&SyntaxSet> {
         self.syntax_set_cell
             .get_or_try_init(|| self.serialized_syntax_set.deserialize())
+    }
+
+    /// Use [Self::get_syntaxes] instead
+    #[deprecated]
+    pub fn syntaxes(&self) -> &[SyntaxReference] {
+        self.get_syntax_set()
+            .expect(".syntaxes() is deprecated, use .get_syntaxes() instead")
+            .syntaxes()
     }
 
     pub fn get_syntaxes(&self) -> Result<&[SyntaxReference]> {
@@ -103,6 +117,18 @@ impl HighlightingAssets {
 
     pub fn themes(&self) -> impl Iterator<Item = &str> {
         self.get_theme_set().themes()
+    }
+
+    /// Use [Self::get_syntax_for_path] instead
+    #[deprecated]
+    pub fn syntax_for_file_name(
+        &self,
+        file_name: impl AsRef<Path>,
+        mapping: &SyntaxMapping,
+    ) -> Option<&SyntaxReference> {
+        self.get_syntax_for_path(file_name, mapping)
+            .ok()
+            .map(|syntax_in_set| syntax_in_set.syntax)
     }
 
     /// Detect the syntax based on, in order:
@@ -175,6 +201,10 @@ impl HighlightingAssets {
         match self.get_theme_set().get(theme) {
             Some(theme) => theme,
             None => {
+                if theme == "ansi-light" || theme == "ansi-dark" {
+                    bat_warning!("Theme '{theme}' is deprecated, using 'ansi' instead.");
+                    return self.get_theme("ansi");
+                }
                 if !theme.is_empty() {
                     bat_warning!(
                         "Unknown theme '{}', using default.",
@@ -182,7 +212,10 @@ impl HighlightingAssets {
                     )
                 }
                 self.get_theme_set()
-                    .get(default_theme(ColorScheme::Dark))
+                    .get(
+                        self.fallback_theme
+                            .unwrap_or_else(|| default_theme(ColorScheme::Dark)),
+                    )
                     .expect("something is very wrong if the default theme is missing")
             }
         }
