@@ -47,8 +47,6 @@ impl Display for AnsiStyle {
 }
 
 struct Attributes {
-    has_sgr_sequences: bool,
-
     foreground: String,
     background: String,
     underlined: String,
@@ -56,9 +54,6 @@ struct Attributes {
     /// The character set to use.
     /// REGEX: `\^[()][AB0-3]`
     charset: String,
-
-    /// A buffer for unknown sequences.
-    unknown_buffer: String,
 
     /// ON:  ^[1m
     /// OFF: ^[22m
@@ -107,13 +102,10 @@ struct Attributes {
 impl Attributes {
     pub fn new() -> Self {
         Attributes {
-            has_sgr_sequences: false,
-
             foreground: "".to_owned(),
             background: "".to_owned(),
             underlined: "".to_owned(),
             charset: "".to_owned(),
-            unknown_buffer: "".to_owned(),
             bold: "".to_owned(),
             dim: "".to_owned(),
             underline: "".to_owned(),
@@ -132,47 +124,41 @@ impl Attributes {
     pub fn update(&mut self, sequence: EscapeSequence) -> bool {
         use EscapeSequence::*;
         match sequence {
-            Text(_) => return false,
-            Unknown(_) => { /* defer to update_with_unsupported */ }
+            Text(_) | Unknown(_) => false,
             OSC {
                 raw_sequence,
                 command,
                 ..
             } => {
                 if command.starts_with("8;") {
-                    return self.update_with_hyperlink(command, raw_sequence);
+                    self.update_with_hyperlink(command, raw_sequence)
+                } else {
+                    false
                 }
-                /* defer to update_with_unsupported */
             }
             CSI {
                 final_byte,
                 parameters,
                 ..
-            } => {
-                match final_byte {
-                    "m" => return self.update_with_sgr(parameters),
-                    _ => {
-                        // NOTE(eth-p): We might want to ignore these, since they involve cursor or buffer manipulation.
-                        /* defer to update_with_unsupported */
-                    }
+            } => match final_byte {
+                "m" => self.update_with_sgr(parameters),
+                _ => {
+                    // NOTE(eth-p): We might want to ignore these, since they involve cursor or buffer manipulation.
+                    false
                 }
-            }
+            },
             NF { nf_sequence, .. } => {
                 let mut iter = nf_sequence.chars();
                 match iter.next() {
-                    Some('(') => return self.update_with_charset('(', iter),
-                    Some(')') => return self.update_with_charset(')', iter),
-                    _ => { /* defer to update_with_unsupported */ }
+                    Some('(') => self.update_with_charset('(', iter),
+                    Some(')') => self.update_with_charset(')', iter),
+                    _ => false,
                 }
             }
         }
-
-        self.update_with_unsupported(sequence.raw())
     }
 
     fn sgr_reset(&mut self) {
-        self.has_sgr_sequences = false;
-
         self.foreground.clear();
         self.background.clear();
         self.underlined.clear();
@@ -263,7 +249,6 @@ impl Attributes {
 
         let mut iter = tokens.into_iter();
 
-        self.has_sgr_sequences = true;
         while let Some(p) = iter.next() {
             match p {
                 0 => self.sgr_reset(),
@@ -302,11 +287,6 @@ impl Attributes {
         true
     }
 
-    fn update_with_unsupported(&mut self, sequence: &str) -> bool {
-        self.unknown_buffer.push_str(sequence);
-        false
-    }
-
     fn update_with_hyperlink(&mut self, command: &str, sequence: &str) -> bool {
         // OSC 8 ; params ; URI -- an empty URI ends the hyperlink (params may be set).
         if command.splitn(3, ';').nth(2).is_none_or(str::is_empty) {
@@ -339,24 +319,11 @@ impl Attributes {
 
     /// Gets an ANSI escape sequence to reset all the known attributes.
     pub fn to_reset_sequence(&self) -> String {
-        let mut buf = String::with_capacity(17);
-
-        // TODO: Enable me in a later pull request.
-        // if self.has_sgr_sequences {
-        //     buf.push_str("\x1B[m");
-        // }
-
         if !self.hyperlink.is_empty() {
-            buf.push_str("\x1B]8;;\x1B\\"); // Disable hyperlink.
+            "\x1B]8;;\x1B\\".to_owned() // Disable hyperlink.
+        } else {
+            String::new()
         }
-
-        // TODO: Enable me in a later pull request.
-        // if !self.charset.is_empty() {
-        //     // https://espterm.github.io/docs/VT100%20escape%20codes.html
-        //     buf.push_str("\x1B(B\x1B)B"); // setusg0 and setusg1
-        // }
-
-        buf
     }
 }
 
