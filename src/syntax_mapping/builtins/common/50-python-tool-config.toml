@@ -3,5 +3,6 @@
 # https://flake8.pycqa.org/en/latest/user/configuration.html
 # https://packaging.python.org/en/latest/specifications/pypirc/
 # https://pip.pypa.io/en/stable/topics/configuration/
+# https://docs.sqlfluff.com/en/stable/configuration/setting_configuration.html
 [mappings]
-"INI" = [".flake8", ".pypirc", "pip.conf"]
+"INI" = [".flake8", ".pypirc", "pip.conf", ".sqlfluff"]
