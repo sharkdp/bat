@@ -6045,6 +6045,41 @@ fn quiet_empty_keeps_padding_between_printed_files() {
 }
 
 #[test]
+fn no_rule_before_first_printed_file_after_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("Single Line\n")
+        .stderr("");
+}
+
+#[test]
+fn rule_between_printed_files_around_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("test.txt")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout(
+            "\
+hello world
+────────────────────────────────────────────────────────────────────────────────
+Single Line
+",
+        )
+        .stderr("");
+}
+
+#[test]
 fn cache_help_shows_help_message() {
     // Test that `bat cache --help` works (fixes #3560)
     // Run in cache_source directory which doesn't have a file named "cache"
