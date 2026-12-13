@@ -9,6 +9,7 @@
 
 ## Bugfixes
 
+- Do not count failed inputs as printed, so no padding is added before the first printed file, see #4227 (@passionworkeer)
 - Don't let a colon-form SGR sequence (e.g. curly underline `4:3`, 24-bit color `38:2::r:g:b`) reset the tracked ANSI attributes: it used to be misread as SGR 0, dropping bold, colors and underline after the first wrapped line (@waw666waw666)
 - Track blink (SGR 5 / 25), conceal (SGR 8 / 28), and overline (SGR 53 / 55) in the ANSI style tracker so they are re-emitted like bold, dim, italic, and underline, and are no longer dropped after the first wrapped line when displaying ANSI input, see #4184 (@waw666waw666)
 - Reject an unknown `--map-syntax` target when the output is not highlighted, instead of silently ignoring it and exiting 0. Closes #4120, see #4166 (@Fleeting-Starfall)
@@ -30,6 +31,7 @@
 - CI: add Plumber workflow security check, see #3882 (@Totara-thib)
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
 - Silence the `LiteralPath` dead code warning on Windows builds, see #4235 (@YuranStephan)
+- Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
 
 ## Syntaxes
 
