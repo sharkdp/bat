@@ -227,6 +227,7 @@ pub fn build_app(interactive_output: bool) -> Command {
             Arg::new("wrap")
                 .long("wrap")
                 .overrides_with("wrap")
+                .overrides_with("chop-long-lines")
                 .value_name("mode")
                 .value_parser(["auto", "never", "character", "word"])
                 .default_value("auto")
