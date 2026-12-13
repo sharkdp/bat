@@ -2003,6 +2003,30 @@ fn pager_windows_absolute_path() {
         .stdout(predicate::str::contains("pager-output\n").normalize());
 }
 
+#[cfg(windows)]
+#[test]
+fn pager_windows_path_with_apostrophe() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let pager_dir = tmp_dir.path().join("O'Neil");
+    std::fs::create_dir(&pager_dir).expect("can create pager directory");
+    let pager = pager_dir.join("echo.bat");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("mocked-pagers")
+            .join("echo.bat"),
+        &pager,
+    )
+    .expect("can copy mocked pager");
+    bat()
+        .env("BAT_PAGER", format!("{} pager-output", pager.display()))
+        .arg("--paging=always")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("pager-output\n").normalize());
+}
+
 #[test]
 fn pager_disable() {
     bat()
