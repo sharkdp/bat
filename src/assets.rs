@@ -1,7 +1,10 @@
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
+use content_inspector::ContentType;
+use encoding_rs::{UTF_16BE, UTF_16LE};
 use once_cell::unsync::OnceCell;
 
 use syntect::highlighting::Theme;
@@ -371,13 +374,17 @@ impl HighlightingAssets {
         reader: &mut InputReader,
     ) -> Result<Option<SyntaxReferenceInSet<'_>>> {
         let syntax_set = self.get_syntax_set()?;
-        Ok(std::str::from_utf8(&reader.first_line)
-            .ok()
-            .and_then(|l| {
+        let line: Cow<'_, str> = match reader.content_type {
+            Some(ContentType::UTF_16LE) => UTF_16LE.decode_with_bom_removal(&reader.first_line).0,
+            Some(ContentType::UTF_16BE) => UTF_16BE.decode_with_bom_removal(&reader.first_line).0,
+            _ => match std::str::from_utf8(&reader.first_line) {
                 // Strip UTF-8 BOM if present
-                let line = l.strip_prefix('\u{feff}').unwrap_or(l);
-                syntax_set.find_syntax_by_first_line(line)
-            })
+                Ok(l) => Cow::Borrowed(l.strip_prefix('\u{feff}').unwrap_or(l)),
+                Err(_) => return Ok(None),
+            },
+        };
+        Ok(syntax_set
+            .find_syntax_by_first_line(&line)
             .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set }))
     }
 }
@@ -645,6 +652,33 @@ mod tests {
             test.syntax_for_file_with_content("unknown_php", php_with_bom),
             "PHP"
         );
+    }
+
+    #[test]
+    fn syntax_detection_first_line_utf16() {
+        let test = SyntaxDetectionTest::new();
+
+        for (content, expected) in [
+            ("#!/bin/bash\n", "Bourne Again Shell (bash)"),
+            ("<?xml version=\"1.0\" encoding=\"utf-16\"?>\n", "XML"),
+        ] {
+            let mut le = vec![0xFF, 0xFE];
+            let mut be = vec![0xFE, 0xFF];
+            for unit in content.encode_utf16() {
+                le.extend_from_slice(&unit.to_le_bytes());
+                be.extend_from_slice(&unit.to_be_bytes());
+            }
+            assert_eq!(
+                test.syntax_for_stdin_with_content("unknown_file", &le),
+                expected,
+                "UTF-16LE"
+            );
+            assert_eq!(
+                test.syntax_for_stdin_with_content("unknown_file", &be),
+                expected,
+                "UTF-16BE"
+            );
+        }
     }
 
     #[test]
