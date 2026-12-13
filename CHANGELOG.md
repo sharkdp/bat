@@ -20,7 +20,7 @@
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
-- Don't print a `--style=rule` separator before the first file when an empty file comes first, see #XXXX (@kiingxo)
+- Don't print a `--style=rule` separator before the first file when an empty file comes first, see #4240 (@kiingxo)
 
 ## Other
 
