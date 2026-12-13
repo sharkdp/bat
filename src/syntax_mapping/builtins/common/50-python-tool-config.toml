@@ -3,5 +3,16 @@
 # https://flake8.pycqa.org/en/latest/user/configuration.html
 # https://packaging.python.org/en/latest/specifications/pypirc/
 # https://pip.pypa.io/en/stable/topics/configuration/
+# https://bandit.readthedocs.io/en/latest/config.html
+# https://pydocstyle.readthedocs.io/en/stable/usage.html
+# https://pylint.readthedocs.io/en/latest/user_guide/usage/run.html
 [mappings]
-"INI" = [".flake8", ".pypirc", "pip.conf"]
+"INI" = [
+    ".bandit",
+    ".flake8",
+    ".pydocstyle",
+    ".pydocstylerc",
+    ".pypirc",
+    "pip.conf",
+    "pylintrc",
+]

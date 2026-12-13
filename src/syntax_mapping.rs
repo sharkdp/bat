@@ -410,6 +410,12 @@ mod tests {
         // each of these is read with Python's configparser
         for path in [
             "/path/to/.flake8",
+            "/path/to/.bandit",
+            "/path/to/.pydocstyle",
+            "/path/to/.pydocstylerc",
+            "/path/to/pylintrc",
+            "/home/user/.config/pylintrc",
+            "/etc/pylintrc",
             "/home/user/.pypirc",
             "/home/user/.config/pip/pip.conf",
             "/etc/pip.conf",
