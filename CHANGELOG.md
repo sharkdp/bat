@@ -30,6 +30,7 @@
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
 - CI: add Plumber workflow security check, see #3882 (@Totara-thib)
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
+- Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
 
 ## Syntaxes
 

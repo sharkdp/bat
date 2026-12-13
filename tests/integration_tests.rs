@@ -1029,9 +1029,10 @@ fn piped_output_with_auto_style() {
 }
 
 #[test]
-#[cfg(not(target_os = "windows"))]
 fn piped_output_with_default_style_flag() {
     bat()
+        // console falls back to 79 columns on Windows and 80 elsewhere
+        .arg("--terminal-width=80")
         .arg("--style=default")
         .arg("--decorations=always")
         .write_stdin("hello\nworld\n")
@@ -2728,7 +2729,6 @@ fn config_read_arguments_from_file() {
     });
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_clear() {
     let src_dir = "cache_source";
@@ -2740,8 +2740,7 @@ fn cache_clear() {
         .iter()
         .map(|filename| {
             let fp = tmp_dir.path().join(filename);
-            let mut file = File::create(fp).expect("can create temporary file");
-            writeln!(file, "dummy content").expect("can write to file");
+            std::fs::write(fp, "dummy content\n").expect("can write temporary file");
         })
         .count();
 
@@ -2776,7 +2775,6 @@ Clearing metadata file ... okay",
     assert!(!tmp_dir.path().join(metadata_filename).exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_build_blank() {
     let src_dir = "cache_source";
@@ -2806,9 +2804,9 @@ fn cache_build_blank() {
         .success()
         .stdout(
             predicate::str::is_match(
-                "Writing theme set to .*/themes.bin ... okay
-Writing syntax set to .*/syntaxes.bin ... okay
-Writing acknowledgements to .*/acknowledgements.bin ... okay
+                "Writing theme set to .*[/\\\\]themes.bin ... okay
+Writing syntax set to .*[/\\\\]syntaxes.bin ... okay
+Writing acknowledgements to .*[/\\\\]acknowledgements.bin ... okay
 Writing metadata to folder .* ... okay",
             )
             .unwrap(),
@@ -2821,7 +2819,6 @@ Writing metadata to folder .* ... okay",
     assert!(tmp_metadata_path.exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_build() {
     let src_dir = "cache_source";
@@ -2851,7 +2848,7 @@ fn cache_build() {
         .success()
         .stdout(
             predicate::str::is_match(
-                "Writing theme set to .*/themes.bin ... okay\nWriting syntax set to .*/syntaxes.bin ... okay\nWriting acknowledgements to .*/acknowledgements.bin ... okay\nWriting metadata to folder .* ... okay",
+                "Writing theme set to .*[/\\\\]themes.bin ... okay\nWriting syntax set to .*[/\\\\]syntaxes.bin ... okay\nWriting acknowledgements to .*[/\\\\]acknowledgements.bin ... okay\nWriting metadata to folder .* ... okay",
             )
             .unwrap(),
         )
@@ -5148,7 +5145,6 @@ fn map_syntax_and_ignored_suffix_work_together() {
         .stderr("");
 }
 
-#[cfg(unix)]
 #[test]
 fn map_syntax_paths_and_ignored_suffix_work_together() {
     let tmp_dir = tempdir().expect("can create temporary directory");
