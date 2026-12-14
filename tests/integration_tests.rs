@@ -147,6 +147,18 @@ fn completion_does_not_panic_on_closed_stdout() {
 }
 
 #[test]
+fn cache_help_does_not_panic_on_closed_stdout() {
+    // `bat cache` without arguments prints the subcommand's help.
+    let temp_dir = tempdir().expect("could not create a temporary directory");
+    let mut command = bat_raw_command_with_config();
+    command
+        .current_dir(temp_dir.path())
+        .env("BAT_CONFIG_PATH", temp_dir.path().join("config"))
+        .env("BAT_CACHE_PATH", temp_dir.path());
+    assert_quiet_exit_when_stdout_is_closed(&mut command, &["cache"]);
+}
+
+#[test]
 fn unknown_map_syntax_is_rejected_without_highlighting() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
@@ -6105,6 +6117,19 @@ fn cache_help_shows_help_message() {
         ))
         .stdout(predicate::str::contains("--build"))
         .stdout(predicate::str::contains("--clear"));
+}
+
+#[test]
+fn cache_without_arguments_shows_help_message() {
+    bat_with_config()
+        .current_dir(Path::new(EXAMPLES_DIR).join("cache_source"))
+        .arg("cache")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Modify the syntax-definition and theme cache",
+        ))
+        .stderr("");
 }
 
 #[test]
