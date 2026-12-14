@@ -268,6 +268,10 @@ prints lines 1 to 40
 prints lines 40 to the end of the file
 .IP "\-\-line\-range 30:+10"
 prints lines 30 to 40
+.IP "\-\-line\-range 35::5"
+prints lines 30 to 40 (line 35 with 5 lines of context)
+.IP "\-\-line\-range 30:40:2"
+prints lines 28 to 42 (lines 30 to 40 with 2 lines of context)
 .RE
 .HP
 \fB\-L\fR, \fB\-\-list\-languages\fR
