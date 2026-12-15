@@ -26,6 +26,7 @@
 - Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 - Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
+- Allow space-separated hyphen values (such as `-2:`, `-grid`, or `-numbers`) for `--highlight-line` / `-H` and `--style`, see #4242 (@yxshee)
 
 ## Other
 

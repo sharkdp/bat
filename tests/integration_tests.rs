@@ -731,6 +731,49 @@ fn highlight_line_offset_from_end() {
 }
 
 #[test]
+fn highlight_line_offset_from_end_no_sep() {
+    let run = |args: &[&str]| {
+        let output = bat()
+            .arg("--color=always")
+            .arg("--style=numbers")
+            .args(args)
+            .write_stdin("line 1\nline 2\nline 3\nline 4\nline 5\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    let expected = run(&["--highlight-line=4:5"]);
+    assert_eq!(run(&["--highlight-line", "-2:"]), expected);
+    assert_eq!(run(&["-H", "-2:"]), expected);
+
+    let from_bat_opts = String::from_utf8(
+        bat_with_config()
+            .env("BAT_OPTS", "--highlight-line -2:")
+            .arg("--color=always")
+            .arg("--style=numbers")
+            .write_stdin("line 1\nline 2\nline 3\nline 4\nline 5\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .expect("valid UTF-8");
+    assert_eq!(from_bat_opts, expected);
+
+    bat()
+        .arg("--highlight-line")
+        .arg("--plain")
+        .write_stdin("line 1\n")
+        .assert()
+        .failure();
+}
+
+#[test]
 fn line_range_from_back_last_two() {
     bat()
         .arg("multiline.txt")
@@ -6012,6 +6055,55 @@ fn style_components_will_merge_with_env_var() {
         .success()
         .stdout("     STDIN\n   1 test\n")
         .stderr("");
+}
+
+// Tests that `--style` accepts leading-hyphen modifier values as separate arguments.
+#[test]
+fn style_components_leading_hyphen_no_sep() {
+    bat()
+        .arg("--style")
+        .arg("header,grid")
+        .arg("--style")
+        .arg("-grid,+numbers")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("     STDIN\n   1 test\n")
+        .stderr("");
+
+    // `-numbers` starts with the `-n` short flag and must still be parsed as the value of `--style`.
+    bat()
+        .arg("--style")
+        .arg("header,numbers")
+        .arg("--style")
+        .arg("-numbers")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("STDIN\ntest\n")
+        .stderr("");
+
+    bat_with_config()
+        .env("BAT_OPTS", "--style header,grid\n--style -grid,+numbers")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("     STDIN\n   1 test\n")
+        .stderr("");
+
+    bat()
+        .arg("--style")
+        .arg("--plain")
+        .write_stdin("test")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Unknown style '-plain'"));
 }
 
 // Test for https://github.com/sharkdp/bat/issues/3526

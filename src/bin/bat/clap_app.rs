@@ -142,6 +142,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                 .short('H')
                 .action(ArgAction::Append)
                 .value_name("N:M")
+                .allow_hyphen_values(true)
                 .help("Highlight lines N through M.")
                 .long_help(
                     "Highlight the specified line ranges with a different background color \
@@ -534,6 +535,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                 .long("style")
                 .action(ArgAction::Append)
                 .value_name("components")
+                .allow_hyphen_values(true)
                 // Cannot use claps built in validation because we have to turn off clap's delimiters
                 .value_parser(|val: &str| {
                     match StyleComponentList::from_str(val) {
