@@ -292,10 +292,12 @@ fn sanitize_at(
 #[inline]
 fn is_dangerous_e2(bytes: &[u8], i: usize) -> bool {
     // U+200B..D (zero-width), U+200E..F (LRM/RLM), U+202A..E (bidi embedding
-    // and override), U+2066..9 (bidi isolates).
+    // and override), U+2060..4 (word joiner, invisible operators), U+2066..9
+    // (bidi isolates), U+206A..F (deprecated format controls).
     matches!(
         (bytes.get(i + 1), bytes.get(i + 2)),
-        (Some(0x80), Some(0x8B..=0x8F | 0xAA..=0xAE)) | (Some(0x81), Some(0xA6..=0xA9))
+        (Some(0x80), Some(0x8B..=0x8F | 0xAA..=0xAE))
+            | (Some(0x81), Some(0xA0..=0xA4 | 0xA6..=0xAF))
     )
 }
 
@@ -512,6 +514,24 @@ fn test_sanitize_substitutes_every_bidi_control() {
 }
 
 #[test]
+fn test_sanitize_substitutes_every_general_punctuation_format_char() {
+    // The 25 format characters (Cf) of U+2000..U+206F are all zero-width.
+    let r = '\u{FFFD}';
+    for c in ('\u{200B}'..='\u{200F}')
+        .chain('\u{202A}'..='\u{202E}')
+        .chain('\u{2060}'..='\u{2064}')
+        .chain('\u{2066}'..='\u{206F}')
+    {
+        assert_eq!(
+            sanitize(&format!("a{c}b")),
+            format!("a{r}b"),
+            "U+{:04X} was not substituted",
+            c as u32
+        );
+    }
+}
+
+#[test]
 fn test_sanitize_preserves_arabic_sharing_the_alm_lead_byte() {
     // U+061C is reached via lead byte 0xD8, which also leads ordinary Arabic.
     assert_eq!(
@@ -532,6 +552,7 @@ fn test_sanitize_preserves_legitimate_bytes() {
     // Common Unicode that shares a UTF-8 lead byte with dangerous codepoints
     // must pass through unchanged.
     assert_eq!(sanitize("snowman ☃ moon ☾"), "snowman ☃ moon ☾");
+    assert_eq!(sanitize("x\u{205F}y\u{2070}"), "x\u{205F}y\u{2070}");
     assert_eq!(sanitize("emoji 🎉 ☃"), "emoji 🎉 ☃");
     assert_eq!(sanitize("0xC2 lead: ÿ ñ ç"), "0xC2 lead: ÿ ñ ç");
     assert_eq!(sanitize("CJK 漢字 emoji 🦀"), "CJK 漢字 emoji 🦀");
