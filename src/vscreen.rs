@@ -147,10 +147,20 @@ impl Attributes {
             CSI {
                 final_byte,
                 parameters,
+                intermediates,
                 ..
             } => {
                 match final_byte {
-                    "m" => return self.update_with_sgr(parameters),
+                    // SGR is a plain CSI ... m. A private parameter marker
+                    // (`<`, `=`, `>`, `?`) or an intermediate byte makes it a
+                    // different sequence that merely ends in `m`, e.g.
+                    // modifyOtherKeys `ESC[>4;2m`, which must not be tracked
+                    // as dim (SGR 2).
+                    "m" if intermediates.is_empty()
+                        && !parameters.starts_with(['<', '=', '>', '?']) =>
+                    {
+                        return self.update_with_sgr(parameters)
+                    }
                     _ => {
                         // NOTE(eth-p): We might want to ignore these, since they involve cursor or buffer manipulation.
                         /* defer to update_with_unsupported */
