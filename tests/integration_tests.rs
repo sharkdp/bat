@@ -4721,6 +4721,28 @@ fn ansi_sgr_emitted_when_wrapped() {
         .stderr("");
 }
 
+// A CSI sequence that merely ends in `m` is not SGR when it carries a private
+// parameter marker or an intermediate byte: modifyOtherKeys `ESC[>4;2m` must
+// not be tracked as dim (SGR 2), and `ESC[1$m` must not be tracked as bold
+// (SGR 1), so neither attribute may appear on the wrapped line.
+#[test]
+fn ansi_non_sgr_csi_ending_in_m_is_not_tracked_when_wrapped() {
+    for sequence in ["\x1B[>4;2m", "\x1B[1$m"] {
+        bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin(format!("{sequence}Color...............Also color.\n"))
+            .assert()
+            .success()
+            .stdout(format!("{sequence}Color...............\nAlso color.\n"))
+            .stderr("");
+    }
+}
+
 // Ensure that a simple ANSI sequence passthrough is emitted properly on wrapped lines.
 // This also helps ensure that escape sequences are counted as part of the visible characters when wrapping.
 #[test]
