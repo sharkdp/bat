@@ -22,6 +22,7 @@
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
 - Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
+- Do not treat a private or intermediate CSI sequence ending in `m` (e.g. modifyOtherKeys `ESC[>4;2m`) as SGR, so it no longer makes wrapped lines dim or bold when displaying ANSI input (@Bloby22)
 
 ## Other
 
