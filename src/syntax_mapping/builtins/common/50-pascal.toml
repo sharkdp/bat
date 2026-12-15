@@ -1,0 +1,3 @@
+# Lazarus program files are Free Pascal source #2313
+[mappings]
+"Pascal" = ["*.lpr"]

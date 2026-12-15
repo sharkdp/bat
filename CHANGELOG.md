@@ -6,6 +6,8 @@
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 - Map `composer.lock` and `deno.lock` to JSON syntax highlighting, see #4179 (@shreyanshj10)
 - Map `/etc/default/grub` to shell syntax highlighting, see #4223 (@NieZhuZhu)
+- Map `pylintrc`, `.bandit`, `.pydocstyle` and `.pydocstylerc` to INI syntax highlighting, see #4239 (@ChinesePrince07)
+- Map Lazarus program files (`*.lpr`) to Pascal syntax highlighting, see #4245 (@Catalyst-733)
 
 ## Bugfixes
 
@@ -21,6 +23,8 @@
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
+- Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
+- Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 
 ## Other
 
