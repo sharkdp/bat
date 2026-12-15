@@ -389,6 +389,18 @@ mod tests {
         }
     }
 
+    #[test]
+    fn builtin_mappings_map_lazarus_programs_to_pascal() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/path/to/project1.lpr"),
+            Some(MappingTarget::MapTo("Pascal"))
+        );
+        // `*.pp` is also used for Free Pascal units, but it belongs to Puppet
+        assert_eq!(map.get_syntax_for("/path/to/manifest.pp"), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn builtin_mapping_for_grub_defaults() {
