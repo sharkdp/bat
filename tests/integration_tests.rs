@@ -1313,6 +1313,34 @@ fn squeeze_blank_show_all_preserves_literal_markers() {
 }
 
 #[test]
+fn squeeze_blank_show_all_preserves_embedded_utf16_bom() {
+    for (encode, marker) in [
+        (u16::to_le_bytes as fn(u16) -> [u8; 2], r"\xFF\xFE"),
+        (u16::to_be_bytes as fn(u16) -> [u8; 2], r"\xFE\xFF"),
+    ] {
+        let input = "\u{feff}a\n\n\u{feff}\nb\n"
+            .encode_utf16()
+            .flat_map(encode)
+            .collect::<Vec<_>>();
+        let output = bat()
+            .args([
+                "--show-all",
+                "--squeeze-blank",
+                "--decorations=always",
+                "--style=plain",
+                "--color=never",
+                "--paging=never",
+                "--wrap=never",
+            ])
+            .write_stdin(input)
+            .assert()
+            .success();
+        let text = std::str::from_utf8(&output.get_output().stdout).unwrap();
+        assert_eq!(text.matches(marker).count(), 2, "{text:?}");
+    }
+}
+
+#[test]
 fn squeeze_blank_show_all_space_resets_empty_run() {
     bat()
         .args([
