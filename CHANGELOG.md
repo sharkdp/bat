@@ -27,6 +27,7 @@
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 - Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
 - Apply the config file, `BAT_OPTS` and the option variables such as `BAT_STYLE` when the first argument is a file named `cache`, see #4247 (@ynaamane)
+- Fix `--squeeze-blank` and `--squeeze-limit` with `--show-all` in buffered formatted output, see #4109 (@Marve10s)
 
 ## Other
 
