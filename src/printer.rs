@@ -526,6 +526,7 @@ impl<'a> InteractivePrinter<'a> {
         let mut width_after_whitespace = 0;
         let mut graphemes_after_whitespace = 0;
         let mut skip_whitespace = false;
+        let mut in_whitespace = false;
 
         for &(_, region) in regions {
             for chunk in EscapeSequenceIterator::new(region) {
@@ -537,15 +538,22 @@ impl<'a> InteractivePrinter<'a> {
                 for grapheme in text.graphemes(true) {
                     let is_whitespace = grapheme.starts_with(char::is_whitespace);
                     if skip_whitespace && is_whitespace {
+                        in_whitespace = true;
                         index += 1;
                         continue;
                     }
                     skip_whitespace = false;
+                    // Break at the start of a whitespace run so none of it is left
+                    // at the end of the preceding visual line.
+                    let starts_whitespace_run = is_whitespace && !in_whitespace;
+                    in_whitespace = is_whitespace;
 
                     let cw = grapheme_width(grapheme);
                     line_width += cw;
                     if is_whitespace {
-                        last_whitespace = Some(index);
+                        if starts_whitespace_run {
+                            last_whitespace = Some(index);
+                        }
                         width_after_whitespace = 0;
                         graphemes_after_whitespace = 0;
                     } else {
