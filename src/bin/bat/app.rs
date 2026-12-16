@@ -215,7 +215,7 @@ impl App {
         // forgiving of invalid arguments (so configured theme etc. can be used)
         let help_requested = cli_matches.get_flag("help");
 
-        if wild::args_os().nth(1) == Some("cache".into()) {
+        if cli_matches.subcommand_name() == Some("cache") {
             // Skip the config file and env vars
             let args = wild::args_os().collect::<Vec<_>>();
             return Ok(clap_app::build_app(interactive_output).get_matches_from(args));

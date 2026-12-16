@@ -3243,6 +3243,47 @@ fn can_print_file_named_cache_with_additional_argument() {
         .stderr("");
 }
 
+fn assert_file_named_cache_keeps_config(input: &str) {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("cache"), "first\nsecond\n")
+        .expect("can write temporary file");
+
+    for bat_opts in [None, Some("--line-range=2:2")] {
+        let config = if bat_opts.is_some() {
+            ""
+        } else {
+            "--line-range=2:2"
+        };
+        std::fs::write(tmp_dir.path().join("config"), config).expect("can write config file");
+
+        let mut command = bat_with_config();
+        command
+            .current_dir(tmp_dir.path())
+            .env("BAT_CONFIG_PATH", tmp_dir.path().join("config"))
+            .env("BAT_CONFIG_DIR", tmp_dir.path())
+            .env("BAT_CACHE_PATH", tmp_dir.path().join("cache-unused"));
+        if let Some(opts) = bat_opts {
+            command.env("BAT_OPTS", opts);
+        }
+        command
+            .args([input, "--paging=never", "--color=never", "--style=plain"])
+            .assert()
+            .success()
+            .stdout("second\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn file_named_cache_keeps_config_and_bat_opts() {
+    assert_file_named_cache_keeps_config("cache");
+}
+
+#[test]
+fn file_named_cache_with_path_keeps_config_and_bat_opts() {
+    assert_file_named_cache_keeps_config("./cache");
+}
+
 #[test]
 fn can_print_file_starting_with_cache() {
     bat_with_config()
