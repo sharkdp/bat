@@ -914,6 +914,33 @@ fn wide_char_wrap_layout_at_normal_width_and_with_line_numbers_is_unchanged() {
 }
 
 #[test]
+fn highlight_line_background_fills_line_without_wrapping() {
+    // With `--wrap=never`, the background of a highlighted line must reach the same
+    // column as with `--wrap=character`, also for a CRLF line and for a last line
+    // without a line terminator.
+    let highlight = |wrap: &str| {
+        let output = bat()
+            .arg("--paging=never")
+            .arg("--color=always")
+            .arg("--theme=Coldark-Dark")
+            .arg("--decorations=always")
+            .arg("--style=numbers")
+            .arg("--terminal-width=20")
+            .arg("--highlight-line=1:3")
+            .arg(wrap)
+            .write_stdin("first\nsecond\r\nthird")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).unwrap().replace('\r', "")
+    };
+
+    assert_eq!(highlight("--wrap=never"), highlight("--wrap=character"));
+}
+
+#[test]
 fn line_range_multiple_with_context() {
     bat()
         .arg("multiline.txt")
