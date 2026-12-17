@@ -959,11 +959,12 @@ impl Printer for InteractivePrinter<'_> {
                                         ..Default::default()
                                     };
 
-                                    let width = if cursor_total <= cursor_max {
-                                        cursor_max - cursor_total + 1
-                                    } else {
-                                        0
-                                    };
+                                    // `cursor_total` also counts the line terminator (LF or
+                                    // CRLF), which does not take up a column.
+                                    let terminator_len = text.len() - text_trimmed.len();
+                                    let width = cursor_max.saturating_sub(
+                                        cursor_total.saturating_sub(terminator_len),
+                                    );
                                     write!(handle, "{}", ansi_style.paint(" ".repeat(width)))?;
                                 }
                                 write!(handle, "{}", &text[text_trimmed.len()..])?;
@@ -980,6 +981,15 @@ impl Printer for InteractivePrinter<'_> {
             }
 
             if !self.config.style_components.plain() && line.bytes().next_back() != Some(b'\n') {
+                // A last line without a line terminator was not padded above.
+                if let Some(background_color) = background_color.filter(|_| !line.ends_with('\r')) {
+                    let ansi_style = Style {
+                        background: to_ansi_color(background_color, true_color),
+                        ..Default::default()
+                    };
+                    let width = cursor_max.saturating_sub(cursor_total);
+                    write!(handle, "{}", ansi_style.paint(" ".repeat(width)))?;
+                }
                 writeln!(handle)?;
             }
         } else {
