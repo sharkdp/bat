@@ -286,39 +286,43 @@ impl App {
             .and_then(Iterator::max)
             .unwrap_or_default();
 
-        let paging_mode = match self.matches.get_one::<String>("paging").map(|s| s.as_str()) {
-            Some("always") => {
-                // Disable paging if the second -p (or -pp) is specified after --paging=always
-                if extra_plain && plain_last_index > paging_last_index {
-                    PagingMode::Never
-                } else {
-                    PagingMode::Always
+        // Theme names should be listed together, regardless of paging options in config.
+        let paging_mode = if self.matches.get_flag("list-themes") {
+            PagingMode::Never
+        } else {
+            match self.matches.get_one::<String>("paging").map(|s| s.as_str()) {
+                Some("always") => {
+                    // Disable paging if the second -p (or -pp) is specified after --paging=always
+                    if extra_plain && plain_last_index > paging_last_index {
+                        PagingMode::Never
+                    } else {
+                        PagingMode::Always
+                    }
                 }
-            }
-            Some("never") => PagingMode::Never,
-            Some("auto") | None => {
-                // If we have -pp as an option when in auto mode, the pager should be disabled.
-                if extra_plain || self.matches.get_flag("no-paging") {
-                    PagingMode::Never
-                } else if inputs.iter().any(Input::is_stdin)
-                    // ignore stdin when --list-themes is used because in that case no input will be read anyways
-                    && !self.matches.get_flag("list-themes")
-                {
-                    // If we are reading from stdin, only enable paging if we write to an
-                    // interactive terminal and if we do not *read* from an interactive
-                    // terminal.
-                    if self.interactive_output && !std::io::stdin().is_terminal() {
+                Some("never") => PagingMode::Never,
+                Some("auto") | None => {
+                    // If we have -pp as an option when in auto mode, the pager should be disabled.
+                    if extra_plain || self.matches.get_flag("no-paging") {
+                        PagingMode::Never
+                    } else if inputs.iter().any(Input::is_stdin)
+                        // ignore stdin when --list-themes is used because in that case no input will be read anyways
+                        && !self.matches.get_flag("list-themes")
+                    {
+                        // If we are reading from stdin, only enable paging if we write to an
+                        // interactive terminal and if we do not *read* from an interactive terminal.
+                        if self.interactive_output && !std::io::stdin().is_terminal() {
+                            PagingMode::QuitIfOneScreen
+                        } else {
+                            PagingMode::Never
+                        }
+                    } else if self.interactive_output {
                         PagingMode::QuitIfOneScreen
                     } else {
                         PagingMode::Never
                     }
-                } else if self.interactive_output {
-                    PagingMode::QuitIfOneScreen
-                } else {
-                    PagingMode::Never
                 }
+                _ => unreachable!("other values for --paging are not allowed"),
             }
-            _ => unreachable!("other values for --paging are not allowed"),
         };
 
         let mut syntax_mapping = SyntaxMapping::new();
@@ -506,7 +510,7 @@ impl App {
                 .map(|ws| ws.map(|s| LineRange::from(s.as_str())).collect())
                 .transpose()?
                 .map(LineRanges::from)
-                .map(HighlightedLineRanges)
+                .map(HighlightedLines::from)
                 .unwrap_or_default(),
             use_custom_assets: !self.matches.get_flag("no-custom-assets"),
             #[cfg(feature = "lessopen")]
