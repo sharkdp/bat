@@ -851,8 +851,9 @@ before syntax highlighting. Alternatively, you may disable both syntax highlight
 passing the `--color=never --wrap=never` options to `bat`.
 
 For untrusted input, the `--sanitize=auto|always|never` option replaces terminal-active control
-bytes, including the escape character, and Unicode bidi / zero-width formatting characters with the
-Unicode replacement character. Escape sequences are not removed, so they cannot hide text.
+bytes, including the escape character, Unicode bidi controls, common zero-width characters and the
+line separators U+2028 and U+2029 with the Unicode replacement character. Escape sequences are not
+removed, so they cannot hide text. It is only safe in a UTF-8 terminal.
 The `auto` mode only sanitizes output to a terminal. Use `always` to also sanitize piped output,
 for example in a file-manager preview pane.
 
