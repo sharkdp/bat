@@ -32,6 +32,7 @@
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 
 ## Other
+- Modify the non-printable introduction section in the README-zh.md file. See #3523 (@wm-uniontech)
 
 - Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
