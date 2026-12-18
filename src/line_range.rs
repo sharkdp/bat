@@ -103,7 +103,7 @@ impl LineRange {
                 // decimal bounds; usize::parse would also accept a leading '+'.
                 let parse_bound = |value: &str, message: &'static str| -> Result<usize> {
                     if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
-                        Ok(value.parse()?)
+                        value.parse().map_err(|_| message.into())
                     } else {
                         Err(message.into())
                     }
@@ -356,6 +356,23 @@ fn test_parse_context_rejects_relative_bounds() {
     assert!(LineRange::from("30:40:+2").is_err());
     assert!(LineRange::from("+30::2").is_err());
     assert!(LineRange::from("30::+2").is_err());
+}
+
+#[test]
+fn test_parse_context_overflow_reports_invalid_bound() {
+    let overflow = format!("{}0", usize::MAX);
+    for (input, expected) in [
+        (
+            format!("{overflow}::2"),
+            "Invalid line number in N::C format",
+        ),
+        (
+            format!("1:2:{overflow}"),
+            "Invalid context number in N:M:C format",
+        ),
+    ] {
+        assert_eq!(LineRange::from(&input).unwrap_err().to_string(), expected);
+    }
 }
 
 #[test]
