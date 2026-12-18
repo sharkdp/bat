@@ -1356,6 +1356,101 @@ fn help_with_color_never() {
         .stdout(predicate::str::contains("Usage:"));
 }
 
+#[test]
+#[serial]
+fn help_does_not_use_pager_when_piped() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        for help in ["-h", "--help"] {
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .arg(help)
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("Usage:"))
+                .stdout(predicate::str::contains("pager-output").not())
+                .stderr("");
+
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .args(["--paging=always", help])
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("pager-output"));
+
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .args(["--paging=always", "-pp", help])
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("Usage:"))
+                .stdout(predicate::str::contains("pager-output").not())
+                .stderr("");
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+#[serial]
+fn help_uses_pager_on_terminal() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        for help in ["-h", "--help"] {
+            for (args, paged) in [
+                (vec![], true),
+                (vec!["--no-paging"], false),
+                (vec!["-pp"], false),
+            ] {
+                let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+                let mut master = File::from(master);
+                let slave = File::from(slave);
+                let mut child = bat_raw_command()
+                    // A fixed theme, because detecting the color scheme queries the terminal.
+                    .args(["--theme=ansi", help])
+                    .args(&args)
+                    .env("TERM", "xterm-256color")
+                    .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                    .stdin(Stdio::null())
+                    .stdout(slave.try_clone().unwrap())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+
+                let start = Instant::now();
+                let mut stdout = Vec::new();
+                loop {
+                    let exited = child.try_wait().unwrap().is_some();
+                    stdout.extend(read_pty_output(&mut master));
+                    if exited {
+                        break;
+                    }
+                    if start.elapsed() > CHILD_WAIT_TIMEOUT {
+                        child.kill().unwrap();
+                        child.wait().unwrap();
+                        panic!("bat did not exit");
+                    }
+                }
+                let output = child.wait_with_output().unwrap();
+                assert!(output.status.success());
+                assert!(output.stderr.is_empty());
+
+                let stdout = String::from_utf8(stdout).unwrap();
+                if paged {
+                    assert!(
+                        stdout.contains("pager-output"),
+                        "{help} {args:?}: {stdout:?}"
+                    );
+                } else {
+                    assert!(stdout.contains("Usage"), "{help} {args:?}: {stdout:?}");
+                    assert!(
+                        !stdout.contains("pager-output"),
+                        "{help} {args:?}: {stdout:?}"
+                    );
+                }
+            }
+        }
+    });
+}
+
 #[cfg(unix)]
 #[test]
 fn help_respects_no_color_on_terminal() {
