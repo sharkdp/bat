@@ -144,8 +144,8 @@ pub fn replace_nonprintable(
                 match b {
                     b' ' => output.push('·'),
                     b'\t' => {
-                        let tab_stop = (tab_width - ((line_idx - 1) % tab_width))
-                            .min(max_placeholder_width);
+                        let tab_stop =
+                            (tab_width - ((line_idx - 1) % tab_width)).min(max_placeholder_width);
                         line_idx = 0;
                         if tab_stop == 1 {
                             output.push('↹');

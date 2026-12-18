@@ -6791,7 +6791,10 @@ fn show_all_tab_placeholder_is_bounded_by_the_terminal_width() {
 
     let text = from_utf8(&output).expect("valid UTF-8");
     assert!(text.starts_with("a\u{251c}"), "unexpected output: {text:?}");
-    assert!(text.ends_with("\u{2524}b\u{240a}\n"), "unexpected output: {text:?}");
+    assert!(
+        text.ends_with("\u{2524}b\u{240a}\n"),
+        "unexpected output: {text:?}"
+    );
     // The placeholder fills the terminal width and nothing more: 'a', the
     // placeholder, 'b' and the visible line feed ('-A' shows it as U+240A).
     assert_eq!(text.trim_end_matches('\n').chars().count(), 1 + 80 + 1 + 1);
