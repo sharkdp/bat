@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add `changes-highlight` style for whole-line highlighting of Git changes, see #3946 (@Matei02355)
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
