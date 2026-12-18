@@ -580,6 +580,14 @@ impl<'a> InteractivePrinter<'a> {
 
         breaks
     }
+
+    fn has_printable_content(&self) -> bool {
+        self.content_type.is_some_and(|c| {
+            c.is_text()
+                || self.config.show_nonprintable
+                || matches!(self.config.binary, BinaryBehavior::AsText)
+        })
+    }
 }
 
 impl Printer for InteractivePrinter<'_> {
@@ -689,10 +697,7 @@ impl Printer for InteractivePrinter<'_> {
             })?;
 
         if self.config.style_components.grid() {
-            if self.content_type.is_some_and(|c| c.is_text())
-                || self.config.show_nonprintable
-                || matches!(self.config.binary, BinaryBehavior::AsText)
-            {
+            if self.has_printable_content() {
                 self.print_horizontal_line(handle, '┼')?;
             } else {
                 self.print_horizontal_line(handle, '┴')?;
@@ -708,11 +713,7 @@ impl Printer for InteractivePrinter<'_> {
             return Ok(());
         }
 
-        if self.config.style_components.grid()
-            && (self.content_type.is_some_and(|c| c.is_text())
-                || self.config.show_nonprintable
-                || matches!(self.config.binary, BinaryBehavior::AsText))
-        {
+        if self.config.style_components.grid() && self.has_printable_content() {
             self.print_horizontal_line(handle, '┴')
         } else {
             Ok(())
