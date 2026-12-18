@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add header components for absolute paths, modification times, and permissions, see #3950 (@Matei02355)
 
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
