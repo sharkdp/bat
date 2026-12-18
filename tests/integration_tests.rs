@@ -6441,6 +6441,36 @@ fn word_wrap_drops_all_whitespace_at_the_break() {
 }
 
 #[test]
+fn word_wrap_drops_whitespace_when_a_whitespace_run_crosses_the_break() {
+    // The first space fits on the line, the second overflows it. Both belong to
+    // the whitespace run at the break, so neither may be printed.
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=6")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("hello  world\n")
+        .assert()
+        .success()
+        .stdout("hello\nworld\n");
+}
+
+#[test]
+fn word_wrap_does_not_leave_trailing_whitespace_before_a_break() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=5")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("a  b  c\n")
+        .assert()
+        .success()
+        .stdout("a  b\nc\n");
+}
+
+#[test]
 fn word_wrap_breaks_a_wide_word_that_does_not_fit_after_the_whitespace() {
     bat()
         .arg("--wrap=word")

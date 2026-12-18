@@ -11,6 +11,7 @@
 
 ## Bugfixes
 
+- Drop the whole whitespace run at a `--wrap=word` line break instead of leaving its first characters as trailing spaces on the wrapped line, see #4248 (@BlueX888)
 - Strip the longest matching ignored suffix, see #4237 (@passionworkeer)
 - Do not count failed inputs as printed, so no padding is added before the first printed file, see #4227 (@passionworkeer)
 - Don't let a colon-form SGR sequence (e.g. curly underline `4:3`, 24-bit color `38:2::r:g:b`) reset the tracked ANSI attributes: it used to be misread as SGR 0, dropping bold, colors and underline after the first wrapped line (@waw666waw666)
