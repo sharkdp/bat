@@ -6833,3 +6833,43 @@ fn ignored_suffix_enables_first_line_detection() {
     // ...while the default (extension wins) stays plain and differs.
     assert_ne!(default, forced_bash);
 }
+
+#[test]
+fn show_all_tab_placeholder_is_bounded_by_the_terminal_width() {
+    // `--tabs` accepts a u32. Expanding a tab used to reserve a placeholder of
+    // that many columns, so a large value made bat abort with an allocation
+    // failure (OOM) for a single tab.
+    let output = bat()
+        .arg("-A")
+        .arg("--tabs=4000000000")
+        .arg("--terminal-width=80")
+        .arg("--paging=never")
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let text = from_utf8(&output).expect("valid UTF-8");
+    assert!(text.starts_with("a\u{251c}"), "unexpected output: {text:?}");
+    assert!(
+        text.ends_with("\u{2524}b\u{240a}\n"),
+        "unexpected output: {text:?}"
+    );
+    // The placeholder fills the terminal width and nothing more: 'a', the
+    // placeholder, 'b' and the visible line feed ('-A' shows it as U+240A).
+    assert_eq!(text.trim_end_matches('\n').chars().count(), 1 + 80 + 1 + 1);
+}
+
+#[test]
+fn show_all_tab_placeholder_respects_tabs_option() {
+    bat()
+        .arg("-A")
+        .arg("--tabs=4")
+        .arg("--paging=never")
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .stdout("a\u{251c}\u{2500}\u{2524}b\u{240a}\n");
+}

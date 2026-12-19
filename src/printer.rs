@@ -196,6 +196,7 @@ impl Printer for SimplePrinter<'_> {
                 let line = replace_nonprintable(
                     line_buffer,
                     self.config.tab_width,
+                    self.config.term_width,
                     self.config.nonprintable_notation,
                 );
                 write!(handle, "{line}")?;
@@ -786,6 +787,7 @@ impl Printer for InteractivePrinter<'_> {
             replace_nonprintable(
                 line_buffer,
                 self.config.tab_width,
+                self.config.term_width,
                 self.config.nonprintable_notation,
             )
             .into()
