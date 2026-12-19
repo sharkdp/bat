@@ -3580,6 +3580,68 @@ fn empty_file_leads_to_empty_output_with_grid_enabled() {
 }
 
 #[test]
+fn empty_file_with_show_all_or_binary_as_text_has_no_orphan_grid_footer() {
+    for flag in ["--show-all", "--binary=as-text"] {
+        bat()
+            .arg("empty.txt")
+            .arg("--style=grid")
+            .arg("--decorations=always")
+            .arg("--terminal-width=20")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout("");
+    }
+}
+
+#[test]
+fn empty_file_with_show_all_or_binary_as_text_closes_default_header_grid() {
+    let expected = "\
+─────┬──────────────────────────────────
+     │ File: empty.txt   <EMPTY>
+─────┴──────────────────────────────────
+";
+    for flag in ["--show-all", "--binary=as-text"] {
+        bat()
+            .arg("empty.txt")
+            .arg("--style=default")
+            .arg("--decorations=always")
+            .arg("--terminal-width=40")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn nonempty_binary_with_show_all_or_binary_as_text_still_prints_body_grid() {
+    for flag in ["--show-all", "--binary=as-text"] {
+        let output = bat()
+            .arg("--style=default")
+            .arg("--decorations=always")
+            .arg("--terminal-width=30")
+            .arg("--file-name=bin.dat")
+            .arg(flag)
+            .write_stdin(&b"\x00abc\n"[..])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let stdout = from_utf8(&output).expect("output is valid utf-8");
+        assert!(
+            stdout.contains("─────┼"),
+            "expected body separator for {flag}: {stdout}"
+        );
+        assert!(
+            stdout.contains("─────┴"),
+            "expected bottom border for {flag}: {stdout}"
+        );
+    }
+}
+
+#[test]
 fn empty_file_leads_to_empty_output_with_rule_enabled() {
     bat()
         .arg("empty.txt")
