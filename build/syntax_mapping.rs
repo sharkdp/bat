@@ -258,19 +258,245 @@ impl MappingDefModel {
     }
 }
 
+/// Compile-time classification of a builtin matcher so runtime matching can
+/// evaluate exact names, extensions, and literal paths directly or reject
+/// non-matching paths before compiling a regex-backed `GlobMatcher`.
+#[derive(Clone, Debug)]
+enum FastMatcher {
+    Exact(String, Case),
+    Extension(String, Case),
+    LiteralPath(String, Case),
+    Prefilter {
+        required_sub: String,
+        required_suffix: String,
+        case: Case,
+    },
+}
+
+impl ToTokens for FastMatcher {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        let t = match self {
+            Self::Exact(lit, case) => quote! { FastMatcher::Exact(#lit, #case) },
+            Self::Extension(ext, case) => quote! { FastMatcher::Extension(#ext, #case) },
+            Self::LiteralPath(path, case) => quote! { FastMatcher::LiteralPath(#path, #case) },
+            Self::Prefilter {
+                required_sub,
+                required_suffix,
+                case,
+            } => quote! {
+                FastMatcher::Prefilter {
+                    required_sub: #required_sub,
+                    required_suffix: #required_suffix,
+                    case: #case,
+                }
+            },
+        };
+        tokens.append_all(t);
+    }
+}
+
+fn is_glob_meta(c: char) -> bool {
+    matches!(c, '*' | '?' | '[' | ']' | '{' | '}' | '\\')
+}
+
+impl Matcher {
+    fn fast_matcher(&self) -> FastMatcher {
+        if let [MatcherSegment::Text(text)] = self.segments.as_slice() {
+            if text.is_ascii() {
+                if !text.chars().any(is_glob_meta) {
+                    return if text.contains('/') {
+                        FastMatcher::LiteralPath(text.clone(), self.case.clone())
+                    } else {
+                        FastMatcher::Exact(text.clone(), self.case.clone())
+                    };
+                }
+                if let Some(ext) = text.strip_prefix('*') {
+                    if ext.starts_with('.')
+                        && ext.len() > 1
+                        && !ext.contains('/')
+                        && !ext.chars().any(is_glob_meta)
+                    {
+                        return FastMatcher::Extension(ext.to_owned(), self.case.clone());
+                    }
+                }
+            }
+        }
+
+        // Conservatively extract required ASCII literal runs outside brace/class
+        // expressions to prefilter paths before compiling `GlobMatcher`.
+        let mut runs: Vec<(String, bool)> = Vec::new();
+        let mut saw_env = false;
+
+        let push_run = |runs: &mut Vec<(String, bool)>,
+                        mut slice: &str,
+                        strip_leading_slash: bool,
+                        strip_trailing_slash: bool,
+                        is_final: bool| {
+            if strip_leading_slash {
+                slice = slice.trim_start_matches('/');
+            }
+            if strip_trailing_slash {
+                slice = slice.trim_end_matches('/');
+            }
+            if !slice.is_empty() {
+                runs.push((slice.to_owned(), is_final));
+            }
+        };
+
+        for (seg_idx, seg) in self.segments.iter().enumerate() {
+            match seg {
+                MatcherSegment::Env(_) => {
+                    saw_env = true;
+                }
+                MatcherSegment::Text(text) => {
+                    let bytes = text.as_bytes();
+                    // Skip non-ASCII text or character classes conservatively.
+                    if !text.is_ascii() || bytes.contains(&b'[') || bytes.contains(&b']') {
+                        continue;
+                    }
+                    let mut i = 0;
+                    let mut after_env = seg_idx > 0 && self.segments[seg_idx - 1].is_env();
+                    if saw_env {
+                        // A preceding env var could contain `{`, so ignore text up to any `}`.
+                        if let Some(pos) = bytes.iter().rposition(|&b| b == b'}') {
+                            i = pos + 1;
+                            after_env = false;
+                        }
+                    }
+
+                    let mut brace_depth: usize = 0;
+                    let mut after_globstar = false;
+                    let mut run_start: Option<usize> = None;
+                    let mut run_after_boundary = after_env;
+
+                    while i < bytes.len() {
+                        let b = bytes[i];
+                        if b == b'\\' {
+                            if let Some(rs) = run_start.take() {
+                                push_run(&mut runs, &text[rs..i], run_after_boundary, false, false);
+                            }
+                            after_globstar = false;
+                            after_env = false;
+                            i += 2;
+                            continue;
+                        }
+                        if b == b'{' {
+                            if let Some(rs) = run_start.take() {
+                                push_run(&mut runs, &text[rs..i], run_after_boundary, false, false);
+                            }
+                            brace_depth += 1;
+                            after_globstar = false;
+                            after_env = false;
+                            i += 1;
+                            continue;
+                        }
+                        if b == b'}' {
+                            if let Some(rs) = run_start.take() {
+                                push_run(&mut runs, &text[rs..i], run_after_boundary, false, false);
+                            }
+                            brace_depth = brace_depth.saturating_sub(1);
+                            after_globstar = false;
+                            after_env = false;
+                            i += 1;
+                            continue;
+                        }
+                        if brace_depth > 0 {
+                            i += 1;
+                            continue;
+                        }
+                        if b == b'*' || b == b'?' {
+                            let is_globstar =
+                                b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'*';
+                            if let Some(rs) = run_start.take() {
+                                push_run(
+                                    &mut runs,
+                                    &text[rs..i],
+                                    run_after_boundary,
+                                    is_globstar,
+                                    false,
+                                );
+                            }
+                            after_env = false;
+                            if is_globstar {
+                                after_globstar = true;
+                                while i < bytes.len() && bytes[i] == b'*' {
+                                    i += 1;
+                                }
+                            } else {
+                                after_globstar = false;
+                                i += 1;
+                            }
+                            continue;
+                        }
+                        if run_start.is_none() {
+                            run_start = Some(i);
+                            run_after_boundary = after_globstar || after_env;
+                            after_globstar = false;
+                            after_env = false;
+                        }
+                        i += 1;
+                    }
+
+                    if let Some(rs) = run_start.take() {
+                        let is_final = seg_idx + 1 == self.segments.len();
+                        let before_env = seg_idx + 1 < self.segments.len()
+                            && self.segments[seg_idx + 1].is_env();
+                        push_run(
+                            &mut runs,
+                            &text[rs..],
+                            run_after_boundary,
+                            before_env,
+                            is_final,
+                        );
+                    }
+                }
+            }
+        }
+
+        let required_suffix = runs
+            .iter()
+            .find(|(_, is_final)| *is_final)
+            .map(|(s, _)| s.clone())
+            .unwrap_or_default();
+        let required_sub = runs
+            .iter()
+            .filter(|(s, _)| required_suffix.is_empty() || !required_suffix.ends_with(s.as_str()))
+            .max_by_key(|(s, _)| s.len())
+            .map(|(s, _)| s.clone())
+            .unwrap_or_default();
+
+        FastMatcher::Prefilter {
+            required_sub,
+            required_suffix,
+            case: self.case.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct MappingList(Vec<(Matcher, MappingTarget)>);
 impl ToTokens for MappingList {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let len = self.0.len();
-        let array_items = self
-            .0
-            .iter()
-            .map(|(matcher, target)| quote! { (#matcher, #target) });
+        let array_items = self.0.iter().map(|(matcher, target)| {
+            let fast = matcher.fast_matcher();
+            let pattern = match matcher.segments.as_slice() {
+                [MatcherSegment::Text(text)] => quote! { Some(#text) },
+                _ => quote! { None },
+            };
+            quote! {
+                BuiltinMapping {
+                    pattern: #pattern,
+                    fast: #fast,
+                    glob: #matcher,
+                    target: #target,
+                }
+            }
+        });
 
         let t = quote! {
             /// Generated by build script from /src/syntax_mapping/builtins/.
-            pub(crate) static BUILTIN_MAPPINGS: [(Lazy<Option<GlobMatcher>>, MappingTarget); #len] = [#(#array_items),*];
+            pub(crate) static BUILTIN_MAPPINGS: [BuiltinMapping; #len] = [#(#array_items),*];
         };
         tokens.append_all(t);
     }

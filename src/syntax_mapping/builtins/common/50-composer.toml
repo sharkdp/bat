@@ -1,0 +1,3 @@
+# PHP Composer writes its lockfile as JSON
+[mappings]
+"JSON" = ["composer.lock"]

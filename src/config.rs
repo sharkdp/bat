@@ -139,6 +139,12 @@ pub fn get_pager_executable(config_pager: Option<&str>) -> Option<String> {
         })
 }
 
+/// Splits a line of arguments, e.g. from the config file, by the rules of the pager command.
+#[cfg(all(feature = "minimal-application", feature = "paging"))]
+pub fn split_arguments(line: &str) -> Result<Vec<String>, shell_words::ParseError> {
+    crate::pager::split_command(line)
+}
+
 #[test]
 fn default_config_should_include_all_lines() {
     use crate::line_range::MaxBufferedLineNumber;
@@ -185,8 +191,13 @@ fn get_pager_executable_with_config_pager_more() {
     assert_eq!(result, Some("more".to_string()));
 }
 
+// These tests read and write process-wide environment variables, so they must
+// not run alongside each other: cargo runs tests on parallel threads and the
+// interleaving decides the result. `serial` shares its lock with the
+// environment-touching tests in `lessopen`.
 #[cfg(all(feature = "minimal-application", feature = "paging"))]
 #[test]
+#[serial_test::serial]
 fn get_pager_executable_with_bat_pager() {
     std::env::set_var("BAT_PAGER", "most");
     let result = get_pager_executable(None);
@@ -196,6 +207,7 @@ fn get_pager_executable_with_bat_pager() {
 
 #[cfg(all(feature = "minimal-application", feature = "paging"))]
 #[test]
+#[serial_test::serial]
 fn get_pager_executable_with_pager_more_switches_to_less() {
     std::env::set_var("PAGER", "more");
     let result = get_pager_executable(None);
@@ -205,6 +217,7 @@ fn get_pager_executable_with_pager_more_switches_to_less() {
 
 #[cfg(all(feature = "minimal-application", feature = "paging"))]
 #[test]
+#[serial_test::serial]
 fn get_pager_executable_default() {
     // Ensure no env vars
     std::env::remove_var("BAT_PAGER");

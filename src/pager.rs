@@ -137,8 +137,8 @@ pub(crate) fn get_pager(config_pager: Option<&str>) -> Result<Option<Pager>, Par
     }
 }
 
-/// Splits a pager command into the program and its arguments.
-fn split_command(cmd: &str) -> Result<Vec<String>, ParseError> {
+/// Splits a pager command or a line of arguments into words.
+pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>, ParseError> {
     if cfg!(windows) {
         split_command_windows(cmd)
     } else {

@@ -53,15 +53,24 @@ impl From<String> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Paint a `[bat error]`/`[bat warning]` style prefix, unless the user asked
-/// for no colors by setting the `NO_COLOR` environment variable.
+/// Paint a `[bat error]`/`[bat warning]` style prefix, unless stderr is not a
+/// terminal or the user asked for no colors by setting the `NO_COLOR`
+/// environment variable.
 #[doc(hidden)]
 pub fn paint_prefix(color: nu_ansi_term::Color, prefix: &str) -> String {
-    if std::env::var_os("NO_COLOR").is_some_and(|x| !x.is_empty()) {
+    if std::env::var_os("NO_COLOR").is_some_and(|x| !x.is_empty()) || !stderr_is_interactive() {
         prefix.to_owned()
     } else {
         color.paint(prefix).to_string()
     }
+}
+
+/// True if stderr is attached to an interactive terminal. Like the check for
+/// stdout in the application, this also recognizes mintty/MSYS2 and Cygwin
+/// pseudo-terminals on Windows.
+fn stderr_is_interactive() -> bool {
+    use std::io::IsTerminal;
+    std::io::stderr().is_terminal() || console::Term::stderr().features().is_msys_tty()
 }
 
 pub fn default_error_handler(error: &Error, output: &mut dyn Write) {

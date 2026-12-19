@@ -3,7 +3,6 @@ use std::env;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::thread::available_parallelism;
 
 use crate::{
     clap_app,
@@ -96,15 +95,16 @@ impl App {
                 HelpType::Short
             };
 
-            let use_pager = match matches.get_one::<String>("paging").map(|s| s.as_str()) {
-                Some("never") => false,
-                _ => !matches.get_flag("no-paging"),
-            };
+            let paging_mode = Self::paging_mode_from_matches(&matches, interactive_output, &[]);
 
             let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
                 Some("always") => true,
                 Some("never") => false,
-                _ => interactive_output, // auto: use color if interactive
+                // auto: use color if interactive, unless NO_COLOR is set
+                _ => {
+                    interactive_output
+                        && (!env_no_color() || matches.get_flag("force-colorization"))
+                }
             };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
@@ -114,7 +114,7 @@ impl App {
             Self::display_help(
                 interactive_output,
                 help_type,
-                use_pager,
+                paging_mode,
                 use_color,
                 pager,
                 theme_options,
@@ -134,7 +134,7 @@ impl App {
     fn display_help(
         interactive_output: bool,
         help_type: HelpType,
-        use_pager: bool,
+        paging_mode: PagingMode,
         use_color: bool,
         pager: Option<&str>,
         theme_options: ThemeOptions,
@@ -148,7 +148,6 @@ impl App {
             input::Input,
             style::{StyleComponent, StyleComponents},
             theme::theme,
-            PagingMode,
         };
 
         let mut cmd = clap_app::build_app(interactive_output);
@@ -159,18 +158,12 @@ impl App {
 
         let inputs: Vec<Input> = vec![Input::from_reader(Box::new(help_text.as_bytes()))];
 
-        let paging_mode = if use_pager {
-            PagingMode::QuitIfOneScreen
-        } else {
-            PagingMode::Never
-        };
-
         let help_config = Config {
             style_components: StyleComponents::new(StyleComponent::Plain.components(false)),
             paging_mode,
             pager,
             colored_output: use_color,
-            true_color: use_color,
+            true_color: is_truecolor_terminal(),
             language: if use_color { Some("help") } else { None },
             theme: theme(theme_options).to_string(),
             ..Default::default()
@@ -212,7 +205,7 @@ impl App {
         // forgiving of invalid arguments (so configured theme etc. can be used)
         let help_requested = cli_matches.get_flag("help");
 
-        if wild::args_os().nth(1) == Some("cache".into()) {
+        if cli_matches.subcommand_name() == Some("cache") {
             // Skip the config file and env vars
             let args = wild::args_os().collect::<Vec<_>>();
             return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
@@ -268,22 +261,22 @@ impl App {
         }
     }
 
-    pub fn config(&self, inputs: &[Input]) -> Result<Config<'_>> {
-        let style_components = self.style_components()?;
-
-        let extra_plain = self.matches.get_count("plain") > 1;
-        let plain_last_index = self
-            .matches
+    fn paging_mode_from_matches(
+        matches: &ArgMatches,
+        interactive_output: bool,
+        inputs: &[Input],
+    ) -> PagingMode {
+        let extra_plain = matches.get_count("plain") > 1;
+        let plain_last_index = matches
             .indices_of("plain")
             .and_then(Iterator::max)
             .unwrap_or_default();
-        let paging_last_index = self
-            .matches
+        let paging_last_index = matches
             .indices_of("paging")
             .and_then(Iterator::max)
             .unwrap_or_default();
 
-        let paging_mode = match self.matches.get_one::<String>("paging").map(|s| s.as_str()) {
+        match matches.get_one::<String>("paging").map(|s| s.as_str()) {
             Some("always") => {
                 // Disable paging if the second -p (or -pp) is specified after --paging=always
                 if extra_plain && plain_last_index > paging_last_index {
@@ -295,36 +288,37 @@ impl App {
             Some("never") => PagingMode::Never,
             Some("auto") | None => {
                 // If we have -pp as an option when in auto mode, the pager should be disabled.
-                if extra_plain || self.matches.get_flag("no-paging") {
+                if extra_plain || matches.get_flag("no-paging") {
                     PagingMode::Never
                 } else if inputs.iter().any(Input::is_stdin)
                     // ignore stdin when --list-themes is used because in that case no input will be read anyways
-                    && !self.matches.get_flag("list-themes")
+                    && !matches.get_flag("list-themes")
                 {
                     // If we are reading from stdin, only enable paging if we write to an
                     // interactive terminal and if we do not *read* from an interactive
                     // terminal.
-                    if self.interactive_output && !std::io::stdin().is_terminal() {
+                    if interactive_output && !std::io::stdin().is_terminal() {
                         PagingMode::QuitIfOneScreen
                     } else {
                         PagingMode::Never
                     }
-                } else if self.interactive_output {
+                } else if interactive_output {
                     PagingMode::QuitIfOneScreen
                 } else {
                     PagingMode::Never
                 }
             }
             _ => unreachable!("other values for --paging are not allowed"),
-        };
+        }
+    }
+
+    pub fn config(&self, inputs: &[Input]) -> Result<Config<'_>> {
+        let style_components = self.style_components()?;
+
+        let paging_mode =
+            Self::paging_mode_from_matches(&self.matches, self.interactive_output, inputs);
 
         let mut syntax_mapping = SyntaxMapping::new();
-        // start building glob matchers for builtin mappings immediately
-        // this is an appropriate approach because it's statistically likely that
-        // all the custom mappings need to be checked
-        if available_parallelism()?.get() > 1 {
-            syntax_mapping.start_offload_build_all();
-        }
 
         if let Some(values) = self.matches.get_many::<String>("ignored-suffix") {
             for suffix in values {
@@ -700,5 +694,55 @@ impl App {
             theme_dark,
             theme_light,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paging_mode_for(args: &[&str], interactive_output: bool) -> PagingMode {
+        let matches = clap_app::build_app(interactive_output).get_matches_from(args);
+        App::paging_mode_from_matches(&matches, interactive_output, &[])
+    }
+
+    #[test]
+    fn paging_mode_for_help_respects_interactive_output_and_flags() {
+        assert_eq!(
+            paging_mode_for(&["bat", "--help"], false),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help"], true),
+            PagingMode::QuitIfOneScreen
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=always"], false),
+            PagingMode::Always
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=always"], true),
+            PagingMode::Always
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=never"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--no-paging"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "-pp"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--paging=always", "-pp", "--help"], false),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "-pp", "--paging=always", "--help"], false),
+            PagingMode::Always
+        );
     }
 }
