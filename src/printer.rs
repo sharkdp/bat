@@ -176,15 +176,42 @@ impl Printer for SimplePrinter<'_> {
         line_buffer: &[u8],
         _max_buffered_line_number: MaxBufferedLineNumber,
     ) -> Result<()> {
+        let mut line_buffer = line_buffer;
+
         // Skip squeezed lines.
         if let Some(squeeze_limit) = self.config.squeeze_lines {
-            if String::from_utf8_lossy(line_buffer)
-                .trim_end_matches(['\r', '\n'])
-                .is_empty()
-            {
+            let (line, bom_len) = match self.content_type {
+                Some(ContentType::UTF_16LE | ContentType::UTF_16BE)
+                    if !self.config.show_nonprintable =>
+                {
+                    let (encoding, bom) = if self.content_type == Some(ContentType::UTF_16LE) {
+                        (UTF_16LE, [0xff, 0xfe])
+                    } else {
+                        (UTF_16BE, [0xfe, 0xff])
+                    };
+                    let bom_len = if line_number == 1 && line_buffer.starts_with(&bom) {
+                        bom.len()
+                    } else {
+                        0
+                    };
+                    (
+                        encoding
+                            .decode_without_bom_handling(&line_buffer[bom_len..])
+                            .0,
+                        bom_len,
+                    )
+                }
+                _ => (String::from_utf8_lossy(line_buffer), 0),
+            };
+
+            if line.trim_end_matches(['\r', '\n']).is_empty() {
                 self.consecutive_empty_lines += 1;
                 if self.consecutive_empty_lines > squeeze_limit {
-                    return Ok(());
+                    if bom_len == 0 || self.config.sanitize {
+                        return Ok(());
+                    }
+                    // Keep the BOM in byte-preserving output even if the first line is squeezed.
+                    line_buffer = &line_buffer[..bom_len];
                 }
             } else {
                 self.consecutive_empty_lines = 0;
