@@ -147,6 +147,49 @@ fn completion_does_not_panic_on_closed_stdout() {
 }
 
 #[test]
+fn cache_help_does_not_panic_on_closed_stdout() {
+    // `bat cache` without arguments prints the subcommand's help.
+    let temp_dir = tempdir().expect("could not create a temporary directory");
+    let mut command = bat_raw_command_with_config();
+    command
+        .current_dir(temp_dir.path())
+        .env("BAT_CONFIG_PATH", temp_dir.path().join("config"))
+        .env("BAT_CACHE_PATH", temp_dir.path());
+    assert_quiet_exit_when_stdout_is_closed(&mut command, &["cache"]);
+}
+
+#[test]
+fn unknown_map_syntax_is_rejected_without_highlighting() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
+
+    bat()
+        .current_dir(tmp_dir.path())
+        .args([
+            "--color=never",
+            "--map-syntax=*.foo:InvalidSyntax",
+            "input.foo",
+        ])
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+}
+
+#[test]
+fn known_map_syntax_still_applies() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("input.foo"), "x = 1\n").expect("can write temporary file");
+
+    bat()
+        .current_dir(tmp_dir.path())
+        .args(["--color=never", "--map-syntax=*.foo:TOML", "input.foo"])
+        .assert()
+        .success()
+        .stdout("x = 1\n");
+}
+
+#[test]
 fn piped_output_rejects_unknown_language() {
     bat()
         .arg("--language=InvalidSyntax")
@@ -527,6 +570,102 @@ fn number_nonblank_ignored_when_followed_by_plain() {
 }
 
 #[test]
+fn number_nonblank_line_range_uses_file_line_numbers() {
+    // Line ranges refer to lines in the file, not to the displayed non-blank numbers
+    bat()
+        .arg("empty_lines.txt")
+        .arg("-b")
+        .arg("--decorations=always")
+        .arg("--line-range=19:24")
+        .assert()
+        .success()
+        .stdout("     \n   3 line 20\n   4 line 21\n     \n     \n   5 line 24\n");
+}
+
+#[test]
+fn number_nonblank_skips_blank_utf16_lines() {
+    // Blank lines must be detected after decoding, otherwise the NUL bytes of a
+    // UTF-16 line terminator make blank lines look non-blank
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    for (name, bom, encode) in [
+        (
+            "le.txt",
+            [0xFF, 0xFE],
+            u16::to_le_bytes as fn(u16) -> [u8; 2],
+        ),
+        (
+            "be.txt",
+            [0xFE, 0xFF],
+            u16::to_be_bytes as fn(u16) -> [u8; 2],
+        ),
+    ] {
+        let path = tmp_dir.path().join(name);
+        let mut content = bom.to_vec();
+        for unit in "alpha\n\nbeta\r\n\r\ngamma\n".encode_utf16() {
+            content.extend(encode(unit));
+        }
+        std::fs::write(&path, content).expect("can write test file");
+
+        bat()
+            .arg(&path)
+            .arg("-b")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout("   1 alpha\n     \n   2 beta\r\n     \r\n   3 gamma\n");
+
+        // The same holds with `--show-all`: three non-blank lines, so no fourth number
+        bat()
+            .arg(&path)
+            .arg("-b")
+            .arg("-A")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\n   3 "))
+            .stdout(predicate::str::contains("\n   4 ").not());
+    }
+}
+
+#[test]
+fn number_nonblank_show_all_skips_blank_lines() {
+    // With `--show-all` the line terminator is rendered as a visible character,
+    // which must not make a blank line count as non-blank
+    for (input, expected) in [
+        ("alpha\n\nbeta\n", "   1 alpha␊\n     ␊\n   2 beta␊\n"),
+        (
+            "alpha\r\n\r\nbeta\r\n",
+            "   1 alpha␍␊\n     ␍␊\n   2 beta␍␊\n",
+        ),
+    ] {
+        bat()
+            .arg("-b")
+            .arg("-A")
+            .arg("--decorations=always")
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn number_nonblank_highlight_line_uses_file_line_numbers() {
+    // `--highlight-line 5` must highlight line 5 of the file ("line 5")
+    bat()
+        .arg("empty_lines.txt")
+        .arg("-b")
+        .arg("--decorations=always")
+        .arg("--color=always")
+        .arg("--theme=ansi")
+        .arg("--line-range=1:5")
+        .arg("--highlight-line=5")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\x1B[4mline 5"));
+}
+
+#[test]
 fn piped_output_with_number_nonblank_flag() {
     bat()
         .arg("-b")
@@ -564,6 +703,31 @@ fn line_range_up_to_2_from_back_single_line_is_empty() {
         .assert()
         .success()
         .stdout("");
+}
+
+#[test]
+fn highlight_line_offset_from_end() {
+    // `--highlight-line` accepts the same offsets from the end as `--line-range`
+    // and must highlight the same lines as the equivalent absolute range.
+    let highlight = |range: &str| {
+        let output = bat()
+            .arg("--color=always")
+            .arg("--style=numbers")
+            .arg(format!("--highlight-line={range}"))
+            .write_stdin("line 1\nline 2\nline 3\nline 4\nline 5\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    let plain = highlight("0");
+    assert_ne!(highlight("4:5"), plain);
+    assert_ne!(highlight("1:4"), plain);
+    assert_eq!(highlight("-2:"), highlight("4:5"));
+    assert_eq!(highlight(":-1"), highlight("1:4"));
 }
 
 #[test]
@@ -877,9 +1041,10 @@ fn piped_output_with_auto_style() {
 }
 
 #[test]
-#[cfg(not(target_os = "windows"))]
 fn piped_output_with_default_style_flag() {
     bat()
+        // console falls back to 79 columns on Windows and 80 elsewhere
+        .arg("--terminal-width=80")
         .arg("--style=default")
         .arg("--decorations=always")
         .write_stdin("hello\nworld\n")
@@ -1158,6 +1323,28 @@ fn long_help_with_highlighting() {
 }
 
 #[test]
+fn help_uses_24bit_colors_only_on_truecolor_terminals() {
+    // A theme with RGB colors, which are approximated in the 256-color palette.
+    const THEME: &str = "--theme=Monokai Extended";
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;5;"))
+            .stdout(predicate::str::contains("\x1B[38;2;").not());
+
+        bat()
+            .env("COLORTERM", "truecolor")
+            .args([help, "--paging=never", "--color=always", THEME])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[38;2;"))
+            .stdout(predicate::str::contains("\x1B[38;5;").not());
+    }
+}
+
+#[test]
 fn help_with_color_never() {
     bat()
         .arg("--help")
@@ -1167,6 +1354,101 @@ fn help_with_color_never() {
         .success()
         .stdout(predicate::str::contains("\x1B[").not())
         .stdout(predicate::str::contains("Usage:"));
+}
+
+#[test]
+#[serial]
+fn help_does_not_use_pager_when_piped() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        for help in ["-h", "--help"] {
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .arg(help)
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("Usage:"))
+                .stdout(predicate::str::contains("pager-output").not())
+                .stderr("");
+
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .args(["--paging=always", help])
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("pager-output"));
+
+            bat()
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .args(["--paging=always", "-pp", help])
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("Usage:"))
+                .stdout(predicate::str::contains("pager-output").not())
+                .stderr("");
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+#[serial]
+fn help_uses_pager_on_terminal() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        for help in ["-h", "--help"] {
+            for (args, paged) in [
+                (vec![], true),
+                (vec!["--no-paging"], false),
+                (vec!["-pp"], false),
+            ] {
+                let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+                let mut master = File::from(master);
+                let slave = File::from(slave);
+                let mut child = bat_raw_command()
+                    // A fixed theme, because detecting the color scheme queries the terminal.
+                    .args(["--theme=ansi", help])
+                    .args(&args)
+                    .env("TERM", "xterm-256color")
+                    .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                    .stdin(Stdio::null())
+                    .stdout(slave.try_clone().unwrap())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+
+                let start = Instant::now();
+                let mut stdout = Vec::new();
+                loop {
+                    let exited = child.try_wait().unwrap().is_some();
+                    stdout.extend(read_pty_output(&mut master));
+                    if exited {
+                        break;
+                    }
+                    if start.elapsed() > CHILD_WAIT_TIMEOUT {
+                        child.kill().unwrap();
+                        child.wait().unwrap();
+                        panic!("bat did not exit");
+                    }
+                }
+                let output = child.wait_with_output().unwrap();
+                assert!(output.status.success());
+                assert!(output.stderr.is_empty());
+
+                let stdout = String::from_utf8(stdout).unwrap();
+                if paged {
+                    assert!(
+                        stdout.contains("pager-output"),
+                        "{help} {args:?}: {stdout:?}"
+                    );
+                } else {
+                    assert!(stdout.contains("Usage"), "{help} {args:?}: {stdout:?}");
+                    assert!(
+                        !stdout.contains("pager-output"),
+                        "{help} {args:?}: {stdout:?}"
+                    );
+                }
+            }
+        }
+    });
 }
 
 #[cfg(unix)]
@@ -1333,6 +1615,72 @@ fn bat_warning_respects_no_color() {
         .stderr(
             "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("/tmp")
+        .assert()
+        .failure()
+        .stderr("[bat error]: '/tmp' is a directory.\n");
+}
+
+#[test]
+fn bat_warning_not_colored_when_stderr_is_not_a_terminal() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=grid,rule")
+        .arg("--terminal-width=80")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stderr(
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+        );
+}
+
+#[cfg(unix)]
+fn bat_error_on_terminal_stderr(no_color: Option<&str>) -> String {
+    let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+    let mut master = File::from(master);
+    // Keep a slave open until the output is read: macOS discards unread PTY
+    // output when the last slave closes.
+    let slave = File::from(slave);
+    let mut cmd = bat_raw_command();
+    cmd.arg("/tmp")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(slave.try_clone().unwrap());
+    if let Some(value) = no_color {
+        cmd.env("NO_COLOR", value);
+    }
+    let mut child = cmd.spawn().unwrap();
+
+    if child.wait_timeout(CHILD_WAIT_TIMEOUT).unwrap().is_none() {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("bat did not exit");
+    }
+    assert!(!child.wait().unwrap().success());
+
+    String::from_utf8(read_pty_output(&mut master)).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_colored_when_stderr_is_a_terminal() {
+    assert!(bat_error_on_terminal_stderr(None)
+        .starts_with("\x1b[31m[bat error]\x1b[0m: '/tmp' is a directory."));
+}
+
+#[cfg(unix)]
+#[test]
+fn bat_error_on_terminal_respects_no_color() {
+    assert!(
+        bat_error_on_terminal_stderr(Some("1")).starts_with("[bat error]: '/tmp' is a directory.")
+    );
 }
 
 #[cfg(unix)]
@@ -1675,6 +2023,19 @@ fn fail_non_existing() {
 #[test]
 fn fail_directory() {
     bat().arg("sub_directory").assert().failure();
+}
+
+#[test]
+fn failed_input_does_not_add_padding_before_first_printed_file() {
+    bat()
+        .arg("--paging=never")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("sub_directory")
+        .arg("test.txt")
+        .assert()
+        .stdout("File: test.txt\nhello world\n")
+        .failure();
 }
 
 #[test]
@@ -2317,6 +2678,52 @@ fn config_file_with_utf8_bom() {
 }
 
 #[test]
+fn config_file_with_utf16_bom() {
+    // Windows PowerShell 5.1 writes UTF-16LE with a BOM for `>` and `Out-File`
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    for to_bytes in [u16::to_le_bytes, u16::to_be_bytes] {
+        let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
+            .encode_utf16()
+            .flat_map(to_bytes)
+            .collect();
+        std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+            .arg("test.txt")
+            .arg("--decorations=always")
+            .assert()
+            .success()
+            .stdout("   1 hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn config_file_with_utf32_bom_is_skipped() {
+    // UTF-32LE starts with the UTF-16LE BOM. It is not supported and must stay skipped.
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    let content: Vec<u8> = "\u{feff}--style=numbers\r\n"
+        .chars()
+        .flat_map(|c| u32::from(c).to_le_bytes())
+        .collect();
+    std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+        .arg("test.txt")
+        .arg("--decorations=always")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("File: test.txt"))
+        .stderr("");
+}
+
+#[test]
 fn help_uses_valid_config() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("valid-config.conf");
@@ -2448,7 +2855,6 @@ fn config_read_arguments_from_file() {
     });
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_clear() {
     let src_dir = "cache_source";
@@ -2460,8 +2866,7 @@ fn cache_clear() {
         .iter()
         .map(|filename| {
             let fp = tmp_dir.path().join(filename);
-            let mut file = File::create(fp).expect("can create temporary file");
-            writeln!(file, "dummy content").expect("can write to file");
+            std::fs::write(fp, "dummy content\n").expect("can write temporary file");
         })
         .count();
 
@@ -2496,7 +2901,6 @@ Clearing metadata file ... okay",
     assert!(!tmp_dir.path().join(metadata_filename).exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_build_blank() {
     let src_dir = "cache_source";
@@ -2526,9 +2930,9 @@ fn cache_build_blank() {
         .success()
         .stdout(
             predicate::str::is_match(
-                "Writing theme set to .*/themes.bin ... okay
-Writing syntax set to .*/syntaxes.bin ... okay
-Writing acknowledgements to .*/acknowledgements.bin ... okay
+                "Writing theme set to .*[/\\\\]themes.bin ... okay
+Writing syntax set to .*[/\\\\]syntaxes.bin ... okay
+Writing acknowledgements to .*[/\\\\]acknowledgements.bin ... okay
 Writing metadata to folder .* ... okay",
             )
             .unwrap(),
@@ -2541,7 +2945,6 @@ Writing metadata to folder .* ... okay",
     assert!(tmp_metadata_path.exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn cache_build() {
     let src_dir = "cache_source";
@@ -2571,7 +2974,7 @@ fn cache_build() {
         .success()
         .stdout(
             predicate::str::is_match(
-                "Writing theme set to .*/themes.bin ... okay\nWriting syntax set to .*/syntaxes.bin ... okay\nWriting acknowledgements to .*/acknowledgements.bin ... okay\nWriting metadata to folder .* ... okay",
+                "Writing theme set to .*[/\\\\]themes.bin ... okay\nWriting syntax set to .*[/\\\\]syntaxes.bin ... okay\nWriting acknowledgements to .*[/\\\\]acknowledgements.bin ... okay\nWriting metadata to folder .* ... okay",
             )
             .unwrap(),
         )
@@ -2935,6 +3338,47 @@ fn can_print_file_named_cache_with_additional_argument() {
         .stderr("");
 }
 
+fn assert_file_named_cache_keeps_config(input: &str) {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    std::fs::write(tmp_dir.path().join("cache"), "first\nsecond\n")
+        .expect("can write temporary file");
+
+    for bat_opts in [None, Some("--line-range=2:2")] {
+        let config = if bat_opts.is_some() {
+            ""
+        } else {
+            "--line-range=2:2"
+        };
+        std::fs::write(tmp_dir.path().join("config"), config).expect("can write config file");
+
+        let mut command = bat_with_config();
+        command
+            .current_dir(tmp_dir.path())
+            .env("BAT_CONFIG_PATH", tmp_dir.path().join("config"))
+            .env("BAT_CONFIG_DIR", tmp_dir.path())
+            .env("BAT_CACHE_PATH", tmp_dir.path().join("cache-unused"));
+        if let Some(opts) = bat_opts {
+            command.env("BAT_OPTS", opts);
+        }
+        command
+            .args([input, "--paging=never", "--color=never", "--style=plain"])
+            .assert()
+            .success()
+            .stdout("second\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn file_named_cache_keeps_config_and_bat_opts() {
+    assert_file_named_cache_keeps_config("cache");
+}
+
+#[test]
+fn file_named_cache_with_path_keeps_config_and_bat_opts() {
+    assert_file_named_cache_keeps_config("./cache");
+}
+
 #[test]
 fn can_print_file_starting_with_cache() {
     bat_with_config()
@@ -3133,6 +3577,68 @@ fn empty_file_leads_to_empty_output_with_grid_enabled() {
         .assert()
         .success()
         .stdout("");
+}
+
+#[test]
+fn empty_file_with_show_all_or_binary_as_text_has_no_orphan_grid_footer() {
+    for flag in ["--show-all", "--binary=as-text"] {
+        bat()
+            .arg("empty.txt")
+            .arg("--style=grid")
+            .arg("--decorations=always")
+            .arg("--terminal-width=20")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout("");
+    }
+}
+
+#[test]
+fn empty_file_with_show_all_or_binary_as_text_closes_default_header_grid() {
+    let expected = "\
+─────┬──────────────────────────────────
+     │ File: empty.txt   <EMPTY>
+─────┴──────────────────────────────────
+";
+    for flag in ["--show-all", "--binary=as-text"] {
+        bat()
+            .arg("empty.txt")
+            .arg("--style=default")
+            .arg("--decorations=always")
+            .arg("--terminal-width=40")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn nonempty_binary_with_show_all_or_binary_as_text_still_prints_body_grid() {
+    for flag in ["--show-all", "--binary=as-text"] {
+        let output = bat()
+            .arg("--style=default")
+            .arg("--decorations=always")
+            .arg("--terminal-width=30")
+            .arg("--file-name=bin.dat")
+            .arg(flag)
+            .write_stdin(&b"\x00abc\n"[..])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let stdout = from_utf8(&output).expect("output is valid utf-8");
+        assert!(
+            stdout.contains("─────┼"),
+            "expected body separator for {flag}: {stdout}"
+        );
+        assert!(
+            stdout.contains("─────┴"),
+            "expected bottom border for {flag}: {stdout}"
+        );
+    }
 }
 
 #[test]
@@ -3544,7 +4050,7 @@ Single Line
 ",
         )
         .stderr(
-            "\x1b[33m[bat warning]\x1b[0m: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
+            "[bat warning]: Style 'rule' is a subset of style 'grid', 'rule' will not be visible.\n",
         );
 }
 
@@ -4372,6 +4878,28 @@ fn ansi_passthrough_emit() {
     }
 }
 
+// Ensure that a colon-form SGR sequence (curly underline) does not reset the
+// tracked attributes when the line is wrapped: the continuation line must
+// re-emit the bold red underline, not lose it.
+#[test]
+fn ansi_sgr_colon_form_survives_wrapping() {
+    bat()
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[1;31m\x1B[4:3mBold red underline....wrap here.\n")
+        .assert()
+        .success()
+        .stdout(
+            "\x1B[1;31m\x1B[4:3m\x1B[31m\x1B[1m\x1B[4mBold red underline..\n\
+             \x1B[31m\x1B[1m\x1B[4m..wrap here.\n",
+        )
+        .stderr("");
+}
+
 // Ensure that a simple ANSI sequence passthrough is emitted properly on wrapped lines.
 // This also helps ensure that escape sequences are counted as part of the visible characters when wrapping.
 #[test]
@@ -4462,6 +4990,63 @@ fn ansi_sgr_reverse_joins_attributes_when_wrapped() {
             .assert()
             .success()
             .stdout("\x1B[33m\x1B[33mColor. \x1B[7m\x1B[33m\x1B[7mReverse......\n\x1B[33m\x1B[7mReversed+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
+// Ensure that blink (SGR 5) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_blink_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[5mBlink.......Blinked+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[5m\x1B[33m\x1B[5mBlink.......B\n\x1B[33m\x1B[5mlinked+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
+// Ensure that conceal (SGR 8) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_conceal_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[8mConceal......Concealed+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[8m\x1B[33m\x1B[8mConceal......\n\x1B[33m\x1B[8mConcealed+color.\n")
+            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
+            .stderr("");
+}
+
+// Ensure that overline (SGR 53) is tracked like the other attributes, so it is
+// re-emitted (and therefore preserved) across a wrap boundary instead of being dropped.
+#[test]
+fn ansi_sgr_overline_joins_attributes_when_wrapped() {
+    bat()
+            .arg("--paging=never")
+            .arg("--color=never")
+            .arg("--terminal-width=20")
+            .arg("--wrap=character")
+            .arg("--decorations=always")
+            .arg("--style=plain")
+            .write_stdin("\x1B[33mColor. \x1B[53mOverline.....Overlined+color.\n")
+            .assert()
+            .success()
+            .stdout("\x1B[33m\x1B[33mColor. \x1B[53m\x1B[33m\x1B[53mOverline.....\n\x1B[33m\x1B[53mOverlined+color.\n")
             // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
             .stderr("");
 }
@@ -4789,7 +5374,6 @@ fn map_syntax_and_ignored_suffix_work_together() {
         .stderr("");
 }
 
-#[cfg(unix)]
 #[test]
 fn map_syntax_paths_and_ignored_suffix_work_together() {
     let tmp_dir = tempdir().expect("can create temporary directory");
@@ -5127,9 +5711,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 
     bat()
         .env("LESSOPEN", "|echo File is %s")
@@ -5147,9 +5729,7 @@ fn lessopen_validity() {
         .assert()
         .success()
         .stdout("hello world\n")
-        .stderr(
-            "\u{1b}[33m[bat warning]\u{1b}[0m: LESSOPEN ignored: must contain exactly one %s\n",
-        );
+        .stderr("[bat warning]: LESSOPEN ignored: must contain exactly one %s\n");
 }
 
 // Regression test for issue #2520 and PR #2650
@@ -5677,6 +6257,50 @@ fn quiet_empty_suppresses_output_on_empty_file() {
 }
 
 #[test]
+fn quiet_empty_no_padding_before_first_printed_file() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn quiet_empty_no_rule_before_first_printed_file() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header,rule")
+        .arg("--terminal-width=80")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn quiet_empty_keeps_padding_between_printed_files() {
+    bat()
+        .arg("--quiet-empty")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("test.txt")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nhello world\n\nFile: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
 fn cache_help_shows_help_message() {
     // Test that `bat cache --help` works (fixes #3560)
     // Run in cache_source directory which doesn't have a file named "cache"
@@ -5691,6 +6315,19 @@ fn cache_help_shows_help_message() {
         ))
         .stdout(predicate::str::contains("--build"))
         .stdout(predicate::str::contains("--clear"));
+}
+
+#[test]
+fn cache_without_arguments_shows_help_message() {
+    bat_with_config()
+        .current_dir(Path::new(EXAMPLES_DIR).join("cache_source"))
+        .arg("cache")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Modify the syntax-definition and theme cache",
+        ))
+        .stderr("");
 }
 
 #[test]
@@ -5866,6 +6503,36 @@ fn word_wrap_drops_all_whitespace_at_the_break() {
 }
 
 #[test]
+fn word_wrap_drops_whitespace_when_a_whitespace_run_crosses_the_break() {
+    // The first space fits on the line, the second overflows it. Both belong to
+    // the whitespace run at the break, so neither may be printed.
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=6")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("hello  world\n")
+        .assert()
+        .success()
+        .stdout("hello\nworld\n");
+}
+
+#[test]
+fn word_wrap_does_not_leave_trailing_whitespace_before_a_break() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=5")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("a  b  c\n")
+        .assert()
+        .success()
+        .stdout("a  b\nc\n");
+}
+
+#[test]
 fn word_wrap_breaks_a_wide_word_that_does_not_fit_after_the_whitespace() {
     bat()
         .arg("--wrap=word")
@@ -5928,6 +6595,39 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
     .expect("can write modified test file");
 
     dir
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_no_padding_before_first_changed_file() {
+    use std::process::Command;
+
+    let repo = setup_diff_test_repo();
+
+    // A committed file without changes is skipped by --diff, so the first file that is printed
+    // must not be preceded by the padding that separates files.
+    std::fs::write(repo.path().join("clean.txt"), "unchanged\n").expect("can write clean file");
+    for args in [&["add", "clean.txt"][..], &["commit", "-m", "clean"][..]] {
+        Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .expect("git");
+    }
+
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("clean.txt")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nline 1\nline 2 modified\nline 3\nline 4 added\n")
+        .stderr("");
 }
 
 #[cfg(unix)]
@@ -6132,4 +6832,44 @@ fn ignored_suffix_enables_first_line_detection() {
     assert_eq!(with_ignored_suffix, forced_bash);
     // ...while the default (extension wins) stays plain and differs.
     assert_ne!(default, forced_bash);
+}
+
+#[test]
+fn show_all_tab_placeholder_is_bounded_by_the_terminal_width() {
+    // `--tabs` accepts a u32. Expanding a tab used to reserve a placeholder of
+    // that many columns, so a large value made bat abort with an allocation
+    // failure (OOM) for a single tab.
+    let output = bat()
+        .arg("-A")
+        .arg("--tabs=4000000000")
+        .arg("--terminal-width=80")
+        .arg("--paging=never")
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let text = from_utf8(&output).expect("valid UTF-8");
+    assert!(text.starts_with("a\u{251c}"), "unexpected output: {text:?}");
+    assert!(
+        text.ends_with("\u{2524}b\u{240a}\n"),
+        "unexpected output: {text:?}"
+    );
+    // The placeholder fills the terminal width and nothing more: 'a', the
+    // placeholder, 'b' and the visible line feed ('-A' shows it as U+240A).
+    assert_eq!(text.trim_end_matches('\n').chars().count(), 1 + 80 + 1 + 1);
+}
+
+#[test]
+fn show_all_tab_placeholder_respects_tabs_option() {
+    bat()
+        .arg("-A")
+        .arg("--tabs=4")
+        .arg("--paging=never")
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .stdout("a\u{251c}\u{2500}\u{2524}b\u{240a}\n");
 }

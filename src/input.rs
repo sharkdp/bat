@@ -265,29 +265,26 @@ impl<'a> InputReader<'a> {
     }
 
     pub(crate) fn try_new<R: BufRead + 'a>(mut reader: R) -> io::Result<InputReader<'a>> {
-        // content_inspector scans at most 1024 bytes. Capture the already-buffered
-        // prefix before splitting out the first line so an early newline in binary
-        // data does not shorten the inspected content. This does not consume input
-        // or perform an additional read beyond the one read_until needs anyway.
-        let mut inspection_prefix = {
+        // Inspect the buffered prefix before splitting out the first line so an
+        // early newline in binary data does not shorten the inspected content.
+        let (buffered_prefix_len, content_type) = {
             let buffered = reader.fill_buf()?;
-            buffered[..buffered.len().min(CONTENT_INSPECTION_LIMIT)].to_vec()
+            let prefix = &buffered[..buffered.len().min(CONTENT_INSPECTION_LIMIT)];
+            (prefix.len(), inspect_content_type(prefix))
         };
 
         let mut first_line = vec![];
-        if !inspection_prefix.is_empty() {
+        if buffered_prefix_len > 0 {
             reader.read_until(b'\n', &mut first_line)?;
         }
 
-        // A custom BufRead implementation may expose less than 1024 bytes at a
-        // time. Keep the old behavior for long first lines in that case.
+        // A small buffer may expose fewer bytes than the first line provides.
         let first_line_prefix_len = first_line.len().min(CONTENT_INSPECTION_LIMIT);
-        if first_line_prefix_len > inspection_prefix.len() {
-            inspection_prefix.clear();
-            inspection_prefix.extend_from_slice(&first_line[..first_line_prefix_len]);
-        }
-
-        let content_type = inspect_content_type(&inspection_prefix);
+        let content_type = if first_line_prefix_len > buffered_prefix_len {
+            inspect_content_type(&first_line[..first_line_prefix_len])
+        } else {
+            content_type
+        };
 
         if content_type == Some(ContentType::UTF_16LE) {
             read_utf16_line(&mut reader, &mut first_line, 0x00, 0x0A)?;
@@ -457,6 +454,18 @@ fn binary_detection_scans_beyond_first_line_and_preserves_input() {
 
     let reader = InputReader::new(&content[..]);
     assert_eq!(Some(ContentType::UTF_8), reader.content_type);
+}
+
+#[test]
+fn input_detection_inspects_the_first_line_when_the_buffer_is_small() {
+    let content = b"text\0binary\nnext line";
+    let reader = BufReader::with_capacity(4, &content[..]);
+    let mut reader = InputReader::new(reader);
+
+    assert_eq!(Some(ContentType::BINARY), reader.content_type);
+    let mut replayed = Vec::new();
+    while reader.read_line(&mut replayed).unwrap() {}
+    assert_eq!(content, &replayed[..]);
 }
 
 #[test]

@@ -390,12 +390,44 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_lazarus_programs_to_pascal() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/path/to/project1.lpr"),
+            Some(MappingTarget::MapTo("Pascal"))
+        );
+        // `*.pp` is also used for Free Pascal units, but it belongs to Puppet
+        assert_eq!(map.get_syntax_for("/path/to/manifest.pp"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn builtin_mapping_for_grub_defaults() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/etc/default/grub"),
+            Some(MappingTarget::MapTo("Bourne Again Shell (bash)"))
+        );
+        assert_eq!(map.get_syntax_for("/etc/default/GRUB"), None);
+        assert_eq!(map.get_syntax_for("/some/prefix/etc/default/grub"), None);
+        assert_eq!(map.get_syntax_for("/tmp/grub"), None);
+    }
+
+    #[test]
     fn builtin_mappings_map_python_tool_configs_to_ini() {
         let map = SyntaxMapping::new();
 
         // each of these is read with Python's configparser
         for path in [
             "/path/to/.flake8",
+            "/path/to/.bandit",
+            "/path/to/.pydocstyle",
+            "/path/to/.pydocstylerc",
+            "/path/to/pylintrc",
+            "/home/user/.config/pylintrc",
+            "/etc/pylintrc",
             "/home/user/.pypirc",
             "/home/user/.config/pip/pip.conf",
             "/etc/pip.conf",
