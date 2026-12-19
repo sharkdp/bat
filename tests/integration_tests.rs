@@ -6236,6 +6236,20 @@ fn style_components_will_merge_with_env_var() {
         .stderr("");
 }
 
+// Tests that a style made only of modifiers builds on the default style, even when not writing to a terminal.
+#[test]
+fn style_modifiers_build_on_default_style_when_piped() {
+    bat()
+        .arg("--style=-grid")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("     STDIN\n   1 test\n")
+        .stderr("");
+}
+
 // Test for https://github.com/sharkdp/bat/issues/3526
 #[test]
 fn plain_with_sized_terminal_width() {
