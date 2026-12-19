@@ -15,14 +15,14 @@ Options:
 
       --nonprintable-notation <notation>
           Set notation for non-printable characters.
-          
+
           Possible values:
             * unicode (␇, ␊, ␀, ..)
             * caret   (^G, ^J, ^@, ..)
 
       --binary <behavior>
           How to treat binary content. (default: no-printing)
-          
+
           Possible values:
             * no-printing: do not print any binary content
             * as-text: treat binary content as normal text
@@ -41,7 +41,7 @@ Options:
           Set a fallback language for syntax highlighting when auto-detection fails. Unlike
           '--language', this is only used when no syntax could be detected from filename, custom
           syntax mappings, or first-line detection.
-          
+
           [aliases: --fallback-language]
 
   -H, --highlight-line <N:M>
@@ -88,7 +88,7 @@ Options:
           '--style=numbers'. Non-blank lines are lines that contain any character before the line
           ending, including spaces and tabs. When used together with --number (-n),
           --number-nonblank (-b) takes precedence.
-          
+
           Example:
             printf 'alpha\n\nbeta\n' | bat -b
             numbers 'alpha' and 'beta', but skips the empty line.
@@ -138,9 +138,9 @@ Options:
           Set the theme for syntax highlighting. Use '--list-themes' to see all available themes. To
           set a default theme, add the '--theme="..."' option to the configuration file or export
           the BAT_THEME environment variable (e.g.: export BAT_THEME="...").
-          
+
           Special values:
-          
+
             * auto: Picks a dark or light theme depending on the terminal's colors (default).
                     Use '--theme-light' and '--theme-dark' to customize the selected theme.
               * auto:always: Detect the terminal's colors even when the output is redirected.
@@ -190,18 +190,18 @@ Options:
           components to display (e.g. 'numbers,changes,grid') or a pre-defined style ('full'). To
           set a default style, add the '--style=".."' option to the configuration file or export the
           BAT_STYLE environment variable (e.g.: export BAT_STYLE="..").
-          
+
           When styles are specified in multiple places, the "nearest" set of styles take precedence.
           The command-line arguments are the highest priority, followed by the BAT_STYLE environment
           variable, and then the configuration file. If any set of styles consists entirely of
           components prefixed with "+" or "-", it will modify the previous set of styles instead of
           replacing them.
-          
+
           By default, the following components are enabled:
             changes, grid, header-filename, numbers, snip
-          
+
           Possible values:
-          
+
             * default: enables recommended style components (default).
             * full: enables all available components.
             * auto: same as 'default', unless the output is piped.

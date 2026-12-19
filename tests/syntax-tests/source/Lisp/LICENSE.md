@@ -1,4 +1,4 @@
-The `utils.lisp` file has been added from https://github.com/zkat/chillax under the following license: 
+The `utils.lisp` file has been added from https://github.com/zkat/chillax under the following license:
 
 Copyright © 2009-2010 Kat Marchán
 

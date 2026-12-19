@@ -1,4 +1,4 @@
-The `app.tsx` file has been added from https://github.com/Lemoncode/react-typescript-samples under the following license: 
+The `app.tsx` file has been added from https://github.com/Lemoncode/react-typescript-samples under the following license:
 
 ```text
 The MIT License (MIT)
