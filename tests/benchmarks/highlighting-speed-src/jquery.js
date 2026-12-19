@@ -86,8 +86,6 @@ var isWindow = function isWindow( obj ) {
 	};
 
 
-
-
 	var preservedScriptAttributes = {
 		type: true,
 		src: true,
@@ -125,7 +123,6 @@ function toType( obj ) {
 /* global Symbol */
 // Defining this global in .eslintrc.json would create a danger of using the global
 // unguarded in another place, it seems safer to define global only for this module
-
 
 
 var
@@ -2752,7 +2749,6 @@ return Sizzle;
 })( window );
 
 
-
 jQuery.find = Sizzle;
 jQuery.expr = Sizzle.selectors;
 
@@ -2763,8 +2759,6 @@ jQuery.text = Sizzle.getText;
 jQuery.isXMLDoc = Sizzle.isXML;
 jQuery.contains = Sizzle.contains;
 jQuery.escapeSelector = Sizzle.escape;
-
-
 
 
 var dir = function( elem, dir, until ) {
@@ -2799,14 +2793,12 @@ var siblings = function( n, elem ) {
 var rneedsContext = jQuery.expr.match.needsContext;
 
 
-
 function nodeName( elem, name ) {
 
   return elem.nodeName && elem.nodeName.toLowerCase() === name.toLowerCase();
 
 };
 var rsingleTag = ( /^<([a-z][^\/\0>:\x20\t\r\n\f]*)[\x20\t\r\n\f]*\/?>(?:<\/\1>|)$/i );
-
 
 
 // Implement the identical functionality for filter and not
@@ -3188,7 +3180,6 @@ jQuery.each( {
 	};
 } );
 var rnothtmlwhite = ( /[^\x20\t\r\n\f]+/g );
-
 
 
 // Convert String-formatted options into Object-formatted ones
@@ -3820,15 +3811,11 @@ jQuery.Deferred.exceptionHook = function( error, stack ) {
 };
 
 
-
-
 jQuery.readyException = function( error ) {
 	window.setTimeout( function() {
 		throw error;
 	} );
 };
-
-
 
 
 // The deferred used on DOM ready
@@ -3906,8 +3893,6 @@ if ( document.readyState === "complete" ||
 	// A fallback to window.onload, that will always work
 	window.addEventListener( "load", completed );
 }
-
-
 
 
 // Multifunctional method to get and set values of a collection
@@ -3997,8 +3982,6 @@ var acceptData = function( owner ) {
 	//    - Any
 	return owner.nodeType === 1 || owner.nodeType === 9 || !( +owner.nodeType );
 };
-
-
 
 
 function Data() {
@@ -4154,7 +4137,6 @@ Data.prototype = {
 var dataPriv = new Data();
 
 var dataUser = new Data();
-
 
 
 //	Implementation Summary
@@ -4506,8 +4488,6 @@ var swap = function( elem, options, callback, args ) {
 };
 
 
-
-
 function adjustCSS( elem, prop, valueParts, tween ) {
 	var adjusted, scale,
 		maxIterations = 20,
@@ -4672,7 +4652,6 @@ var rcheckableType = ( /^(?:checkbox|radio)$/i );
 var rtagName = ( /<([a-z][^\/\0>\x20\t\r\n\f]+)/i );
 
 var rscriptType = ( /^$|^module$|\/(?:java|ecma)script/i );
-
 
 
 // We have to close these tags to support XHTML (#13200)
@@ -4855,7 +4834,6 @@ function buildFragment( elems, context, scripts, selection, ignored ) {
 	support.noCloneChecked = !!div.cloneNode( true ).lastChild.defaultValue;
 } )();
 var documentElement = document.documentElement;
-
 
 
 var
@@ -6058,7 +6036,6 @@ var getStyles = function( elem ) {
 var rboxStyle = new RegExp( cssExpand.join( "|" ), "i" );
 
 
-
 ( function() {
 
 	// Executing both pixelPosition & boxSizingReliable tests require only one layout
@@ -6793,8 +6770,6 @@ jQuery.fx = Tween.prototype.init;
 
 // Back compat <1.8 extension point
 jQuery.fx.step = {};
-
-
 
 
 var
@@ -7641,8 +7616,6 @@ jQuery.each( jQuery.expr.match.bool.source.match( /\w+/g ), function( i, name ) 
 } );
 
 
-
-
 var rfocusable = /^(?:input|select|textarea|button)$/i,
 	rclickable = /^(?:a|area)$/i;
 
@@ -7775,8 +7748,6 @@ jQuery.each( [
 ], function() {
 	jQuery.propFix[ this.toLowerCase() ] = this;
 } );
-
-
 
 
 	// Strip and collapse whitespace according to HTML spec
@@ -7962,8 +7933,6 @@ jQuery.fn.extend( {
 } );
 
 
-
-
 var rreturn = /\r/g;
 
 jQuery.fn.extend( {
@@ -8141,8 +8110,6 @@ jQuery.each( [ "radio", "checkbox" ], function() {
 		};
 	}
 } );
-
-
 
 
 // Return jQuery for attributes-only inclusion
@@ -8382,7 +8349,6 @@ var location = window.location;
 var nonce = Date.now();
 
 var rquery = ( /\?/ );
-
 
 
 // Cross-browser xml parsing
@@ -9453,8 +9419,6 @@ jQuery.expr.pseudos.visible = function( elem ) {
 };
 
 
-
-
 jQuery.ajaxSettings.xhr = function() {
 	try {
 		return new window.XMLHttpRequest();
@@ -9617,8 +9581,6 @@ jQuery.ajaxTransport( function( options ) {
 } );
 
 
-
-
 // Prevent auto-execution of scripts when no explicit dataType was provided (See gh-2432)
 jQuery.ajaxPrefilter( function( s ) {
 	if ( s.crossDomain ) {
@@ -9686,8 +9648,6 @@ jQuery.ajaxTransport( "script", function( s ) {
 		};
 	}
 } );
-
-
 
 
 var oldCallbacks = [],
@@ -9781,8 +9741,6 @@ jQuery.ajaxPrefilter( "json jsonp", function( s, originalSettings, jqXHR ) {
 		return "script";
 	}
 } );
-
-
 
 
 // Support: Safari 8 only
@@ -9912,8 +9870,6 @@ jQuery.fn.load = function( url, params, callback ) {
 };
 
 
-
-
 // Attach a bunch of functions for handling common AJAX events
 jQuery.each( [
 	"ajaxStart",
@@ -9929,15 +9885,11 @@ jQuery.each( [
 } );
 
 
-
-
 jQuery.expr.pseudos.animated = function( elem ) {
 	return jQuery.grep( jQuery.timers, function( fn ) {
 		return elem === fn.elem;
 	} ).length;
 };
-
-
 
 
 jQuery.offset = {
@@ -10220,8 +10172,6 @@ jQuery.fn.extend( {
 } );
 
 
-
-
 jQuery.fn.extend( {
 
 	bind: function( types, data, fn ) {
@@ -10306,8 +10256,6 @@ jQuery.isNumeric = function( obj ) {
 };
 
 
-
-
 // Register as a named AMD module, since jQuery can be concatenated with other
 // files that may use define, but not via a proper concatenation script that
 // understands anonymous AMD modules. A named AMD is safest and most robust
@@ -10326,8 +10274,6 @@ if ( typeof define === "function" && define.amd ) {
 		return jQuery;
 	} );
 }
-
-
 
 
 var
@@ -10356,8 +10302,6 @@ jQuery.noConflict = function( deep ) {
 if ( !noGlobal ) {
 	window.jQuery = window.$ = jQuery;
 }
-
-
 
 
 return jQuery;
