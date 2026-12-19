@@ -366,6 +366,7 @@ mod tests {
             "/home/user/.config/yamllint/config",
             "/path/to/.prettierrc",
             "/path/to/.eslintrc",
+            "/path/to/.yamlfmt",
         ] {
             assert_eq!(
                 map.get_syntax_for(path),
