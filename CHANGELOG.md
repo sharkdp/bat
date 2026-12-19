@@ -49,6 +49,8 @@
 
 ## Syntaxes
 
+- Map `C:\ProgramData\ssh\administrators_authorized_keys`, the OpenSSH for Windows key file for administrators, to Authorized Keys, see #4235 (@YuranStephan)
+
 ## Themes
 
 ## `bat` as a library
