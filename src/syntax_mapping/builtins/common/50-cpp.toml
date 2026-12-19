@@ -7,4 +7,6 @@
     ".clang-format",
     # clang-tidy reads the same YAML configuration format
     ".clang-tidy",
+    # clangd's project configuration, https://clangd.llvm.org/config
+    ".clangd",
 ]
