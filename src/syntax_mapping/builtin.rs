@@ -21,6 +21,8 @@ pub(crate) struct BuiltinMapping {
 pub(crate) enum FastMatcher {
     Exact(&'static str, Case),
     Extension(&'static str, Case),
+    // The builtin mappings with a literal path are all unix-only ones such as /etc/...
+    #[cfg_attr(not(unix), allow(dead_code))]
     LiteralPath(&'static str, Case),
     Prefilter {
         required_sub: &'static str,
