@@ -250,12 +250,12 @@ Installation instructions need to:
 * be non-obvious
 * be from somewhat official sources
 
--->
+- ->
 
 [![Packaging status](https://repology.org/badge/vertical-allrepos/bat-cat.svg?columns=3&exclude_unsupported=1)](https://repology.org/project/bat-cat/versions)
 
 ### On Ubuntu (using `apt`)
-*... and other Debian-based Linux distributions.*
+* ... and other Debian-based Linux distributions.*
 
 `bat` is available on [Ubuntu since 20.04 ("Focal")](https://packages.ubuntu.com/search?keywords=bat&exact=1) and [Debian since August 2021 (Debian 11 - "Bullseye")](https://packages.debian.org/bullseye/bat).
 
@@ -265,7 +265,7 @@ If your Ubuntu/Debian installation is new enough you can simply run:
 sudo apt install bat
 ```
 
-**Important**: On some older Ubuntu/Debian releases, the executable is installed as `batcat` instead of `bat` (due to [a name
+* *Important**: On some older Ubuntu/Debian releases, the executable is installed as `batcat` instead of `bat` (due to [a name
 clash with another package](https://github.com/sharkdp/bat/issues/982)). On newer releases, the executable is available as `bat`. If `bat --version` does not work after installation, try `batcat --version` instead. You can set up a `bat -> batcat` symlink or alias to prevent any issues that may come up because of this and to be consistent with other distributions:
 ``` bash
 mkdir -p ~/.local/bin
@@ -278,7 +278,7 @@ alias bat="batcat"
 ```
 
 ### On Ubuntu (using most recent `.deb` packages)
-*... and other Debian-based Linux distributions.*
+* ... and other Debian-based Linux distributions.*
 
 If the package has not yet been promoted to your Ubuntu/Debian installation, or you want
 the most recent release of `bat`, download the latest `.deb` package from the
@@ -627,24 +627,24 @@ command line option. The option takes an argument of the form `pattern:syntax` w
 the absolute file path. The `syntax` part is the full name of a supported language
 (use `bat --list-languages` for an overview).
 
-**Note:** You probably want to use this option as [an entry in `bat`'s configuration file](#configuration-file)
+* *Note:** You probably want to use this option as [an entry in `bat`'s configuration file](#configuration-file)
 for persistence instead of passing it on the command line as a one-off. Generally
 you'd just use `-l` if you want to manually specify a language for a file.
 
 Example: To use "INI" syntax highlighting for all files with a `.conf` file extension, use
 ```bash
---map-syntax='*.conf:INI'
+- -map-syntax='*.conf:INI'
 ```
 
 Example: To open all files called `.ignore` (exact match) with the "Git Ignore" syntax, use:
 ```bash
---map-syntax='.ignore:Git Ignore'
+- -map-syntax='.ignore:Git Ignore'
 ```
 
 Example: To open all `.conf` files in subfolders of `/etc/apache2` with the "Apache Conf"
 syntax, use (this mapping is already built in):
 ```bash
---map-syntax='/etc/apache2/**/*.conf:Apache Conf'
+- -map-syntax='/etc/apache2/**/*.conf:Apache Conf'
 ```
 
 ### Using a different pager
@@ -708,7 +708,7 @@ to truncate any lines larger than the terminal width.
 `bat` expands tabs to 4 spaces by itself, not relying on the pager. To change this, simply add the
 `--tabs` argument with the number of spaces you want to be displayed.
 
-**Note**: Defining tab stops for the pager (via the `--pager` argument by `bat`, or via the `LESS`
+* *Note**: Defining tab stops for the pager (via the `--pager` argument by `bat`, or via the `LESS`
 environment variable for `less`) won't be taken into account because the pager will already get
 expanded spaces instead of tabs. This behaviour is added to avoid indentation issues caused by the
 sidebar. Calling `bat` with `--tabs=0` will override it and let tabs be consumed by the pager.
@@ -783,16 +783,16 @@ The configuration file is a simple list of command line arguments. Use `bat --he
 Example configuration file:
 ```bash
 # Set the theme to "TwoDark"
---theme="TwoDark"
+- -theme="TwoDark"
 
 # Show line numbers, Git modifications and file header (but no grid)
---style="numbers,changes,header"
+- -style="numbers,changes,header"
 
 # Use italic text on the terminal (not supported on all terminals)
---italic-text=always
+- -italic-text=always
 
 # Use C++ syntax for Arduino .ino files
---map-syntax "*.ino:C++"
+- -map-syntax "*.ino:C++"
 ```
 
 ## Using `bat` on Windows
@@ -817,7 +817,7 @@ Windows 10 natively supports colors in both `conhost.exe` (Command Prompt) and P
 well as in newer versions of bash. On earlier versions of Windows, you can use
 [Cmder](http://cmder.app/), which includes [ConEmu](https://conemu.github.io/).
 
-**Note:** Old versions of `less` do not correctly interpret colors on Windows. To fix this, you can add the optional Unix tools to your PATH when installing Git. If you don’t have any other pagers installed, you can disable paging entirely by passing `--paging=never` or by setting `BAT_PAGER` to an empty string.
+* *Note:** Old versions of `less` do not correctly interpret colors on Windows. To fix this, you can add the optional Unix tools to your PATH when installing Git. If you don’t have any other pagers installed, you can disable paging entirely by passing `--paging=never` or by setting `BAT_PAGER` to an empty string.
 
 ### Cygwin
 
@@ -831,8 +831,8 @@ bat() {
     local args=("$@")
     for index in $(seq 0 ${#args[@]}) ; do
         case "${args[index]}" in
-        -*) continue;;
-        *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
+        - *) continue;;
+        * )  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
         esac
     done
     command bat "${args[@]}"
