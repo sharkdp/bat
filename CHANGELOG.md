@@ -58,6 +58,8 @@
 
 ## `bat` as a library
 
+- Add an example that aligns TSV columns by display width before printing with `PrettyPrinter`, see #4259 (@Majkey25)
+
 # v0.27.0
 
 ## Features
