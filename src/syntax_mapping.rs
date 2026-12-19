@@ -390,13 +390,15 @@ mod tests {
     }
 
     #[test]
-    fn builtin_mappings_map_msbuild_projects_to_xml() {
+    fn builtin_mappings_map_dotnet_files_to_xml() {
         let map = SyntaxMapping::new();
 
         for path in [
             "/path/to/app.fsproj",
             "/path/to/app.vcxproj",
             "/path/to/app.vcxproj.filters",
+            "/path/to/FolderProfile.pubxml",
+            "/path/to/test.runsettings",
         ] {
             assert_eq!(
                 map.get_syntax_for(path),
@@ -406,6 +408,8 @@ mod tests {
         }
         assert_eq!(map.get_syntax_for("/path/to/app.filters"), None);
         assert_eq!(map.get_syntax_for("/path/to/app.vcxproj.other"), None);
+        assert_eq!(map.get_syntax_for("/path/to/profile.pubxml.user"), None);
+        assert_eq!(map.get_syntax_for("/path/to/test.runsettings.other"), None);
     }
 
     #[test]
