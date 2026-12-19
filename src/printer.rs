@@ -350,6 +350,19 @@ impl<'a> InteractivePrinter<'a> {
                 Err(e) => return Err(e),
             }
         } else {
+            // An explicitly requested syntax still has to exist when nothing is
+            // highlighted. With colour off the syntax is never resolved, so a typo in
+            // `--language` used to print the file and exit 0 (see #4120).
+            // Resolve it through the same lookup the highlighting path uses, and discard
+            // the result, so the two paths cannot drift apart.
+            if config.language.is_some() {
+                assets.get_syntax(
+                    config.language,
+                    config.fallback_syntax,
+                    input,
+                    &config.syntax_mapping,
+                )?;
+            }
             (false, false, None)
         };
 
