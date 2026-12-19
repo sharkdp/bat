@@ -463,7 +463,9 @@ bat cache --build
 または、`PAGER` を上書きする環境変数として `BAT_PAGER` を定義することも可能です。
 
 もし、ページャーにコマンドライン引数を渡したい場合は、
-`PAGER`/`BAT_PAGER` 環境変数を定義してください:
+`PAGER`/`BAT_PAGER` 環境変数を定義してください。
+ただし、`PAGER` が `less` の場合、`bat` はその引数を無視して独自のオプションを渡すため、
+`less` に引数を渡すには `BAT_PAGER` を使用してください:
 
 ```bash
 export BAT_PAGER="less -RF"
