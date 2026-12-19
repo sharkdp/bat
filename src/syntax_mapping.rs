@@ -434,6 +434,32 @@ mod tests {
         assert_eq!(map.get_syntax_for("/tmp/grub"), None);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn builtin_mapping_for_openssh_administrators_authorized_keys() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            r"C:\ProgramData\ssh\administrators_authorized_keys",
+            r"c:\programdata\SSH\Administrators_Authorized_Keys",
+            r"\\?\C:\ProgramData\ssh\administrators_authorized_keys",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Authorized Keys")),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            map.get_syntax_for(r"D:\ProgramData\ssh\administrators_authorized_keys"),
+            None
+        );
+        assert_eq!(
+            map.get_syntax_for(r"C:\Users\me\administrators_authorized_keys"),
+            None
+        );
+    }
+
     #[test]
     fn builtin_mappings_map_python_tool_configs_to_ini() {
         let map = SyntaxMapping::new();

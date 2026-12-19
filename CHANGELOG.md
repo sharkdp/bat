@@ -25,7 +25,9 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
+- Make a `--style` made only of `+`/`-` modifiers (e.g. `--style=-grid`) build on the default style when the output is not a terminal, instead of on `plain`, see #4232 (@alex00010)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
+- Don't print a `--style=rule` separator before the first file when an empty file comes first, see #4240 (@kiingxo)
 - Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 - Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
@@ -33,6 +35,7 @@
 - Reject relative bounds in the three-part `--line-range`/`--highlight-line` context syntax instead of parsing an inverted range, see #4229 (@passionworkeer)
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
+- Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 
 ## Other
 
@@ -48,6 +51,8 @@
 - CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
 
 ## Syntaxes
+
+- Map `C:\ProgramData\ssh\administrators_authorized_keys`, the OpenSSH for Windows key file for administrators, to Authorized Keys, see #4235 (@YuranStephan)
 
 ## Themes
 

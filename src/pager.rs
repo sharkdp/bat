@@ -148,18 +148,21 @@ pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>, ParseError> {
 
 /// Like `shell_words::split`, but `\` is not an escape character, since it is
 /// the path separator on Windows: `C:\tools\less.exe` must not become
-/// `C:toolsless.exe`. Single and double quotes still group words.
+/// `C:toolsless.exe`. Single and double quotes still group words, but a `'`
+/// between two letters or digits is an apostrophe, as in
+/// `C:\Users\O'Neil\less.exe`, not the start of a quote.
 fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut in_word = false;
     let mut quote = None;
 
-    for c in cmd.chars() {
+    let chars: Vec<char> = cmd.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
         match quote {
             Some(q) if c == q => quote = None,
             Some(_) => word.push(c),
-            None if c == '"' || c == '\'' => {
+            None if c == '"' || (c == '\'' && !is_apostrophe(&chars, i)) => {
                 quote = Some(c);
                 in_word = true;
             }
@@ -185,6 +188,14 @@ fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
     Ok(words)
 }
 
+fn is_apostrophe(chars: &[char], i: usize) -> bool {
+    let alnum = |j: Option<usize>| {
+        j.and_then(|j| chars.get(j))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
+    alnum(i.checked_sub(1)) && alnum(Some(i + 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::split_command_windows;
@@ -204,6 +215,20 @@ mod tests {
             ),
             (r#"less --prompt="a b" """#, &["less", "--prompt=a b", ""]),
             ("  less   -R  ", &["less", "-R"]),
+            (r"C:\Users\O'Neil\less.exe", &[r"C:\Users\O'Neil\less.exe"]),
+            (
+                r"C:\Users\O'Neil\less.exe -R",
+                &[r"C:\Users\O'Neil\less.exe", "-R"],
+            ),
+            (
+                r#""C:\Users\O'Neil\less.exe" -R"#,
+                &[r"C:\Users\O'Neil\less.exe", "-R"],
+            ),
+            (r"less --prompt='a b'", &["less", "--prompt=a b"]),
+            (
+                r"C:\Users\Dell's\O'Neil\less.exe",
+                &[r"C:\Users\Dell's\O'Neil\less.exe"],
+            ),
             ("", &[]),
         ];
         for (cmd, expected) in cases {
@@ -214,5 +239,6 @@ mod tests {
     #[test]
     fn split_command_windows_rejects_unclosed_quote() {
         assert!(split_command_windows(r#""C:\tools\less.exe"#).is_err());
+        assert!(split_command_windows(r#""C:\Users\O'Neil\less.exe"#).is_err());
     }
 }

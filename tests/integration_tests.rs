@@ -2110,6 +2110,30 @@ fn pager_windows_absolute_path() {
         .stdout(predicate::str::contains("pager-output\n").normalize());
 }
 
+#[cfg(windows)]
+#[test]
+fn pager_windows_path_with_apostrophe() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let pager_dir = tmp_dir.path().join("O'Neil");
+    std::fs::create_dir(&pager_dir).expect("can create pager directory");
+    let pager = pager_dir.join("echo.bat");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("mocked-pagers")
+            .join("echo.bat"),
+        &pager,
+    )
+    .expect("can copy mocked pager");
+    bat()
+        .env("BAT_PAGER", format!("{} pager-output", pager.display()))
+        .arg("--paging=always")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("pager-output\n").normalize());
+}
+
 #[test]
 fn pager_disable() {
     bat()
@@ -6212,6 +6236,20 @@ fn style_components_will_merge_with_env_var() {
         .stderr("");
 }
 
+// Tests that a style made only of modifiers builds on the default style, even when not writing to a terminal.
+#[test]
+fn style_modifiers_build_on_default_style_when_piped() {
+    bat()
+        .arg("--style=-grid")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("     STDIN\n   1 test\n")
+        .stderr("");
+}
+
 // Test for https://github.com/sharkdp/bat/issues/3526
 #[test]
 fn plain_with_sized_terminal_width() {
@@ -6297,6 +6335,41 @@ fn quiet_empty_keeps_padding_between_printed_files() {
         .assert()
         .success()
         .stdout("File: test.txt\nhello world\n\nFile: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn no_rule_before_first_printed_file_after_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("Single Line\n")
+        .stderr("");
+}
+
+#[test]
+fn rule_between_printed_files_around_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("test.txt")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout(
+            "\
+hello world
+────────────────────────────────────────────────────────────────────────────────
+Single Line
+",
+        )
         .stderr("");
 }
 
