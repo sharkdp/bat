@@ -28,6 +28,7 @@
 - Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 - Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
+- Fix `--sanitize` passing through the line separators U+2028 and U+2029, which JavaScript treats as line breaks, see #4250 (@curious-rabbit)
 - Apply the config file, `BAT_OPTS` and the option variables such as `BAT_STYLE` when the first argument is a file named `cache`, see #4247 (@ynaamane)
 - Reject relative bounds in the three-part `--line-range`/`--highlight-line` context syntax instead of parsing an inverted range, see #4229 (@passionworkeer)
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)

@@ -217,7 +217,7 @@ pub(crate) fn strip_ansi(line: &str) -> Cow<'_, str> {
     Cow::Owned(buffer)
 }
 
-/// Substitutes control bytes and bidi / zero-width codepoints with U+FFFD, borrowing when clean.
+/// Substitutes control bytes, bidi controls, common zero-width codepoints and line separators with U+FFFD, borrowing when clean.
 pub(crate) fn sanitize(line: &str) -> Cow<'_, str> {
     let bytes = line.as_bytes();
     let Some(first) = bytes.iter().position(|&b| is_sanitize_trigger(b)) else {
@@ -297,12 +297,12 @@ fn sanitize_at(
 
 #[inline]
 fn is_dangerous_e2(bytes: &[u8], i: usize) -> bool {
-    // U+200B..D (zero-width), U+200E..F (LRM/RLM), U+202A..E (bidi embedding
-    // and override), U+2060..4 (word joiner, invisible operators), U+2066..9
+    // U+200B..D (zero-width), U+200E..F (LRM/RLM), U+2028..9 (line separators), U+202A..E
+    // (bidi embedding and override), U+2060..4 (word joiner, invisible operators), U+2066..9
     // (bidi isolates), U+206A..F (deprecated format controls).
     matches!(
         (bytes.get(i + 1), bytes.get(i + 2)),
-        (Some(0x80), Some(0x8B..=0x8F | 0xAA..=0xAE))
+        (Some(0x80), Some(0x8B..=0x8F | 0xA8..=0xAE))
             | (Some(0x81), Some(0xA0..=0xA4 | 0xA6..=0xAF))
     )
 }
