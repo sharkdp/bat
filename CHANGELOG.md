@@ -26,6 +26,7 @@
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
 - Make a `--style` made only of `+`/`-` modifiers (e.g. `--style=-grid`) build on the default style when the output is not a terminal, instead of on `plain`, see #4232 (@alex00010)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
+- Don't print a `--style=rule` separator before the first file when an empty file comes first, see #4240 (@kiingxo)
 - Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
 - Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
 - Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
