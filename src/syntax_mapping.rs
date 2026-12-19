@@ -390,6 +390,25 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_msbuild_projects_to_xml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/app.fsproj",
+            "/path/to/app.vcxproj",
+            "/path/to/app.vcxproj.filters",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("XML")),
+                "{path} should map to XML"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/app.filters"), None);
+        assert_eq!(map.get_syntax_for("/path/to/app.vcxproj.other"), None);
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
