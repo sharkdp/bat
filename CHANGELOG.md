@@ -6,9 +6,14 @@
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
 - Map `composer.lock` and `deno.lock` to JSON syntax highlighting, see #4179 (@shreyanshj10)
 - Map `/etc/default/grub` to shell syntax highlighting, see #4223 (@NieZhuZhu)
+- Map `pylintrc`, `.bandit`, `.pydocstyle` and `.pydocstylerc` to INI syntax highlighting, see #4239 (@ChinesePrince07)
+- Map Lazarus program files (`*.lpr`) to Pascal syntax highlighting, see #4245 (@Catalyst-733)
 
 ## Bugfixes
 
+- Avoid printing a body separator or orphan grid footer for empty files when `--show-all` or `--binary=as-text` is used, see #4254 (@peakoshi)
+- Drop the whole whitespace run at a `--wrap=word` line break instead of leaving its first characters as trailing spaces on the wrapped line, see #4248 (@BlueX888)
+- Strip the longest matching ignored suffix, see #4237 (@passionworkeer)
 - Do not count failed inputs as printed, so no padding is added before the first printed file, see #4227 (@passionworkeer)
 - Don't let a colon-form SGR sequence (e.g. curly underline `4:3`, 24-bit color `38:2::r:g:b`) reset the tracked ANSI attributes: it used to be misread as SGR 0, dropping bold, colors and underline after the first wrapped line (@waw666waw666)
 - Track blink (SGR 5 / 25), conceal (SGR 8 / 28), and overline (SGR 53 / 55) in the ANSI style tracker so they are re-emitted like bold, dim, italic, and underline, and are no longer dropped after the first wrapped line when displaying ANSI input, see #4184 (@waw666waw666)
@@ -19,8 +24,17 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
+- Make a `--style` made only of `+`/`-` modifiers (e.g. `--style=-grid`) build on the default style when the output is not a terminal, instead of on `plain`, see #4232 (@alex00010)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
 - Don't print a `--style=rule` separator before the first file when an empty file comes first, see #4240 (@kiingxo)
+- Exit quietly instead of panicking when the output of `bat cache` without arguments is closed early, like the other auxiliary outputs, see #4241 (@ynaamane)
+- Read a config file saved as UTF-16 with a byte order mark (what `>` and `Out-File` write in Windows PowerShell 5.1) instead of silently ignoring it, see #4226 (@Zacharon)
+- Fix `--sanitize` passing through the zero-width format characters U+2060..U+2064 (word joiner, invisible operators) and U+206A..U+206F, see #4246 (@ynaamane)
+- Apply the config file, `BAT_OPTS` and the option variables such as `BAT_STYLE` when the first argument is a file named `cache`, see #4247 (@ynaamane)
+- Reject relative bounds in the three-part `--line-range`/`--highlight-line` context syntax instead of parsing an inverted range, see #4229 (@passionworkeer)
+- Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
+- Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
+- Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 
 ## Other
 
@@ -33,8 +47,11 @@
 - CI: add Plumber workflow security check, see #3882 (@Totara-thib)
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
 - Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
+- CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
 
 ## Syntaxes
+
+- Map `C:\ProgramData\ssh\administrators_authorized_keys`, the OpenSSH for Windows key file for administrators, to Authorized Keys, see #4235 (@YuranStephan)
 
 ## Themes
 
