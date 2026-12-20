@@ -289,6 +289,9 @@ impl Controller<'_> {
             .max(self.config.highlighted_lines.0.largest_offset_from_end())
             .saturating_add(1);
 
+        // Bound spare capacity across the whole lookahead window. Otherwise one long
+        // line per slot could keep a large amount of memory alive for short lines.
+        let reuse_limit = (64 * 1024) / buffer_size;
         let mut reached_eof: bool = false;
         let mut first_range: bool = true;
         let mut mid_range: bool = false;
@@ -363,9 +366,7 @@ impl Controller<'_> {
                 }
             }
 
-            // Recycle the consumed line without keeping unusually large buffers alive
-            // for the rest of the input.
-            if line.capacity() <= 64 * 1024 {
+            if line.capacity() <= reuse_limit {
                 line.clear();
                 current_line_buffer = line;
             }
