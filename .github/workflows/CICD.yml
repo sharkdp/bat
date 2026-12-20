@@ -71,6 +71,9 @@ jobs:
     - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
         persist-credentials: false
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
     - run: cargo fmt -- --check
     - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
@@ -87,6 +90,10 @@ jobs:
       uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
       with:
         toolchain: ${{ needs.crate_metadata.outputs.msrv }}
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
     - name: Run tests
       run: cargo test --locked ${{ env.MSRV_FEATURES }}
 
@@ -113,6 +120,11 @@ jobs:
       uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
       with:
         toolchain: stable
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        cache-bin: false
+        save-if: ${{ github.ref == 'refs/heads/master' }}
     - name: Build and install bat
       run: cargo install --locked --path .
     - name: Rebuild binary assets (syntaxes and themes)
@@ -147,6 +159,11 @@ jobs:
       uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
       with:
         toolchain: stable
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        cache-bin: false
+        save-if: ${{ github.ref == 'refs/heads/master' }}
     - name: Build and install bat
       run: cargo install --locked --path .
     - name: Run unit tests
@@ -164,6 +181,10 @@ jobs:
       uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
       with:
         toolchain: stable
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
     - name: Check documentation
       env:
         RUSTDOCFLAGS: -D warnings
@@ -175,10 +196,14 @@ jobs:
     name: cargo audit
     runs-on: ubuntu-latest
     steps:
-      - run: cargo install cargo-audit --locked
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - run: cargo install cargo-audit --locked
       - run: cargo audit
 
   build:
@@ -227,6 +252,13 @@ jobs:
       with:
         toolchain: stable
         targets: ${{ matrix.job.target }}
+
+    - name: Cache Rust dependencies
+      if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        key: ${{ matrix.job.target }}-${{ hashFiles('Cross.toml') }}
+        save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Install cross
       if: matrix.job.use-cross
