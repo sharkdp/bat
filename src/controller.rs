@@ -317,7 +317,7 @@ impl Controller<'_> {
                 continue;
             }
 
-            let Some((line, line_nr)) = buffered_lines.pop_front() else {
+            let Some((mut line, line_nr)) = buffered_lines.pop_front() else {
                 break;
             };
 
@@ -361,6 +361,13 @@ impl Controller<'_> {
                 RangeCheckResult::AfterLastRange => {
                     break;
                 }
+            }
+
+            // Recycle the consumed line without keeping unusually large buffers alive
+            // for the rest of the input.
+            if line.capacity() <= 64 * 1024 {
+                line.clear();
+                current_line_buffer = line;
             }
         }
         Ok(())

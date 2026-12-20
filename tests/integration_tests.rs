@@ -762,6 +762,17 @@ fn line_range_from_back_last_two_single_line_no_sep() {
 }
 
 #[test]
+fn short_lines_after_long_line_with_lookahead() {
+    let input = format!("{}\nsecond\nthird\nfourth\nx\nlast", "a".repeat(8192));
+    bat()
+        .arg("--line-range=-3:")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout("fourth\nx\nlast");
+}
+
+#[test]
 fn line_range_first_two() {
     bat()
         .arg("multiline.txt")
