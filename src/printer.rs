@@ -17,7 +17,6 @@ use content_inspector::ContentType;
 use encoding_rs::{UTF_16BE, UTF_16LE};
 
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::assets::{HighlightingAssets, SyntaxReferenceInSet};
 use crate::config::Config;
@@ -31,7 +30,7 @@ use crate::input::OpenedInput;
 use crate::line_range::{MaxBufferedLineNumber, RangeCheckResult};
 use crate::output::OutputHandle;
 use crate::preprocessor::{
-    expand_tabs, replace_nonprintable, sanitize, sanitize_for_terminal, strip_ansi,
+    expand_tabs, grapheme_width, replace_nonprintable, sanitize, sanitize_for_terminal, strip_ansi,
     strip_overstrike,
 };
 use crate::style::StyleComponent;
@@ -40,24 +39,6 @@ use crate::vscreen::{AnsiStyle, EscapeSequence, EscapeSequenceIterator};
 use crate::wrapping::WrappingMode;
 use crate::BinaryBehavior;
 use crate::StripAnsiMode;
-
-// Return the displayed width of a character.
-//
-// Control characters (0x00..=0x1F and 0x7F) are rendered by the terminal
-// in caret notation (e.g. ^@, ^A, ..., ^?), which occupies two columns.
-// UnicodeWidthChar::width() returns None for these, so we map them to 2
-// here instead of the previous default of 0.
-fn char_width(c: char) -> usize {
-    c.width().unwrap_or(if c.is_control() { 2 } else { 0 })
-}
-
-fn grapheme_width(grapheme: &str) -> usize {
-    if grapheme.chars().any(char::is_control) {
-        grapheme.chars().map(char_width).sum()
-    } else {
-        grapheme.width()
-    }
-}
 
 /// Decodes an input line to text and drops a byte order mark on the first line.
 fn decode_line(

@@ -533,10 +533,12 @@ impl App {
             .get_many::<PathBuf>("FILE")
             .map(|vs| vs.map(|p| p.as_path()).collect::<Vec<_>>());
 
-        // verify equal length of file-names and input FILEs
-        if filenames.is_some()
-            && files.is_some()
-            && filenames.as_ref().map(|v| v.len()) != files.as_ref().map(|v| v.len())
+        // Verify that each input has one file name. If no FILE is present,
+        // there is one implicit stdin input.
+        let input_count = files.as_ref().map_or(1, Vec::len);
+        if filenames
+            .as_ref()
+            .is_some_and(|names| names.len() != input_count)
         {
             return Err("Must be one file name per input type.".into());
         }
