@@ -118,10 +118,10 @@ pub(crate) trait Printer {
         handle: &mut OutputHandle,
         input: &OpenedInput,
         add_header_padding: bool,
-    ) -> Result<()>;
-    fn print_footer(&mut self, handle: &mut OutputHandle, input: &OpenedInput) -> Result<()>;
+    ) -> Result<bool>;
+    fn print_footer(&mut self, handle: &mut OutputHandle, input: &OpenedInput) -> Result<bool>;
 
-    fn print_snip(&mut self, handle: &mut OutputHandle) -> Result<()>;
+    fn print_snip(&mut self, handle: &mut OutputHandle) -> Result<bool>;
 
     fn print_line(
         &mut self,
@@ -130,7 +130,7 @@ pub(crate) trait Printer {
         line_number: usize,
         line_buffer: &[u8],
         max_buffered_line_number: MaxBufferedLineNumber,
-    ) -> Result<()>;
+    ) -> Result<bool>;
 }
 
 pub struct SimplePrinter<'a> {
@@ -155,17 +155,17 @@ impl Printer for SimplePrinter<'_> {
         _handle: &mut OutputHandle,
         input: &OpenedInput,
         _add_header_padding: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         self.content_type = input.reader.content_type;
-        Ok(())
+        Ok(false)
     }
 
-    fn print_footer(&mut self, _handle: &mut OutputHandle, _input: &OpenedInput) -> Result<()> {
-        Ok(())
+    fn print_footer(&mut self, _handle: &mut OutputHandle, _input: &OpenedInput) -> Result<bool> {
+        Ok(false)
     }
 
-    fn print_snip(&mut self, _handle: &mut OutputHandle) -> Result<()> {
-        Ok(())
+    fn print_snip(&mut self, _handle: &mut OutputHandle) -> Result<bool> {
+        Ok(false)
     }
 
     fn print_line(
@@ -175,7 +175,7 @@ impl Printer for SimplePrinter<'_> {
         line_number: usize,
         line_buffer: &[u8],
         _max_buffered_line_number: MaxBufferedLineNumber,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         // Skip squeezed lines.
         if let Some(squeeze_limit) = self.config.squeeze_lines {
             if String::from_utf8_lossy(line_buffer)
@@ -184,7 +184,7 @@ impl Printer for SimplePrinter<'_> {
             {
                 self.consecutive_empty_lines += 1;
                 if self.consecutive_empty_lines > squeeze_limit {
-                    return Ok(());
+                    return Ok(false);
                 }
             } else {
                 self.consecutive_empty_lines = 0;
@@ -220,7 +220,7 @@ impl Printer for SimplePrinter<'_> {
                 }
             };
         }
-        Ok(())
+        Ok(!out_of_range)
     }
 }
 
@@ -255,6 +255,7 @@ pub(crate) struct InteractivePrinter<'a> {
     strip_ansi: bool,
     sanitize: bool,
     strip_overstrike: bool,
+    pending_rule: bool,
 }
 
 impl<'a> InteractivePrinter<'a> {
@@ -381,6 +382,7 @@ impl<'a> InteractivePrinter<'a> {
             strip_ansi,
             sanitize,
             strip_overstrike,
+            pending_rule: false,
         })
     }
 
@@ -608,21 +610,30 @@ impl Printer for InteractivePrinter<'_> {
         handle: &mut OutputHandle,
         input: &OpenedInput,
         add_header_padding: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        self.pending_rule = false;
         // If input is empty and quiet_empty is enabled, skip all output
         if self.content_type.is_none() && self.config.quiet_empty {
-            return Ok(());
+            return Ok(false);
         }
 
+        let shows_binary_warning = Some(ContentType::BINARY) == self.content_type
+            && !self.config.show_nonprintable
+            && !matches!(self.config.binary, BinaryBehavior::AsText);
+        let visible_header = self.config.style_components.header()
+            || self.config.style_components.grid()
+            || shows_binary_warning;
         if add_header_padding && self.config.style_components.rule() {
-            self.print_horizontal_line_term(handle, self.colors.rule)?;
+            if visible_header {
+                self.print_horizontal_line_term(handle, self.colors.rule)?;
+            } else {
+                // Defer the separator until a body line is actually printed.
+                self.pending_rule = true;
+            }
         }
 
         if !self.config.style_components.header() {
-            if Some(ContentType::BINARY) == self.content_type
-                && !self.config.show_nonprintable
-                && !matches!(self.config.binary, BinaryBehavior::AsText)
-            {
+            if shows_binary_warning {
                 let prefix_style = if self.config.colored_output {
                     Yellow.normal()
                 } else {
@@ -636,10 +647,12 @@ impl Printer for InteractivePrinter<'_> {
                     prefix_style.paint("[bat warning]"),
                     sanitize_for_terminal(&input.description.summary()),
                 )?;
+                return Ok(true);
             } else if self.config.style_components.grid() {
                 self.print_horizontal_line(handle, '┬')?;
+                return Ok(true);
             }
-            return Ok(());
+            return Ok(false);
         }
 
         let mode = match self.content_type {
@@ -716,23 +729,28 @@ impl Printer for InteractivePrinter<'_> {
             }
         }
 
-        Ok(())
+        Ok(true)
     }
 
-    fn print_footer(&mut self, handle: &mut OutputHandle, _input: &OpenedInput) -> Result<()> {
+    fn print_footer(&mut self, handle: &mut OutputHandle, _input: &OpenedInput) -> Result<bool> {
         // If input is empty and quiet_empty is enabled, skip footer
         if self.content_type.is_none() && self.config.quiet_empty {
-            return Ok(());
+            return Ok(false);
         }
 
         if self.config.style_components.grid() && self.has_printable_content() {
-            self.print_horizontal_line(handle, '┴')
+            self.print_horizontal_line(handle, '┴')?;
+            Ok(true)
         } else {
-            Ok(())
+            Ok(false)
         }
     }
 
-    fn print_snip(&mut self, handle: &mut OutputHandle) -> Result<()> {
+    fn print_snip(&mut self, handle: &mut OutputHandle) -> Result<bool> {
+        if self.pending_rule {
+            self.pending_rule = false;
+            self.print_horizontal_line_term(handle, self.colors.rule)?;
+        }
         let panel = self.create_fake_panel(" ...");
         let panel_count = panel.chars().count();
 
@@ -765,7 +783,7 @@ impl Printer for InteractivePrinter<'_> {
                 .paint(format!("{panel}{snip_left}{title}{snip_right}"))
         )?;
 
-        Ok(())
+        Ok(true)
     }
 
     fn print_line(
@@ -775,7 +793,7 @@ impl Printer for InteractivePrinter<'_> {
         line_number: usize,
         line_buffer: &[u8],
         max_buffered_line_number: MaxBufferedLineNumber,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         // Whether the line holds nothing but its line terminator. This is checked on
         // the input rather than on the rendered line, because `--show-all` renders the
         // terminator as a visible character. UTF-16 input is decoded first, since its
@@ -807,7 +825,7 @@ impl Printer for InteractivePrinter<'_> {
                 Some(ContentType::BINARY) | None
                     if !matches!(self.config.binary, BinaryBehavior::AsText) =>
                 {
-                    return Ok(());
+                    return Ok(false);
                 }
                 content_type => decode_line(content_type, line_number, line_buffer),
             };
@@ -856,7 +874,7 @@ impl Printer for InteractivePrinter<'_> {
 
         let regions = self.highlight_regions_for_line(&line)?;
         if out_of_range {
-            return Ok(());
+            return Ok(false);
         }
 
         // Skip squeezed lines.
@@ -864,11 +882,16 @@ impl Printer for InteractivePrinter<'_> {
             if line.trim_end_matches(['\r', '\n']).is_empty() {
                 self.consecutive_empty_lines += 1;
                 if self.consecutive_empty_lines > squeeze_limit {
-                    return Ok(());
+                    return Ok(false);
                 }
             } else {
                 self.consecutive_empty_lines = 0;
             }
+        }
+
+        if self.pending_rule {
+            self.pending_rule = false;
+            self.print_horizontal_line_term(handle, self.colors.rule)?;
         }
 
         let mut cursor: usize = 0;
@@ -1208,7 +1231,7 @@ impl Printer for InteractivePrinter<'_> {
             self.ansi_style.update(ANSI_UNDERLINE_DISABLE);
         }
 
-        Ok(())
+        Ok(true)
     }
 }
 

@@ -6594,6 +6594,167 @@ Single Line
         .stderr("");
 }
 
+fn write_numbered_lines(path: &Path, count: usize) {
+    let mut content = String::new();
+    for n in 1..=count {
+        content.push_str(&format!("{n}\n"));
+    }
+    std::fs::write(path, content).expect("write numbered file");
+}
+
+#[test]
+fn no_rule_before_first_file_when_line_range_selects_no_lines() {
+    let dir = tempdir().expect("create temp dir");
+    let small = dir.path().join("small.txt");
+    let big = dir.path().join("big.txt");
+    std::fs::write(&small, "line1\nline2\n").expect("write small file");
+    write_numbered_lines(&big, 200);
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+            "--line-range=150:151",
+        ])
+        .arg(&small)
+        .arg(&big)
+        .assert()
+        .success()
+        .stdout("150\n151\n")
+        .stderr("");
+}
+
+#[test]
+fn no_trailing_rule_after_file_when_line_range_selects_no_lines() {
+    let dir = tempdir().expect("create temp dir");
+    let small = dir.path().join("small.txt");
+    let big = dir.path().join("big.txt");
+    std::fs::write(&small, "line1\nline2\n").expect("write small file");
+    write_numbered_lines(&big, 200);
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+            "--line-range=150:151",
+        ])
+        .arg(&big)
+        .arg(&small)
+        .assert()
+        .success()
+        .stdout("150\n151\n")
+        .stderr("");
+}
+
+#[test]
+fn no_rule_before_first_file_when_squeeze_blank_removes_all_lines() {
+    let dir = tempdir().expect("create temp dir");
+    let blank = dir.path().join("blank.txt");
+    let other = dir.path().join("other.txt");
+    std::fs::write(&blank, "\n\n").expect("write blank file");
+    std::fs::write(&other, "other\n").expect("write other file");
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+            "--squeeze-blank",
+            "--squeeze-limit=0",
+        ])
+        .arg(&blank)
+        .arg(&other)
+        .assert()
+        .success()
+        .stdout("other\n")
+        .stderr("");
+}
+
+#[test]
+fn single_rule_between_files_when_middle_line_range_selects_no_lines() {
+    let dir = tempdir().expect("create temp dir");
+    let small = dir.path().join("small.txt");
+    let big = dir.path().join("big.txt");
+    let big2 = dir.path().join("big2.txt");
+    std::fs::write(&small, "line1\nline2\n").expect("write small file");
+    write_numbered_lines(&big, 200);
+    write_numbered_lines(&big2, 200);
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+            "--line-range=150:151",
+        ])
+        .arg(&big)
+        .arg(&small)
+        .arg(&big2)
+        .assert()
+        .success()
+        .stdout(format!("150\n151\n{}\n150\n151\n", "─".repeat(20)))
+        .stderr("");
+}
+
+#[test]
+fn no_rule_before_first_printed_file_after_empty_file_with_line_range() {
+    let dir = tempdir().expect("create temp dir");
+    let empty = dir.path().join("empty.txt");
+    let big = dir.path().join("big.txt");
+    std::fs::write(&empty, "").expect("write empty file");
+    write_numbered_lines(&big, 200);
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+            "--line-range=150:151",
+        ])
+        .arg(&empty)
+        .arg(&big)
+        .assert()
+        .success()
+        .stdout("150\n151\n")
+        .stderr("");
+}
+
+#[test]
+fn rule_between_two_printed_files() {
+    let dir = tempdir().expect("create temp dir");
+    let first = dir.path().join("first.txt");
+    let second = dir.path().join("second.txt");
+    std::fs::write(&first, "first\n").expect("write first file");
+    std::fs::write(&second, "second\n").expect("write second file");
+
+    bat()
+        .args([
+            "--decorations=always",
+            "--style=rule",
+            "--terminal-width=20",
+            "--paging=never",
+            "--color=never",
+        ])
+        .arg(&first)
+        .arg(&second)
+        .assert()
+        .success()
+        .stdout(format!("first\n{}\nsecond\n", "─".repeat(20)))
+        .stderr("");
+}
+
 #[test]
 fn cache_help_shows_help_message() {
     // Test that `bat cache --help` works (fixes #3560)

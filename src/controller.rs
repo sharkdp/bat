@@ -215,10 +215,6 @@ impl Controller<'_> {
             )?)
         };
 
-        // An empty input prints nothing at all with `--quiet-empty`, or when there is no header.
-        let skipped = opened_input.reader.content_type.is_none()
-            && (self.config.quiet_empty || !self.config.style_components.header());
-
         self.print_file(
             &mut *printer,
             writer,
@@ -226,9 +222,7 @@ impl Controller<'_> {
             !is_first,
             #[cfg(feature = "git")]
             &line_changes,
-        )?;
-
-        Ok(!skipped)
+        )
     }
 
     fn print_file(
@@ -238,9 +232,10 @@ impl Controller<'_> {
         input: &mut OpenedInput,
         add_header_padding: bool,
         #[cfg(feature = "git")] line_changes: &Option<LineChanges>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        let mut printed = false;
         if !input.reader.first_line.is_empty() || self.config.style_components.header() {
-            printer.print_header(writer, input, add_header_padding)?;
+            printed |= printer.print_header(writer, input, add_header_padding)?;
         }
 
         if !input.reader.first_line.is_empty() {
@@ -262,11 +257,11 @@ impl Controller<'_> {
                 }
             };
 
-            self.print_file_ranges(printer, writer, &mut input.reader, &line_ranges)?;
+            printed |= self.print_file_ranges(printer, writer, &mut input.reader, &line_ranges)?;
         }
-        printer.print_footer(writer, input)?;
+        printed |= printer.print_footer(writer, input)?;
 
-        Ok(())
+        Ok(printed)
     }
 
     fn print_file_ranges(
@@ -275,7 +270,8 @@ impl Controller<'_> {
         writer: &mut OutputHandle,
         reader: &mut InputReader,
         line_ranges: &LineRanges,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        let mut printed = false;
         let mut current_line_buffer: Vec<u8> = Vec::new();
         let mut current_line_number: usize = 1;
         // Buffers multiple line data and line number
@@ -349,11 +345,17 @@ impl Controller<'_> {
                             mid_range = true;
                         } else if !mid_range {
                             mid_range = true;
-                            printer.print_snip(writer)?;
+                            printed |= printer.print_snip(writer)?;
                         }
                     }
 
-                    printer.print_line(false, writer, line_nr, &line, max_buffered_line_number)?;
+                    printed |= printer.print_line(
+                        false,
+                        writer,
+                        line_nr,
+                        &line,
+                        max_buffered_line_number,
+                    )?;
                     if self.config.unbuffered {
                         writer.flush()?;
                     }
@@ -363,6 +365,6 @@ impl Controller<'_> {
                 }
             }
         }
-        Ok(())
+        Ok(printed)
     }
 }
