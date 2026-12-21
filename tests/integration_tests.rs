@@ -2555,6 +2555,49 @@ fn pager_missing_warning() {
 }
 
 #[test]
+fn builtin_pager_with_paging_always_and_non_tty_stdout_prints_content() {
+    bat()
+        .args([
+            "--pager=builtin",
+            "--paging=always",
+            "--color=never",
+            "test.txt",
+        ])
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr(predicate::str::contains("[bat warning]"))
+        .stderr(predicate::str::contains("builtin"))
+        .stderr(predicate::str::contains("outputting to stdout"));
+
+    bat()
+        .env("BAT_PAGER", "builtin")
+        .env("BAT_PAGING", "always")
+        .args(["--color=never", "test.txt"])
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr(predicate::str::contains("[bat warning]"))
+        .stderr(predicate::str::contains("builtin"))
+        .stderr(predicate::str::contains("outputting to stdout"));
+}
+
+#[test]
+fn builtin_pager_without_paging_prints_content_without_warning() {
+    bat()
+        .args([
+            "--pager=builtin",
+            "--paging=never",
+            "--color=never",
+            "test.txt",
+        ])
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr("");
+}
+
+#[test]
 #[serial]
 fn env_var_bat_paging() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {

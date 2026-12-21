@@ -1,6 +1,8 @@
 use std::fmt;
 use std::io;
 #[cfg(feature = "paging")]
+use std::io::IsTerminal;
+#[cfg(feature = "paging")]
 use std::process::Child;
 #[cfg(feature = "paging")]
 use std::thread::{spawn, JoinHandle};
@@ -112,6 +114,12 @@ impl OutputType {
         }
 
         if pager.kind == PagerKind::Builtin {
+            if !std::io::stdout().is_terminal() {
+                crate::bat_warning!(
+                    "Pager 'builtin' requires a terminal, outputting to stdout instead"
+                );
+                return Ok(OutputType::stdout());
+            }
             return Ok(OutputType::BuiltinPager(BuiltinPager::new()));
         }
 
