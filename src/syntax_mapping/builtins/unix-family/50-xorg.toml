@@ -1,0 +1,5 @@
+# X11 session scripts are shell scripts: startx runs `~/.xinitrc` (or the
+# system-wide `/etc/X11/xinit/xinitrc`), and display managers source
+# `~/.xprofile` (or `/etc/xprofile`) at login.
+[mappings]
+"Bourne Again Shell (bash)" = [".xinitrc", "xinitrc", ".xprofile", "xprofile"]
