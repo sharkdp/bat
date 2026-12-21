@@ -821,6 +821,99 @@ fn wide_char_at_terminal_width_one_with_background_does_not_panic() {
 }
 
 #[test]
+fn wide_char_at_terminal_width_one_does_not_emit_a_leading_blank_line() {
+    for wrap in ["character", "word"] {
+        for (input, expected) in [
+            ("界\n", "界\n"),
+            ("界界\n", "界\n界\n"),
+            ("a界b\n", "a\n界\nb\n"),
+            ("👩\u{200d}💻x\n", "👩\u{200d}💻\nx\n"),
+        ] {
+            bat()
+                .args([
+                    "--wrap",
+                    wrap,
+                    "--terminal-width=1",
+                    "--style=plain",
+                    "--decorations=always",
+                    "--color=never",
+                ])
+                .write_stdin(input)
+                .assert()
+                .success()
+                .stdout(expected)
+                .stderr("");
+        }
+    }
+}
+
+#[test]
+fn word_wrap_at_terminal_width_one_does_not_emit_a_blank_line_after_a_wrap() {
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=1",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("a 界\n")
+        .assert()
+        .success()
+        .stdout("a\n界\n")
+        .stderr("");
+}
+
+#[test]
+fn wide_char_wrap_layout_at_normal_width_and_with_line_numbers_is_unchanged() {
+    for wrap in ["character", "word"] {
+        bat()
+            .args([
+                "--wrap",
+                wrap,
+                "--terminal-width=2",
+                "--style=plain",
+                "--decorations=always",
+                "--color=never",
+            ])
+            .write_stdin("界\n")
+            .assert()
+            .success()
+            .stdout("界\n")
+            .stderr("");
+
+        bat()
+            .args([
+                "--wrap",
+                wrap,
+                "--terminal-width=1",
+                "--style=plain",
+                "--decorations=always",
+                "--color=never",
+            ])
+            .write_stdin("ab\n")
+            .assert()
+            .success()
+            .stdout("a\nb\n")
+            .stderr("");
+    }
+
+    bat()
+        .args([
+            "--wrap=character",
+            "--terminal-width=10",
+            "--style=numbers",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("界界界\nabc\n")
+        .assert()
+        .success()
+        .stdout("   1 界界\n     界\n   2 abc\n")
+        .stderr("");
+}
+
+#[test]
 fn line_range_multiple_with_context() {
     bat()
         .arg("multiline.txt")
