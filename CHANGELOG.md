@@ -62,6 +62,8 @@
 
 ## `bat` as a library
 
+- `PrettyPrinter::input_files` shows the `File: ` prefix in the header, like `input_file`. Closes #4279, see #4280 (@konaito)
+
 # v0.27.0
 
 ## Features
