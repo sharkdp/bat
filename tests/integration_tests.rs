@@ -2819,6 +2819,134 @@ fn diagnostic_works_with_invalid_config() {
         .stdout(predicate::str::contains("#### Software version"));
 }
 
+fn info_flags_command(tmp_dir: &Path) -> assert_cmd::Command {
+    let mut command = bat_with_config();
+    command
+        .current_dir(tmp_dir)
+        .env("BAT_CONFIG_PATH", tmp_dir.join("config"))
+        .env("BAT_CONFIG_DIR", tmp_dir)
+        .env("BAT_CACHE_PATH", tmp_dir.join("cache"));
+    command
+}
+
+fn assert_info_flags_work(tmp_dir: &Path, envs: &[(&str, &str)]) {
+    let config = tmp_dir.join("config");
+    let cases = [
+        (vec!["--config-file"], config.display().to_string()),
+        (vec!["--config-dir"], tmp_dir.display().to_string()),
+        (
+            vec!["--cache-dir"],
+            tmp_dir.join("cache").display().to_string(),
+        ),
+        (vec!["--acknowledgements"], "bat-developers".to_string()),
+        (vec!["--diagnostic"], "#### Software version".to_string()),
+        (
+            vec!["--generate-config-file"],
+            "A config file already exists at:".to_string(),
+        ),
+    ];
+    #[cfg(feature = "application")]
+    let cases = cases
+        .into_iter()
+        .chain([(vec!["--completion", "bash"], "_bat".to_string())]);
+
+    for (args, expected) in cases {
+        let mut command = info_flags_command(tmp_dir);
+        command.envs(envs.iter().copied());
+        command.args(&args);
+        if args.first() == Some(&"--generate-config-file") {
+            command.write_stdin("n\n");
+        }
+        command
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected))
+            .stderr("");
+    }
+}
+
+#[test]
+fn info_flags_work_with_invalid_config() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+
+    for config_content in [
+        "--definitely-not-an-option\n",
+        "--theme='\n",
+        "--line-range=abc\n",
+    ] {
+        std::fs::write(&config, config_content).expect("can write config file");
+        assert_info_flags_work(tmp_dir.path(), &[]);
+    }
+}
+
+#[test]
+fn help_and_info_flags_work_with_invalid_option_env() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+    std::fs::write(&config, "").expect("can write config file");
+
+    for env in [
+        ("BAT_STYLE", "bogus"),
+        ("BAT_TABS", "bogus"),
+        ("BAT_WIDTH", "bogus"),
+        ("BAT_PAGING", "bogus"),
+        ("BAT_OPTS", "--definitely-not-an-option"),
+        ("BAT_OPTS", "--theme='"),
+    ] {
+        for (arg, expected) in [
+            ("--help", "A cat(1) clone with syntax highlighting"),
+            ("-h", "A cat(1) clone with wings"),
+        ] {
+            info_flags_command(tmp_dir.path())
+                .env(env.0, env.1)
+                .arg(arg)
+                .assert()
+                .success()
+                .stdout(predicate::str::contains(expected))
+                .stderr("");
+        }
+        assert_info_flags_work(tmp_dir.path(), &[env]);
+    }
+}
+
+#[test]
+fn no_config_still_applies_option_env_vars() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+    std::fs::write(&config, "--definitely-not-an-option\n").expect("can write config file");
+
+    // --no-config skips the invalid config file, but BAT_* options still apply
+    bat_with_config()
+        .current_dir(tmp_dir.path())
+        .env("BAT_CONFIG_PATH", &config)
+        .env("BAT_STYLE", "header")
+        .args([
+            "--no-config",
+            "--decorations=always",
+            "--color=never",
+            "--paging=never",
+            "--file-name=test.txt",
+        ])
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nhello\n")
+        .stderr("");
+
+    // An invalid BAT_* option is still rejected for normal output with --no-config
+    bat_with_config()
+        .current_dir(tmp_dir.path())
+        .env("BAT_CONFIG_PATH", &config)
+        .env("BAT_STYLE", "bogus")
+        .args(["--no-config", "--color=never", "--paging=never"])
+        .write_stdin("hello\n")
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(predicate::str::contains("Unknown style 'bogus'"));
+}
+
 #[test]
 fn config_location_test() {
     bat_with_config()

@@ -179,18 +179,27 @@ impl App {
         Ok(())
     }
 
-    /// Build argument list with env vars and CLI args (without config file)
-    fn build_args_without_config() -> Vec<std::ffi::OsString> {
-        let mut cli_args = wild::args_os();
-        let mut args = get_args_from_env_vars();
-
-        // Put the zero-th CLI argument (program name) first
-        args.insert(0, cli_args.next().unwrap());
-
-        // .. and the rest at the end
-        cli_args.for_each(|a| args.push(a));
-
-        args
+    /// True if the CLI requested an option that only prints information about
+    /// bat and must keep working even when the config file or option env vars
+    /// contain invalid arguments.
+    fn info_flag_requested(cli_matches: &ArgMatches) -> bool {
+        [
+            "config-file",
+            "generate-config-file",
+            "config-dir",
+            "cache-dir",
+            "acknowledgements",
+            "diagnostic",
+        ]
+        .iter()
+        .any(|id| {
+            cli_matches
+                .try_get_one::<bool>(id)
+                .ok()
+                .flatten()
+                .copied()
+                .unwrap_or(false)
+        }) || matches!(cli_matches.try_get_one::<String>("completion"), Ok(Some(_)))
     }
 
     fn cli_matches(interactive_output: bool) -> ArgMatches {
@@ -198,41 +207,37 @@ impl App {
     }
 
     fn matches(interactive_output: bool, cli_matches: &ArgMatches) -> Result<ArgMatches> {
-        let should_skip_config =
-            cli_matches.get_flag("no-config") || cli_matches.get_flag("diagnostic");
-
-        // Check if help was requested - help should read the config file but be
-        // forgiving of invalid arguments (so configured theme etc. can be used)
-        let help_requested = cli_matches.get_flag("help");
-
-        if cli_matches.subcommand_name() == Some("cache") {
+        if Self::info_flag_requested(cli_matches) || cli_matches.subcommand_name() == Some("cache")
+        {
             // Skip the config file and env vars
             let args = wild::args_os().collect::<Vec<_>>();
             return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
         }
 
-        if should_skip_config {
-            // Skip the arguments in bats config file when --no-config is present
-            // or when user requests diagnostic information
-            let args = Self::build_args_without_config();
-            return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
-        }
+        // Check if help was requested - help should read the config file but be
+        // forgiving of invalid arguments (so configured theme etc. can be used)
+        let help_requested = cli_matches.get_flag("help");
 
         // Build arguments with config file
         let mut cli_args = wild::args_os();
 
-        // Read arguments from bats config file
-        let config_args = match get_args_from_env_opts_var() {
-            Some(result) => result,
-            None => get_args_from_config_file(),
-        };
-
-        // For help, ignore config file parse errors (use empty config instead)
-        // For non-help, propagate the error
-        let mut args = if help_requested {
-            config_args.unwrap_or_default()
+        let mut args = if cli_matches.get_flag("no-config") {
+            // Skip the arguments in bats config file when --no-config is present
+            Vec::new()
         } else {
-            config_args.map_err(|_| "Could not parse configuration file")?
+            // Read arguments from bats config file
+            let config_args = match get_args_from_env_opts_var() {
+                Some(result) => result,
+                None => get_args_from_config_file(),
+            };
+
+            // For help, ignore config file parse errors (use empty config instead)
+            // For non-help, propagate the error
+            if help_requested {
+                config_args.unwrap_or_default()
+            } else {
+                config_args.map_err(|_| "Could not parse configuration file")?
+            }
         };
 
         // Selected env vars supersede config vars
@@ -244,15 +249,14 @@ impl App {
         // .. and the rest at the end
         cli_args.for_each(|a| args.push(a));
 
-        // For help, try parsing with config, and if clap fails (e.g., invalid
-        // argument in config), fall back to parsing without config file args
+        // For help, try parsing with config and env vars, and if clap fails
+        // (e.g., an invalid argument in either), fall back to just the CLI args
         if help_requested {
             let app = clap_app::build_app(interactive_output);
             match app.try_get_matches_from(args) {
                 Ok(matches) => Ok(matches),
                 Err(_) => {
-                    // Config has invalid arguments, fall back to just env vars + CLI args
-                    let fallback_args = Self::build_args_without_config();
+                    let fallback_args = wild::args_os().collect::<Vec<_>>();
                     Ok(clap_app::build_app(interactive_output).get_matches_from(fallback_args))
                 }
             }
