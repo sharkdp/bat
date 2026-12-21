@@ -5085,6 +5085,251 @@ fn highlight_line_respects_no_color_on_terminal() {
     }
 }
 
+/// Number of display columns in `line` whose text is covered by a background color.
+fn background_covered_columns(line: &str) -> usize {
+    use unicode_width::UnicodeWidthStr;
+
+    fn skip_extended_color(codes: &mut impl Iterator<Item = u16>) {
+        match codes.next() {
+            Some(5) => {
+                codes.next();
+            }
+            Some(2) => {
+                codes.nth(2);
+            }
+            _ => {}
+        }
+    }
+
+    let mut columns = 0;
+    let mut background = false;
+    let mut rest = line;
+    while let Some(escape) = rest.find('\x1b') {
+        let text = &rest[..escape];
+        if background {
+            columns += text.width();
+        }
+        let after = &rest[escape + 1..];
+        let end = after.find('m').expect("SGR sequence");
+        let params = after[..end].strip_prefix('[').expect("CSI sequence");
+        if params.is_empty() {
+            background = false;
+        }
+        let mut codes = params
+            .split(';')
+            .filter(|p| !p.is_empty())
+            .map(|p| p.parse::<u16>().expect("numeric SGR parameter"));
+        while let Some(code) = codes.next() {
+            match code {
+                0 | 49 => background = false,
+                40..=47 | 100..=107 => background = true,
+                38 => skip_extended_color(&mut codes),
+                48 => {
+                    background = true;
+                    skip_extended_color(&mut codes);
+                }
+                _ => {}
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    if background {
+        columns += rest.width();
+    }
+    columns
+}
+
+#[test]
+fn highlight_line_background_fills_wrapped_rows() {
+    for (input, width) in [
+        ("aaaa bbbb cccc dddd\n", 10usize),
+        ("界界\n", 3usize),
+        ("\x1b[33maaaa bbbb cccc dddd\x1b[0m\n", 10usize),
+    ] {
+        for wrap in ["--wrap=word", "--wrap=character"] {
+            let output = bat()
+                .args([
+                    "--paging=never",
+                    "--color=always",
+                    "--theme=Coldark-Dark",
+                    "--decorations=always",
+                    "--style=plain",
+                    "--highlight-line=1",
+                    wrap,
+                    &format!("--terminal-width={width}"),
+                ])
+                .write_stdin(input)
+                .assert()
+                .success()
+                .get_output()
+                .stdout
+                .clone();
+            let stdout = from_utf8(&output).unwrap();
+            let lines: Vec<&str> = stdout.lines().collect();
+            assert!(
+                lines.len() >= 2,
+                "expected {input:?} to wrap at width {width} with {wrap}: {stdout:?}"
+            );
+            for line in &lines {
+                assert_eq!(
+                    background_covered_columns(line),
+                    width,
+                    "highlighted row not filled for {input:?} with {wrap} at width {width}: {line:?}"
+                );
+            }
+        }
+    }
+
+    // Syntax highlighting splits a line into several styled chunks; the fill must
+    // account for the width already written on the row across all of them.
+    let output = bat()
+        .args([
+            "--paging=never",
+            "--color=always",
+            "--theme=Coldark-Dark",
+            "--decorations=always",
+            "--style=plain",
+            "--language=rust",
+            "--highlight-line=1",
+            "--wrap=word",
+            "--terminal-width=30",
+        ])
+        .write_stdin("let quick_brown = fox_jumps(over, the, lazy_dog);\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 3);
+    for line in &lines {
+        assert_eq!(background_covered_columns(line), 30, "{line:?}");
+    }
+}
+
+#[test]
+fn highlight_line_background_fill_preserves_other_output() {
+    // Non-highlighted wrapped lines must not get any fill.
+    let output = bat()
+        .args([
+            "--paging=never",
+            "--color=always",
+            "--theme=Coldark-Dark",
+            "--decorations=always",
+            "--style=plain",
+            "--wrap=word",
+            "--terminal-width=10",
+        ])
+        .write_stdin("aaaa bbbb cccc dddd\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2);
+    for (line, expected) in lines.iter().zip(["aaaa bbbb", "cccc dddd"]) {
+        assert_eq!(background_covered_columns(line), 0);
+        assert_eq!(without_sgr_sequences(line.as_bytes()), expected);
+    }
+
+    // Only the highlighted line is filled; a following short line is untouched.
+    let output = bat()
+        .args([
+            "--paging=never",
+            "--color=always",
+            "--theme=Coldark-Dark",
+            "--decorations=always",
+            "--style=plain",
+            "--highlight-line=1",
+            "--wrap=word",
+            "--terminal-width=10",
+        ])
+        .write_stdin("aaaa bbbb cccc dddd\nshort\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(background_covered_columns(lines[0]), 10);
+    assert_eq!(background_covered_columns(lines[1]), 10);
+    assert_eq!(background_covered_columns(lines[2]), 0);
+    assert_eq!(without_sgr_sequences(lines[2].as_bytes()), "short");
+
+    // A highlighted line that fits on one row keeps its single-row layout.
+    let output = bat()
+        .args([
+            "--paging=never",
+            "--color=always",
+            "--theme=Coldark-Dark",
+            "--decorations=always",
+            "--style=plain",
+            "--highlight-line=1",
+            "--wrap=word",
+            "--terminal-width=10",
+        ])
+        .write_stdin("0123456789\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(background_covered_columns(lines[0]), 10);
+    assert_eq!(without_sgr_sequences(lines[0].as_bytes()), "0123456789");
+
+    // Tabs expand to spaces before wrapping, so wrapped rows still fill to the width.
+    let output = bat()
+        .args([
+            "--paging=never",
+            "--color=always",
+            "--theme=Coldark-Dark",
+            "--decorations=always",
+            "--style=plain",
+            "--tabs=4",
+            "--highlight-line=1",
+            "--wrap=word",
+            "--terminal-width=12",
+        ])
+        .write_stdin("\tfoo bar baz qux\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2);
+    for (line, expected) in lines.iter().zip(["    foo bar", "baz qux"]) {
+        assert_eq!(background_covered_columns(line), 12);
+        assert_eq!(without_sgr_sequences(line.as_bytes()).trim_end(), expected);
+    }
+
+    // Without highlighting, wrapped tab-indented output stays unchanged.
+    bat()
+        .args([
+            "--paging=never",
+            "--color=never",
+            "--decorations=always",
+            "--style=plain",
+            "--tabs=4",
+            "--wrap=word",
+            "--terminal-width=12",
+        ])
+        .write_stdin("\tfoo bar baz qux\n")
+        .assert()
+        .success()
+        .stdout("    foo bar\nbaz qux\n")
+        .stderr("");
+}
+
 // we don't really test other color schemes in the syntax-tests/source vs highlighted stuff
 // so here a simple integration test has been made for the ANSI theme,
 // which lives directly inside the bat repository

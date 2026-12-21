@@ -59,6 +59,20 @@ fn grapheme_width(grapheme: &str) -> usize {
     }
 }
 
+/// Background-colored padding that fills the rest of a highlighted visual line.
+fn background_fill(color: Option<Color>, true_color: bool, width: usize) -> String {
+    match color {
+        Some(color) if width > 0 => {
+            let style = Style {
+                background: to_ansi_color(color, true_color),
+                ..Default::default()
+            };
+            style.paint(" ".repeat(width)).to_string()
+        }
+        _ => String::new(),
+    }
+}
+
 /// Decodes an input line to text and drops a byte order mark on the first line.
 fn decode_line(
     content_type: Option<ContentType>,
@@ -1098,10 +1112,16 @@ impl Printer for InteractivePrinter<'_> {
                                     let skip_empty_wrap =
                                         line_buf.is_empty() && cursor == 0 && cw > max_width;
                                     if !skip_empty_wrap {
+                                        // Fill the remainder of a highlighted row before wrapping.
+                                        let fill = background_fill(
+                                            background_color,
+                                            self.config.true_color,
+                                            cursor_max.saturating_sub(cursor + current_width),
+                                        );
                                         if self.ansi_style.is_empty() {
                                             write!(
                                                 handle,
-                                                "{}\n{}",
+                                                "{}{}\n{}",
                                                 as_terminal_escaped(
                                                     style,
                                                     &line_buf,
@@ -1110,12 +1130,13 @@ impl Printer for InteractivePrinter<'_> {
                                                     self.config.use_italic_text,
                                                     background_color
                                                 ),
+                                                fill,
                                                 wrap_prefix
                                             )?;
                                         } else {
                                             write!(
                                                 handle,
-                                                "{}{}\n{}",
+                                                "{}{}{}\n{}",
                                                 as_terminal_escaped(
                                                     style,
                                                     &format!("{}{line_buf}", self.ansi_style),
@@ -1125,6 +1146,7 @@ impl Printer for InteractivePrinter<'_> {
                                                     background_color
                                                 ),
                                                 self.ansi_style.to_reset_sequence(),
+                                                fill,
                                                 wrap_prefix
                                             )?;
                                         }
