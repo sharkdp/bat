@@ -7242,3 +7242,166 @@ fn tabs_expansion_is_bounded_by_the_terminal_width() {
     let text = from_utf8(&output).expect("valid UTF-8");
     assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
 }
+
+#[test]
+fn style_aliases_follow_argument_order() {
+    // -p, -n and -b are aliases for --style=plain / --style=numbers and must
+    // merge with --style in argument order.
+    for (args, expected) in [
+        (&["-p", "--style=numbers"][..], "   1 hello\n   2 world\n"),
+        (
+            &["-n", "--style=header"][..],
+            "File: test.txt\nhello\nworld\n",
+        ),
+        (
+            &["-b", "--style=header"][..],
+            "File: test.txt\nhello\nworld\n",
+        ),
+        (&["-n", "--style=plain"][..], "hello\nworld\n"),
+        (
+            &["-p", "--style=numbers", "--style=+header"][..],
+            "     File: test.txt\n   1 hello\n   2 world\n",
+        ),
+        // A later alias also overrides an earlier --style.
+        (&["--style=plain", "-n"][..], "   1 hello\n   2 world\n"),
+        (&["--style=header", "-p"][..], "hello\nworld\n"),
+    ] {
+        bat()
+            .args([
+                "--decorations=always",
+                "--color=never",
+                "--paging=never",
+                "--terminal-width=40",
+                "--file-name=test.txt",
+            ])
+            .args(args)
+            .write_stdin("hello\nworld\n")
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+}
+
+#[test]
+fn command_line_and_env_styles_override_config_style_aliases() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+
+    let run =
+        |config_content: &str, env_style: Option<&str>, bat_opts: Option<&str>, args: &[&str]| {
+            std::fs::write(&config, config_content).expect("can write config");
+            let mut command = bat_with_config();
+            command
+                .env("BAT_CONFIG_PATH", &config)
+                .args([
+                    "--decorations=always",
+                    "--color=never",
+                    "--paging=never",
+                    "--terminal-width=40",
+                    "--file-name=test.txt",
+                ])
+                .args(args);
+            if let Some(style) = env_style {
+                command.env("BAT_STYLE", style);
+            }
+            if let Some(opts) = bat_opts {
+                command.env("BAT_OPTS", opts);
+            }
+            command.write_stdin("hello\nworld\n").assert().success()
+        };
+
+    // CLI --style overrides config aliases.
+    run("--number\n", None, None, &["--style=header"])
+        .stdout("File: test.txt\nhello\nworld\n")
+        .stderr("");
+    run("--plain\n", None, None, &["--style=numbers,header"])
+        .stdout("     File: test.txt\n   1 hello\n   2 world\n")
+        .stderr("");
+    run("--number\n", None, None, &["--style=-numbers"])
+        .stdout("hello\nworld\n")
+        .stderr("");
+    run("--number\n", None, None, &["--style=+header"])
+        .stdout("     File: test.txt\n   1 hello\n   2 world\n")
+        .stderr("");
+    run("--number-nonblank\n", None, None, &["--style=header"])
+        .stdout("File: test.txt\nhello\nworld\n")
+        .stderr("");
+
+    // BAT_STYLE overrides config aliases.
+    run("--number\n", Some("header"), None, &[])
+        .stdout("File: test.txt\nhello\nworld\n")
+        .stderr("");
+    run("--plain\n", Some("numbers"), None, &[])
+        .stdout("   1 hello\n   2 world\n")
+        .stderr("");
+    run("--number-nonblank\n", Some("header"), None, &[])
+        .stdout("File: test.txt\nhello\nworld\n")
+        .stderr("");
+
+    // BAT_OPTS is config-level, so CLI --style overrides it too.
+    run("", None, Some("--number"), &["--style=header"])
+        .stdout("File: test.txt\nhello\nworld\n")
+        .stderr("");
+}
+
+#[test]
+fn piped_auto_decorations_ignore_config_and_env_number_aliases() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+
+    let run = |config_content: &str,
+               env_style: Option<&str>,
+               bat_opts: Option<&str>,
+               args: &[&str]|
+     -> String {
+        std::fs::write(&config, config_content).expect("can write config");
+        let mut command = bat_with_config();
+        command
+            .env("BAT_CONFIG_PATH", &config)
+            .args(["--paging=never", "--color=always", "--decorations=auto"])
+            .args(args);
+        if let Some(style) = env_style {
+            command.env("BAT_STYLE", style);
+        }
+        if let Some(opts) = bat_opts {
+            command.env("BAT_OPTS", opts);
+        }
+        let output = command
+            .write_stdin("hello\nworld\n")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    for (config_content, env_style, bat_opts, label) in [
+        ("--number\n", None, None, "config --number"),
+        (
+            "--number-nonblank\n",
+            None,
+            None,
+            "config --number-nonblank",
+        ),
+        ("", Some("numbers"), None, "BAT_STYLE=numbers"),
+        ("", None, Some("--number"), "BAT_OPTS=--number"),
+    ] {
+        let stdout = run(config_content, env_style, bat_opts, &[]);
+        assert!(
+            !stdout.contains("   1"),
+            "{label} leaked line numbers into piped --decorations=auto output: {stdout:?}"
+        );
+        assert!(stdout.contains("hello"), "{stdout:?}");
+    }
+
+    // Explicit CLI -n / -b are still honored, matching `cat -n` / `cat -b`.
+    for flag in ["-n", "-b"] {
+        let stdout = run("", None, None, &[flag]);
+        assert!(
+            stdout.contains("   1"),
+            "explicit {flag} should number piped output: {stdout:?}"
+        );
+    }
+}

@@ -572,97 +572,42 @@ impl App {
         Ok(file_input)
     }
 
-    fn forced_style_components(&self) -> Option<StyleComponents> {
-        // No components if `--decorations=never``.
-        if self
-            .matches
-            .get_one::<String>("decorations")
-            .map(|s| s.as_str())
-            == Some("never")
-        {
-            return Some(StyleComponents(HashSet::new()));
-        }
-
-        // Only line numbers if `--number`.
-        if self.matches.get_flag("number") {
-            return Some(StyleComponents(HashSet::from([
-                StyleComponent::LineNumbers,
-            ])));
-        }
-
-        // Only line numbers for non-blank lines if `--number-nonblank`.
-        if self.matches.get_flag("number-nonblank") || self.number_nonblank_from_cli {
-            return Some(StyleComponents(HashSet::from([
-                StyleComponent::LineNumbers,
-            ])));
-        }
-
-        // With `--decorations=auto` (the default), decorations may only be shown when
-        // stdout is an interactive terminal. `-n`/`-b` above and `--decorations=always`
-        // (including `--force-colorization`, which implies it) are explicit exceptions.
-        let decorations = self
-            .matches
-            .get_one::<String>("decorations")
-            .map(|s| s.as_str());
-        if !self.interactive_output
-            && decorations != Some("always")
-            && !self.matches.get_flag("force-colorization")
-        {
-            let mut components = HashSet::new();
-            // When --diff is active, preserve change markers and snip separators
-            // so that diff output remains visually useful.
-            if self.matches.try_contains_id("diff").unwrap_or_default()
-                && self.matches.get_flag("diff")
-            {
-                #[cfg(feature = "git")]
-                components.insert(StyleComponent::Changes);
-                components.insert(StyleComponent::Snip);
-            }
-            return Some(StyleComponents(components));
-        }
-
-        // Plain if `--plain` is specified at least once.
-        if self.matches.get_count("plain") > 0 {
-            let mut components = HashSet::from([StyleComponent::Plain]);
-            // When --diff is active, preserve change markers and snip separators
-            // so that diff output remains visually useful.
-            if self.matches.try_contains_id("diff").unwrap_or_default()
-                && self.matches.get_flag("diff")
-            {
-                #[cfg(feature = "git")]
-                components.insert(StyleComponent::Changes);
-                components.insert(StyleComponent::Snip);
-            }
-            return Some(StyleComponents(components));
-        }
-
-        // Default behavior.
-        None
-    }
-
     fn style_components(&self) -> Result<StyleComponents> {
         let matches = &self.matches;
-        let mut styled_components = match self.forced_style_components() {
-            Some(forced_components) => forced_components,
 
-            // Parse the `--style` arguments and merge them.
-            None if matches.contains_id("style") => {
-                let lists = matches
-                    .get_many::<String>("style")
-                    .expect("styles present")
-                    .map(|v| StyleComponentList::from_str(v))
-                    .collect::<Result<Vec<StyleComponentList>>>()?;
+        let mut styled_components = if matches.get_one::<String>("decorations").map(|s| s.as_str())
+            == Some("never")
+        {
+            // No components if `--decorations=never`.
+            StyleComponents(HashSet::new())
+        } else {
+            let decorations = matches.get_one::<String>("decorations").map(|s| s.as_str());
+            let decorations_visible = self.interactive_output
+                || decorations == Some("always")
+                || matches.get_flag("force-colorization");
+            let diff_active =
+                matches.try_contains_id("diff").unwrap_or_default() && matches.get_flag("diff");
 
-                StyleComponentList::to_components(lists, self.interactive_output, true)
+            let resolved = self.resolved_style_components(diff_active)?;
+
+            if decorations_visible {
+                resolved
+            } else {
+                // With `--decorations=auto` (the default), decorations may only be shown when
+                // stdout is an interactive terminal. Only explicit CLI `-n`/`-b` flags are
+                // honored then; `--style` and config/environment aliases stay hidden.
+                let mut components = HashSet::new();
+                if (self.number_from_cli || self.number_nonblank_from_cli) && resolved.numbers() {
+                    components.insert(StyleComponent::LineNumbers);
+                } else if diff_active {
+                    // When --diff is active, preserve change markers and snip separators
+                    // so that diff output remains visually useful.
+                    #[cfg(feature = "git")]
+                    components.insert(StyleComponent::Changes);
+                    components.insert(StyleComponent::Snip);
+                }
+                StyleComponents(components)
             }
-
-            // Use the default.
-            None => StyleComponents(HashSet::from_iter(
-                StyleComponent::Default
-                    .components(self.interactive_output)
-                    .iter()
-                    .cloned(),
-            )),
         };
 
         // If `grid` is set, remove `rule` as it is a subset of `grid`, and print a warning.
@@ -671,11 +616,70 @@ impl App {
         }
 
         // Auto-disable line numbers in unbuffered mode to avoid confusion with partial lines
-        if self.matches.get_flag("unbuffered") {
+        if matches.get_flag("unbuffered") {
             styled_components.0.remove(&StyleComponent::LineNumbers);
         }
 
         Ok(styled_components)
+    }
+
+    /// Resolve `--style` and the `-n`/`-b`/`-p` aliases in argument order, so that
+    /// CLI > BAT_STYLE > config/BAT_OPTS precedence and last-flag-wins hold.
+    fn resolved_style_components(&self, diff_active: bool) -> Result<StyleComponents> {
+        let matches = &self.matches;
+        let mut events: Vec<(usize, StyleComponentList)> = Vec::new();
+
+        if let (Some(values), Some(indices)) = (
+            matches.get_many::<String>("style"),
+            matches.indices_of("style"),
+        ) {
+            for (index, value) in indices.zip(values) {
+                events.push((index, StyleComponentList::from_str(value)?));
+            }
+        }
+
+        let last_index = |id: &str| matches.indices_of(id).and_then(|indices| indices.max());
+
+        if matches.get_count("plain") > 0 {
+            let mut spec = String::from("plain");
+            // When --diff is active, `--plain` preserves change markers and snip separators
+            // so that diff output remains visually useful.
+            if diff_active {
+                #[cfg(feature = "git")]
+                spec.push_str(",changes");
+                spec.push_str(",snip");
+            }
+            if let Some(index) = last_index("plain") {
+                events.push((index, StyleComponentList::from_str(&spec)?));
+            }
+        }
+        if matches.get_flag("number") {
+            if let Some(index) = last_index("number") {
+                events.push((index, StyleComponentList::from_str("numbers")?));
+            }
+        }
+        if matches.get_flag("number-nonblank") {
+            if let Some(index) = last_index("number-nonblank") {
+                events.push((index, StyleComponentList::from_str("numbers")?));
+            }
+        }
+
+        events.sort_by_key(|(index, _)| *index);
+
+        Ok(if events.is_empty() {
+            StyleComponents(HashSet::from_iter(
+                StyleComponent::Default
+                    .components(self.interactive_output)
+                    .iter()
+                    .cloned(),
+            ))
+        } else {
+            StyleComponentList::to_components(
+                events.into_iter().map(|(_, list)| list),
+                self.interactive_output,
+                true,
+            )
+        })
     }
 
     pub(crate) fn theme_options(&self) -> ThemeOptions {
