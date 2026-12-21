@@ -364,6 +364,19 @@ impl App {
                 }
             });
 
+        // Output that is not a terminal is passed through unchanged, unless colors or
+        // decorations are forced, or line numbers were asked for on the command line.
+        let forces_decorated_output = self.interactive_output
+            || self.matches.get_one::<String>("color").map(|s| s.as_str()) == Some("always")
+            || self
+                .matches
+                .get_one::<String>("decorations")
+                .map(|s| s.as_str())
+                == Some("always")
+            || self.matches.get_flag("force-colorization");
+        let numbers_piped_output =
+            !forces_decorated_output && (self.number_from_cli || self.number_nonblank_from_cli);
+
         Ok(Config {
             true_color: is_truecolor_terminal(),
             language: self
@@ -392,6 +405,15 @@ impl App {
                 _ => unreachable!("other values for --nonprintable-notation are not allowed"),
             },
             binary: match self.matches.get_one::<String>("binary").map(|s| s.as_str()) {
+                // Numbered piped output keeps binary content, like unnumbered piped output
+                // does, unless `--binary=no-printing` was given.
+                Some("no-printing")
+                    if numbers_piped_output
+                        && self.matches.value_source("binary")
+                            == Some(clap::parser::ValueSource::DefaultValue) =>
+                {
+                    BinaryBehavior::AsText
+                }
                 Some("as-text") => BinaryBehavior::AsText,
                 Some("no-printing") => BinaryBehavior::NoPrinting,
                 _ => unreachable!("other values for --binary are not allowed"),
@@ -430,16 +452,7 @@ impl App {
                 },
             paging_mode,
             term_width: maybe_term_width.unwrap_or(Term::stdout().size().1 as usize),
-            loop_through: !(self.interactive_output
-                || self.matches.get_one::<String>("color").map(|s| s.as_str()) == Some("always")
-                || self
-                    .matches
-                    .get_one::<String>("decorations")
-                    .map(|s| s.as_str())
-                    == Some("always")
-                || self.matches.get_flag("force-colorization")
-                || self.number_from_cli
-                || self.number_nonblank_from_cli),
+            loop_through: !forces_decorated_output && !numbers_piped_output,
             tab_width: self
                 .matches
                 .get_one::<String>("tabs")
