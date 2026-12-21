@@ -6706,6 +6706,31 @@ fn word_wrap_with_line_numbers() {
 }
 
 #[test]
+fn wrapped_lines_stay_aligned_after_wide_line_numbers() {
+    // (line number, padding of the wrapped row)
+    for (line_number, padding) in [(10_000, 5), (100_000, 6)] {
+        let first_row = "a".repeat(20 - padding - " │ ".chars().count());
+        let input = format!("{}{first_row}bbb", "\n".repeat(line_number - 1));
+        let expected = format!(
+            "{line_number} │ {first_row}\n{} │ bbb\n",
+            " ".repeat(padding)
+        );
+
+        bat()
+            .arg("--style=numbers,grid")
+            .arg("--decorations=always")
+            .arg("--color=never")
+            .arg("--wrap=character")
+            .arg("--terminal-width=20")
+            .arg(format!("--line-range={line_number}"))
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected));
+    }
+}
+
+#[test]
 fn word_wrap_short_line_no_wrap() {
     bat()
         .arg("--wrap=word")
