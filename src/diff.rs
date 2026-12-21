@@ -4,6 +4,7 @@ use gix::diff::blob::pipeline::{Mode, WorktreeRoots};
 use gix::diff::blob::{Algorithm, HunkIter, ResourceKind};
 use gix::object::tree::EntryKind;
 use path_abs::PathInfo;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -45,6 +46,32 @@ fn is_not_repository_config(meta: &gix::config::file::Metadata) -> bool {
     meta.source.kind() != gix::config::source::Kind::Repository
 }
 
+#[cfg(target_vendor = "apple")]
+fn lookup_index_entry<'a>(
+    index: &'a gix::index::State,
+    path: &'a gix::bstr::BStr,
+) -> Option<(&'a gix::index::Entry, Cow<'a, gix::bstr::BStr>)> {
+    if let Some(entry) = index.entry_by_path(path) {
+        return Some((entry, Cow::Borrowed(path)));
+    }
+    // macOS stores decomposed (NFD) file names on disk, while Git normalizes
+    // them to precomposed (NFC) paths in the index when core.precomposeUnicode is on.
+    let precomposed = gix::utils::str::precompose_bstr(Cow::Borrowed(path));
+    index
+        .entry_by_path(precomposed.as_ref())
+        .map(|entry| (entry, precomposed))
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn lookup_index_entry<'a>(
+    index: &'a gix::index::State,
+    path: &'a gix::bstr::BStr,
+) -> Option<(&'a gix::index::Entry, Cow<'a, gix::bstr::BStr>)> {
+    index
+        .entry_by_path(path)
+        .map(|entry| (entry, Cow::Borrowed(path)))
+}
+
 pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
     let filepath_absolute = filename.canonicalize().ok()?;
     let mut trust_map = gix::sec::trust::Mapping::<gix::open::Options>::default();
@@ -66,7 +93,7 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
         gix::path::into_bstr(filepath_absolute.strip_prefix(&repo_path_absolute).ok()?).ok()?,
     );
     let index = repository.index_or_load_from_head_or_empty().ok()?;
-    let index_entry = index.entry_by_path(filepath_relative_to_repo.as_ref())?;
+    let (index_entry, index_path) = lookup_index_entry(&index, filepath_relative_to_repo.as_ref())?;
     let mut cache = repository
         .diff_resource_cache(
             Mode::ToGit,
@@ -80,7 +107,7 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
         .set_resource(
             index_entry.id,
             index_entry.mode.to_tree_entry_mode()?.kind(),
-            filepath_relative_to_repo.as_ref(),
+            index_path.as_ref(),
             ResourceKind::OldOrSource,
             &repository,
         )
@@ -89,7 +116,7 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
         .set_resource(
             repository.object_hash().null(),
             EntryKind::Blob,
-            filepath_relative_to_repo.as_ref(),
+            index_path.as_ref(),
             ResourceKind::NewOrDestination,
             &repository,
         )
@@ -244,6 +271,35 @@ mod tests {
         git(repo.path(), &["sparse-checkout", "disable"]);
         let changes = get_git_diff(&file).expect("one change after sparse checkout");
         assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn diff_is_calculated_for_decomposed_file_name() {
+        let repo = setup_repo();
+        git(repo.path(), &["config", "core.precomposeunicode", "true"]);
+        let file = create_and_track_file(&repo, "cafe\u{301}.txt");
+        std::fs::write(&file, "file\nline 2 added\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Added));
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn diff_is_calculated_for_decomposed_directory_name() {
+        let repo = setup_repo();
+        git(repo.path(), &["config", "core.precomposeunicode", "true"]);
+        let dir = repo.path().join("cafe\u{301}");
+        std::fs::create_dir(&dir).expect("can create directory");
+        let file = dir.join("file.txt");
+        std::fs::write(&file, "file\n").expect("can write file");
+        git(repo.path(), &["add", "."]);
+        git(repo.path(), &["commit", "-m", "initial"]);
+        std::fs::write(&file, "file\nline 2 added\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Added));
     }
 
     #[cfg(unix)]
