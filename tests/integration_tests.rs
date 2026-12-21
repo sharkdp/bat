@@ -6619,6 +6619,49 @@ fn word_wrap_breaks_a_wide_word_that_does_not_fit_after_the_whitespace() {
         .stdout("a\n\u{65e5}\u{672c}\n\u{8a9e}\n");
 }
 
+#[test]
+fn word_wrap_keeps_leading_indentation_before_a_wide_first_word() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=20")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("        someLongIdentifierValue\n")
+        .assert()
+        .success()
+        .stdout("        someLongIden\ntifierValue\n");
+}
+
+#[test]
+fn word_wrap_keeps_leading_indentation_with_line_numbers() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=24")
+        .arg("--style=numbers")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("line one\n        someLongIdentifierValue\nline three\n")
+        .assert()
+        .success()
+        .stdout("   1 line one\n   2         someLongIde\n     ntifierValue\n   3 line three\n");
+}
+
+#[test]
+fn word_wrap_keeps_leading_indentation_when_wrapping_at_word_boundaries() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=20")
+        .arg("--tabs=4")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("    hello world foo bar\n\thello world foo bar\n")
+        .assert()
+        .success()
+        .stdout("    hello world foo\nbar\n    hello world foo\nbar\n");
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 fn setup_diff_test_repo() -> tempfile::TempDir {

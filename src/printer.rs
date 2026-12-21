@@ -528,6 +528,9 @@ impl<'a> InteractivePrinter<'a> {
         let mut graphemes_after_whitespace = 0;
         let mut skip_whitespace = false;
         let mut in_whitespace = false;
+        // Whether a non-whitespace grapheme has been seen on the current visual line.
+        // Whitespace before any content is indentation, not a break point.
+        let mut has_content = false;
 
         for &(_, region) in regions {
             for chunk in EscapeSequenceIterator::new(region) {
@@ -552,12 +555,13 @@ impl<'a> InteractivePrinter<'a> {
                     let cw = grapheme_width(grapheme);
                     line_width += cw;
                     if is_whitespace {
-                        if starts_whitespace_run {
+                        if starts_whitespace_run && has_content {
                             last_whitespace = Some(index);
                         }
                         width_after_whitespace = 0;
                         graphemes_after_whitespace = 0;
                     } else {
+                        has_content = true;
                         width_after_whitespace += cw;
                         graphemes_after_whitespace += 1;
                     }
@@ -567,11 +571,13 @@ impl<'a> InteractivePrinter<'a> {
                             breaks.push(whitespace);
                             line_width = width_after_whitespace;
                             skip_whitespace = graphemes_after_whitespace == 0;
+                            has_content = graphemes_after_whitespace > 0;
                         }
                         // No whitespace to break at, or a wide grapheme still does not fit.
                         if line_width > max_width {
                             breaks.push(index);
                             line_width = cw;
+                            has_content = !is_whitespace;
                         }
                     }
                     index += 1;
