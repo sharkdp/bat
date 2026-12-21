@@ -7117,3 +7117,35 @@ fn show_all_tab_placeholder_respects_tabs_option() {
         .success()
         .stdout("a\u{251c}\u{2500}\u{2524}b\u{240a}\n");
 }
+
+#[test]
+fn tabs_expansion_is_bounded_by_the_terminal_width() {
+    // `--tabs` accepts a u32. Without `-A`, a tab was expanded to the full
+    // value, so a large `--tabs` value made bat allocate gigabytes for a
+    // single tab and get OOM-killed.
+    let output = bat()
+        .args([
+            "--tabs=10000000",
+            "--terminal-width=80",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+            "--wrap=never",
+            "--paging=never",
+        ])
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    assert!(
+        output.len() < 1000,
+        "a single tab expanded to {} bytes",
+        output.len()
+    );
+    // The tab is capped at the terminal width: 'a', 80 spaces, 'b'.
+    let text = from_utf8(&output).expect("valid UTF-8");
+    assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
+}

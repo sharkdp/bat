@@ -504,7 +504,12 @@ impl<'a> InteractivePrinter<'a> {
 
     fn preprocess<'b>(&self, text: &'b str, cursor: &mut usize) -> Cow<'b, str> {
         if self.config.tab_width > 0 {
-            return expand_tabs(text, self.config.tab_width, cursor);
+            return expand_tabs(
+                text,
+                self.config.tab_width,
+                self.config.term_width.max(1),
+                cursor,
+            );
         }
 
         *cursor += text.len();

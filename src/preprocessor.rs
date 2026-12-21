@@ -27,8 +27,14 @@ fn push_repeated_dashes(buf: &mut String, mut count: usize) {
     }
 }
 
-/// Expand tabs like an ANSI-enabled expand(1).
-pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -> Cow<'a, str> {
+/// Expand tabs like an ANSI-enabled expand(1), emitting at most `max_spaces`
+/// spaces per tab so a huge `--tabs` value cannot allocate unbounded output.
+pub(crate) fn expand_tabs<'a>(
+    line: &'a str,
+    width: usize,
+    max_spaces: usize,
+    cursor: &mut usize,
+) -> Cow<'a, str> {
     if !has_ansi_introducer(line) {
         if !line.as_bytes().contains(&b'\t') {
             *cursor += line.len();
@@ -42,7 +48,7 @@ pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -
                 *cursor += index;
                 buffer.push_str(&rest[..index]);
             }
-            let spaces = width - (*cursor % width);
+            let spaces = (width - (*cursor % width)).min(max_spaces);
             *cursor += spaces;
             push_repeated_spaces(&mut buffer, spaces);
             rest = &rest[index + 1..];
@@ -66,7 +72,7 @@ pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -
                     }
 
                     // Add tab.
-                    let spaces = width - (*cursor % width);
+                    let spaces = (width - (*cursor % width)).min(max_spaces);
                     *cursor += spaces;
                     push_repeated_spaces(&mut buffer, spaces);
 
@@ -668,4 +674,28 @@ fn test_replace_nonprintable_tab_placeholder_is_bounded_by_terminal_width() {
     // A terminal width of zero must not turn into an empty placeholder either.
     let output = replace_nonprintable(b"a\tb", 4, 0, NonprintableNotation::Unicode);
     assert_eq!(output, "a\u{21b9}b");
+}
+
+#[test]
+fn test_expand_tabs_is_bounded_by_max_spaces() {
+    // Tab stops are unchanged when the tab width is below the bound.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("a\tb", 4, 80, &mut cursor), "a   b");
+    assert_eq!(cursor, 5);
+
+    // A huge tab width must not expand a single tab beyond `max_spaces`,
+    // in both the plain and the ANSI-aware path.
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("a\tb", 4_000_000_000, 80, &mut cursor),
+        format!("a{}b", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
+
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("\x1b[31ma\tb\x1b[0m", 4_000_000_000, 80, &mut cursor),
+        format!("\x1b[31ma{}b\x1b[0m", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
 }
