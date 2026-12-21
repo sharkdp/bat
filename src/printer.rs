@@ -1089,37 +1089,45 @@ impl Printer for InteractivePrinter<'_> {
                                         }
                                     }
 
-                                    // It wraps.
+                                    // It wraps. When the visual line is still empty and
+                                    // the grapheme itself is wider than the line (e.g. a
+                                    // double-width character at --terminal-width=1), skip
+                                    // the empty line that would otherwise be emitted first.
+                                    // Other empty-line wraps are unchanged.
                                     let wrap_prefix = panel_wrap.as_deref().unwrap();
-                                    if self.ansi_style.is_empty() {
-                                        write!(
-                                            handle,
-                                            "{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &line_buf,
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
-                                            wrap_prefix
-                                        )?;
-                                    } else {
-                                        write!(
-                                            handle,
-                                            "{}{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &format!("{}{line_buf}", self.ansi_style),
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
-                                            self.ansi_style.to_reset_sequence(),
-                                            wrap_prefix
-                                        )?;
+                                    let skip_empty_wrap =
+                                        line_buf.is_empty() && cursor == 0 && cw > max_width;
+                                    if !skip_empty_wrap {
+                                        if self.ansi_style.is_empty() {
+                                            write!(
+                                                handle,
+                                                "{}\n{}",
+                                                as_terminal_escaped(
+                                                    style,
+                                                    &line_buf,
+                                                    self.config.true_color,
+                                                    self.config.colored_output,
+                                                    self.config.use_italic_text,
+                                                    background_color
+                                                ),
+                                                wrap_prefix
+                                            )?;
+                                        } else {
+                                            write!(
+                                                handle,
+                                                "{}{}\n{}",
+                                                as_terminal_escaped(
+                                                    style,
+                                                    &format!("{}{line_buf}", self.ansi_style),
+                                                    self.config.true_color,
+                                                    self.config.colored_output,
+                                                    self.config.use_italic_text,
+                                                    background_color
+                                                ),
+                                                self.ansi_style.to_reset_sequence(),
+                                                wrap_prefix
+                                            )?;
+                                        }
                                     }
 
                                     cursor = 0;
