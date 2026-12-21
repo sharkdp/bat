@@ -2820,7 +2820,7 @@ fn config_file_with_utf16_bom() {
 
 #[test]
 fn config_file_with_utf32_bom_is_skipped() {
-    // UTF-32LE starts with the UTF-16LE BOM. It is not supported and must stay skipped.
+    // UTF-32LE starts with the UTF-16LE BOM. It is not supported and must be skipped.
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("config");
 
@@ -2837,7 +2837,77 @@ fn config_file_with_utf32_bom_is_skipped() {
         .assert()
         .success()
         .stdout(predicate::str::contains("File: test.txt"))
-        .stderr("");
+        .stderr(predicate::str::contains("UTF-32 is not supported"));
+}
+
+#[test]
+fn config_file_with_invalid_encoding_prints_warning() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+
+    for (content, encoding) in [
+        // "\xE8" is an "è" in Latin-1 and Windows-1252
+        (&b"# Th\xE8me\n--style=numbers\n"[..], "UTF-8"),
+        // An unpaired surrogate
+        (&b"\xFF\xFE\x00\xD8"[..], "UTF-16LE"),
+    ] {
+        std::fs::write(&tmp_config_path, content).expect("can write config file");
+
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr(format!(
+                "[bat warning]: Ignoring config file '{}': not valid {encoding}\n",
+                tmp_config_path.display()
+            ));
+
+        // The file is not read here, so there is nothing to warn about
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+            .arg("--no-config")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn config_file_that_cannot_be_read_prints_warning() {
+    // A directory can't be read as a file, no matter which user runs the tests
+    let tmp_dir = tempdir().expect("can create temporary directory");
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", tmp_dir.path().to_str().unwrap())
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr(predicate::str::contains(format!(
+            "[bat warning]: Ignoring config file '{}': ",
+            tmp_dir.path().display()
+        )));
+}
+
+#[test]
+fn missing_config_file_prints_no_warning() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let file = tmp_dir.path().join("file");
+    std::fs::write(&file, "").expect("can write file");
+
+    for path in [tmp_dir.path().join("missing"), file.join("config")] {
+        bat_with_config()
+            .env("BAT_CONFIG_PATH", path.to_str().unwrap())
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
 }
 
 #[test]
