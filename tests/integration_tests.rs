@@ -1309,6 +1309,25 @@ fn squeeze_limit_line_numbers() {
 }
 
 #[test]
+fn squeeze_blank_across_snip_ranges() {
+    // A blank line at the end of the first range and one at the start of the
+    // second range are separated by the snip separator, so both must be printed.
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=snip")
+        .arg("--color=never")
+        .arg("--paging=never")
+        .arg("--terminal-width=20")
+        .arg("--squeeze-blank")
+        .arg("--line-range=1:2")
+        .arg("--line-range=4:5")
+        .write_stdin("a\n\nx\n\nb\n")
+        .assert()
+        .success()
+        .stdout("a\n\n─ ─ ─ ─ 8< ─ ─ ─ ─ ─\n\nb\n");
+}
+
+#[test]
 fn list_themes_with_colors() {
     let default_theme_chunk = "Monokai Extended\x1B[0m (default)";
     let default_light_theme_chunk = "Monokai Extended Light\x1B[0m (default light)";
@@ -6965,6 +6984,56 @@ fn diff_no_padding_before_first_changed_file() {
         .success()
         .stdout("File: test.txt\nline 1\nline 2 modified\nline 3\nline 4 added\n")
         .stderr("");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_squeeze_blank_across_snips() {
+    use std::process::Command;
+
+    let repo = setup_diff_test_repo();
+    let before =
+        "line 1\nline 2\nline 3\n\nline 5\nline 6\n\nline 8\nline 9\nline 10\nline 11\nline 12\n";
+    let after = "line 1\nline 2 changed\nline 3\n\nline 5\nline 6\n\nline 8\nline 9 changed\nline 10\nline 11\nline 12\n";
+
+    std::fs::write(repo.path().join("test.txt"), before).expect("can write test file");
+    for args in [&["add", "test.txt"][..], &["commit", "-m", "before"][..]] {
+        Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .expect("git");
+    }
+    std::fs::write(repo.path().join("test.txt"), after).expect("can write modified test file");
+
+    // With the default context of 2, the hunks cover lines 1-4 and 7-11.
+    // Both hunks start or end with a blank line, separated by the snip.
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--squeeze-blank")
+        .arg("--decorations=always")
+        .arg("--style=snip")
+        .arg("--color=never")
+        .arg("--paging=never")
+        .arg("--terminal-width=20")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout(
+            "line 1
+line 2 changed
+line 3
+
+─ ─ ─ ─ 8< ─ ─ ─ ─ ─
+
+line 8
+line 9 changed
+line 10
+line 11
+",
+        );
 }
 
 #[cfg(unix)]
