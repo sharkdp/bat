@@ -6883,6 +6883,36 @@ fn word_wrap_keeps_leading_indentation_when_wrapping_at_word_boundaries() {
         .stdout("    hello world foo\nbar\n    hello world foo\nbar\n");
 }
 
+#[test]
+fn word_wrap_leading_indentation_wider_than_the_line_does_not_emit_blank_lines() {
+    for (terminal_width, tabs, input, expected) in [
+        (3, None, "        abc\n", "   \nabc\n"),
+        (5, None, "        hello\n", "     \nhello\n"),
+        (
+            20,
+            None,
+            "                                        hello\n",
+            "                    \nhello\n",
+        ),
+        (4, Some(4), "\t\tindent\n", "    \ninde\nnt\n"),
+    ] {
+        let mut cmd = bat();
+        cmd.arg("--wrap=word")
+            .arg(format!("--terminal-width={terminal_width}"))
+            .arg("--style=plain")
+            .arg("--decorations=always")
+            .arg("--color=never");
+        if let Some(tabs) = tabs {
+            cmd.arg(format!("--tabs={tabs}"));
+        }
+        cmd.write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 fn setup_diff_test_repo() -> tempfile::TempDir {

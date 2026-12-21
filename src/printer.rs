@@ -581,7 +581,11 @@ impl<'a> InteractivePrinter<'a> {
                         // No whitespace to break at, or a wide grapheme still does not fit.
                         if line_width > max_width {
                             breaks.push(index);
-                            line_width = cw;
+                            // A break at whitespace (e.g. leading indentation wider
+                            // than the line) drops that whitespace run, so it must
+                            // not count towards the new line's width.
+                            line_width = if is_whitespace { 0 } else { cw };
+                            skip_whitespace = is_whitespace;
                             has_content = !is_whitespace;
                         }
                     }
