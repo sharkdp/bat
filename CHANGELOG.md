@@ -9,7 +9,7 @@
 - Map `/etc/default/grub` to shell syntax highlighting, see #4223 (@NieZhuZhu)
 - Map `pylintrc`, `.bandit`, `.pydocstyle` and `.pydocstylerc` to INI syntax highlighting, see #4239 (@ChinesePrince07)
 - Map Lazarus program files (`*.lpr`) to Pascal syntax highlighting, see #4245 (@Catalyst-733)
-- Map X11 session scripts (`.xinitrc`, `.xprofile`) to Bash syntax highlighting, see #XXXX (@CrazySoda)
+- Map X11 session scripts (`.xinitrc`, `.xprofile`) to Bash syntax highlighting, see #4266 (@CrazySoda)
 
 ## Bugfixes
 
