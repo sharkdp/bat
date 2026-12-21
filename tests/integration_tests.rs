@@ -2845,11 +2845,14 @@ fn config_file_with_invalid_encoding_prints_warning() {
     let tmp_dir = tempdir().expect("can create temporary directory");
     let tmp_config_path = tmp_dir.path().join("config");
 
-    for (content, encoding) in [
+    for (content, reason) in [
         // "\xE8" is an "è" in Latin-1 and Windows-1252
-        (&b"# Th\xE8me\n--style=numbers\n"[..], "UTF-8"),
+        (
+            &b"--style=numbers\n# Th\xE8me\n"[..],
+            "not valid UTF-8 on line 2",
+        ),
         // An unpaired surrogate
-        (&b"\xFF\xFE\x00\xD8"[..], "UTF-16LE"),
+        (&b"\xFF\xFE\x00\xD8"[..], "not valid UTF-16LE"),
     ] {
         std::fs::write(&tmp_config_path, content).expect("can write config file");
 
@@ -2860,7 +2863,7 @@ fn config_file_with_invalid_encoding_prints_warning() {
             .success()
             .stdout("hello world\n")
             .stderr(format!(
-                "[bat warning]: Ignoring config file '{}': not valid {encoding}\n",
+                "[bat warning]: Ignoring config file '{}': {reason}\n",
                 tmp_config_path.display()
             ));
 

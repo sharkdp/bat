@@ -169,7 +169,11 @@ fn decode_config(bytes: Vec<u8>) -> Result<String, String> {
             .decode_without_bom_handling_and_without_replacement(&bytes[bom_length..])
             .map(|content| content.into_owned())
             .ok_or_else(|| format!("not valid {}", encoding.name())),
-        None => String::from_utf8(bytes).map_err(|_| "not valid UTF-8".into()),
+        None => String::from_utf8(bytes).map_err(|e| {
+            let valid = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+            let line = valid.iter().filter(|&&byte| byte == b'\n').count() + 1;
+            format!("not valid UTF-8 on line {line}")
+        }),
     }
 }
 
