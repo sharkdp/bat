@@ -1546,6 +1546,60 @@ fn help_uses_pager_on_terminal() {
 
 #[cfg(unix)]
 #[test]
+#[serial]
+fn list_languages_uses_pager_on_terminal() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        for (args, paged) in [
+            (vec![], true),
+            (vec!["--paging=never"], false),
+            (vec!["-pp"], false),
+        ] {
+            let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+            let mut master = File::from(master);
+            let slave = File::from(slave);
+            let mut child = bat_raw_command()
+                // A fixed theme, because detecting the color scheme queries the terminal.
+                .args(["--theme=ansi", "--list-languages"])
+                .args(&args)
+                .env("TERM", "xterm-256color")
+                .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+                .stdin(slave.try_clone().unwrap())
+                .stdout(slave.try_clone().unwrap())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+
+            let start = Instant::now();
+            let mut stdout = Vec::new();
+            loop {
+                let exited = child.try_wait().unwrap().is_some();
+                stdout.extend(read_pty_output(&mut master));
+                if exited {
+                    break;
+                }
+                if start.elapsed() > CHILD_WAIT_TIMEOUT {
+                    child.kill().unwrap();
+                    child.wait().unwrap();
+                    panic!("bat did not exit");
+                }
+            }
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success());
+            assert!(output.stderr.is_empty());
+
+            let stdout = String::from_utf8(stdout).unwrap();
+            if paged {
+                assert!(stdout.contains("pager-output"), "{args:?}: {stdout:?}");
+            } else {
+                assert!(stdout.contains("Rust"), "{args:?}: {stdout:?}");
+                assert!(!stdout.contains("pager-output"), "{args:?}: {stdout:?}");
+            }
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
 fn help_respects_no_color_on_terminal() {
     for help in ["-h", "--help"] {
         for (args, no_color, colored) in [
