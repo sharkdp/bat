@@ -628,6 +628,23 @@ fn number_nonblank_skips_blank_utf16_lines() {
 }
 
 #[test]
+fn number_nonblank_skips_blank_utf8_bom_first_line() {
+    // The UTF-8 BOM is stripped on display, so an otherwise empty first line
+    // must not be numbered
+    for (input, expected) in [
+        ("\u{feff}\na\nb\n", "     \n   1 a\n   2 b\n"),
+        ("\u{feff}\r\na\r\nb\r\n", "     \r\n   1 a\r\n   2 b\r\n"),
+    ] {
+        bat()
+            .args(["-b", "--decorations=always"])
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
 fn number_nonblank_show_all_skips_blank_lines() {
     // With `--show-all` the line terminator is rendered as a visible character,
     // which must not make a blank line count as non-blank
@@ -1252,6 +1269,34 @@ fn squeeze_blank() {
         .assert()
         .success()
         .stdout("line 1\n\nline 5\n\nline 20\nline 21\n\nline 24\n\nline 26\n\nline 30\n");
+}
+
+#[test]
+fn squeeze_blank_utf8_bom_piped() {
+    // A UTF-8 BOM is not content: a first line holding only the BOM and a line
+    // terminator counts as empty, and the BOM is kept in byte-preserving output
+    // even when that line is squeezed away
+    for (limit, input, expected) in [
+        ("1", "\u{feff}\n\n\na\n", "\u{feff}\na\n"),
+        ("0", "\u{feff}\n\n\na\n", "\u{feff}a\n"),
+        ("1", "\u{feff}\r\n\r\n\r\na\r\n", "\u{feff}\r\na\r\n"),
+        ("0", "\u{feff}\r\n\r\n\r\na\r\n", "\u{feff}a\r\n"),
+    ] {
+        bat()
+            .args(["--squeeze-blank", "--squeeze-limit", limit])
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+
+    // Under --sanitize the BOM is decoded away instead of emitted raw.
+    bat()
+        .args(["--sanitize=always", "--squeeze-blank", "--squeeze-limit=0"])
+        .write_stdin("\u{feff}\n\n\na\n")
+        .assert()
+        .success()
+        .stdout("a\n");
 }
 
 #[test]

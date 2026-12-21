@@ -82,6 +82,19 @@ fn decode_line(
     }
 }
 
+/// Returns the bytes to inspect when checking whether a line is blank. A UTF-8
+/// BOM is stripped from the first line like `decode_line` does, unless
+/// `--show-all` renders its bytes as visible text.
+fn blank_line_bytes(line_number: usize, line_buffer: &[u8], show_nonprintable: bool) -> &[u8] {
+    if line_number == 1 && !show_nonprintable {
+        line_buffer
+            .strip_prefix(b"\xef\xbb\xbf".as_slice())
+            .unwrap_or(line_buffer)
+    } else {
+        line_buffer
+    }
+}
+
 const ANSI_UNDERLINE_ENABLE: EscapeSequence = EscapeSequence::CSI {
     raw_sequence: "\x1B[4m",
     parameters: "4",
@@ -176,15 +189,24 @@ impl Printer for SimplePrinter<'_> {
         line_buffer: &[u8],
         _max_buffered_line_number: MaxBufferedLineNumber,
     ) -> Result<()> {
+        let mut line_buffer = line_buffer;
+
         // Skip squeezed lines.
         if let Some(squeeze_limit) = self.config.squeeze_lines {
-            if String::from_utf8_lossy(line_buffer)
+            let blank_bytes =
+                blank_line_bytes(line_number, line_buffer, self.config.show_nonprintable);
+            let bom_len = line_buffer.len() - blank_bytes.len();
+            let is_blank_line = String::from_utf8_lossy(blank_bytes)
                 .trim_end_matches(['\r', '\n'])
-                .is_empty()
-            {
+                .is_empty();
+            if is_blank_line {
                 self.consecutive_empty_lines += 1;
                 if self.consecutive_empty_lines > squeeze_limit {
-                    return Ok(());
+                    if bom_len == 0 || self.config.sanitize {
+                        return Ok(());
+                    }
+                    // Keep the BOM in byte-preserving output even if the first line is squeezed.
+                    line_buffer = &line_buffer[..bom_len];
                 }
             } else {
                 self.consecutive_empty_lines = 0;
@@ -791,7 +813,11 @@ impl Printer for InteractivePrinter<'_> {
                 .0
                 .trim_end_matches(['\r', '\n'])
                 .is_empty(),
-            _ => line_buffer.iter().all(|&b| b == b'\r' || b == b'\n'),
+            _ => {
+                let bytes =
+                    blank_line_bytes(line_number, line_buffer, self.config.show_nonprintable);
+                bytes.iter().all(|&b| b == b'\r' || b == b'\n')
+            }
         };
 
         let line = if self.config.show_nonprintable {
