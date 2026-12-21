@@ -537,6 +537,33 @@ fn number_nonblank_from_cli_in_loop_through_mode() {
         .stdout("   1 line 1\n     \n     \n     \n   2 line 5\n     \n     \n     \n     \n     \n     \n     \n     \n     \n     \n     \n     \n     \n     \n   3 line 20\n   4 line 21\n     \n     \n   5 line 24\n     \n   6 line 26\n     \n     \n     \n   7 line 30\n");
 }
 
+// Binary content is kept when numbering piped output, like it is in unnumbered piped output.
+// See #4284.
+#[test]
+fn line_numbers_from_cli_keep_binary_content_in_loop_through_mode() {
+    for flag in ["-n", "-b"] {
+        bat()
+            .arg(flag)
+            .write_stdin("first line\nsecond\0line\nthird line\n")
+            .assert()
+            .success()
+            .stdout("   1 first line\n   2 second\0line\n   3 third line\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn line_numbers_from_cli_honor_binary_no_printing_in_loop_through_mode() {
+    bat()
+        .arg("-n")
+        .arg("--binary=no-printing")
+        .write_stdin("first line\nsecond\0line\nthird line\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Binary content from"))
+        .stdout(predicate::str::contains("\0").not());
+}
+
 #[test]
 fn number_nonblank_takes_precedence_over_number() {
     // -bn should behave like -b
