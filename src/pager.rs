@@ -150,7 +150,8 @@ pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>, ParseError> {
 /// the path separator on Windows: `C:\tools\less.exe` must not become
 /// `C:toolsless.exe`. Single and double quotes still group words, but a `'`
 /// between two letters or digits is an apostrophe, as in
-/// `C:\Users\O'Neil\less.exe`, not the start of a quote.
+/// `C:\Users\O'Neil\less.exe`, not the start of a quote. A `#` at the start of
+/// a word starts a comment.
 fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -162,6 +163,7 @@ fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
         match quote {
             Some(q) if c == q => quote = None,
             Some(_) => word.push(c),
+            None if c == '#' && !in_word => break,
             None if c == '"' || (c == '\'' && !is_apostrophe(&chars, i)) => {
                 quote = Some(c);
                 in_word = true;
@@ -230,6 +232,10 @@ mod tests {
                 &[r"C:\Users\Dell's\O'Neil\less.exe"],
             ),
             ("", &[]),
+            ("--style=plain # don't decorate", &["--style=plain"]),
+            (r"--paging=never #C:\tools", &["--paging=never"]),
+            (r"C:\#tools\less.exe", &[r"C:\#tools\less.exe"]),
+            (r##""#a" ""#b '#'"##, &["#a", "#b", "#"]),
         ];
         for (cmd, expected) in cases {
             assert_eq!(split_command_windows(cmd).unwrap(), *expected, "{cmd}");
