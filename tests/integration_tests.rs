@@ -3813,6 +3813,28 @@ fn snip() {
 }
 
 #[test]
+fn snip_separator_fills_odd_terminal_width() {
+    // The right side of the separator is made of two-column " ─" pieces, so an odd
+    // remaining width used to be dropped and the separator was one column short.
+    bat()
+        .arg("multiline.txt")
+        .arg("--style=snip")
+        .arg("--decorations=always")
+        .arg("--line-range=1:2")
+        .arg("--line-range=4:4")
+        .arg("--terminal-width=21")
+        .assert()
+        .success()
+        .stdout(
+            "line 1
+line 2
+─ ─ ─ ─ ─ 8< ─ ─ ─ ─ 
+line 4
+",
+        );
+}
+
+#[test]
 fn empty_file_leads_to_empty_output_with_grid_enabled() {
     bat()
         .arg("empty.txt")

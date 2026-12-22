@@ -748,13 +748,18 @@ impl Printer for InteractivePrinter<'_> {
         );
         let snip_left_count = snip_left.chars().count(); // Can't use .len() with Unicode.
 
-        let snip_right = " ─".repeat(
-            self.config
-                .term_width
-                .saturating_sub(panel_count)
-                .saturating_sub(snip_left_count)
-                .saturating_sub(title_count)
-                / 2,
+        // `" ─"` is two columns wide, so an odd remainder used to be dropped and the
+        // separator ended up one column short of the terminal width.
+        let snip_right_width = self
+            .config
+            .term_width
+            .saturating_sub(panel_count)
+            .saturating_sub(snip_left_count)
+            .saturating_sub(title_count);
+        let snip_right = format!(
+            "{}{}",
+            " ─".repeat(snip_right_width / 2),
+            " ".repeat(snip_right_width % 2)
         );
 
         writeln!(
