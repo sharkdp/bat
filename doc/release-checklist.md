@@ -17,7 +17,7 @@
   notes". DO NOT ACTUALLY CREATE ANY RELEASE IN THIS STEP.
 - [ ] Compare current `CHANGELOG.md` with auto-generated release notes and add
   missing entries. Expect in particular dependabot PRs to not be in
-  `CHANGELOG.md` since they are [auto-merged] if CI passes.
+  `CHANGELOG.md`.
 - [ ] Introduce a section for the new release and perform final touch-ups.
 
 ## Update syntaxes and themes (build assets)
@@ -80,5 +80,3 @@
 
 
 ```
-
-[auto-merged]: https://github.com/sharkdp/bat/blob/master/.github/workflows/Auto-merge-dependabot-PRs.yml
