@@ -123,7 +123,7 @@ impl Controller<'_> {
                 // Use dummy stdin since stdin is actually not used (#1902)
                 self.print_input(input, &mut writer, io::empty(), identifier, is_first)
             };
-            if !matches!(result, Ok(false)) {
+            if matches!(result, Ok(true)) {
                 printed_any = true;
             }
             if let Err(error) = result {
@@ -215,8 +215,9 @@ impl Controller<'_> {
             )?)
         };
 
-        // `--quiet-empty` prints nothing at all for an empty input.
-        let skipped = self.config.quiet_empty && opened_input.reader.content_type.is_none();
+        // An empty input prints nothing at all with `--quiet-empty`, or when there is no header.
+        let skipped = opened_input.reader.content_type.is_none()
+            && (self.config.quiet_empty || !self.config.style_components.header());
 
         self.print_file(
             &mut *printer,
