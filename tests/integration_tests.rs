@@ -6936,6 +6936,44 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
 
 #[cfg(unix)]
 #[cfg(feature = "git")]
+fn setup_git_repo_with_files(files: &[(&str, &str)]) -> tempfile::TempDir {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let repo = dir.path();
+
+    for args in [
+        &["init"][..],
+        &["config", "user.email", "test@test.com"][..],
+        &["config", "user.name", "Test"][..],
+    ] {
+        Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("git command can run");
+    }
+
+    for (name, content) in files {
+        std::fs::write(repo.join(name), content).expect("can write file");
+        Command::new("git")
+            .args(["add", name])
+            .current_dir(repo)
+            .output()
+            .expect("git add");
+    }
+
+    Command::new("git")
+        .args(["commit", "-m", "initial"])
+        .current_dir(repo)
+        .output()
+        .expect("git commit");
+
+    dir
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
 #[test]
 fn diff_no_padding_before_first_changed_file() {
     use std::process::Command;
@@ -7102,6 +7140,139 @@ fn diff_skips_files_without_git_information() {
         .assert()
         .success()
         .stdout("line 1\nline 2 modified\nline 3\nline 4 added\n");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_detects_removed_trailing_newline() {
+    let repo = setup_git_repo_with_files(&[
+        ("clean.txt", "clean\n"),
+        ("f.txt", "line 1\nline 2\n"),
+        ("g.txt", "x\n"),
+    ]);
+    std::fs::write(repo.path().join("f.txt"), "line 1\nline 2").expect("can write file");
+    std::fs::write(repo.path().join("g.txt"), "x\ny\n").expect("can write file");
+
+    // The last line is marked as modified.
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--diff-context=0")
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("~ line 2\n")
+        .stderr("");
+
+    // The file is shown alongside other modified files.
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--style=header")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("g.txt")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("File: g.txt\nx\ny\n\nFile: f.txt\nline 1\nline 2\n")
+        .stderr("");
+
+    // The change marker is also shown without --diff, and --line-range keeps it.
+    bat()
+        .current_dir(repo.path())
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("  line 1\n~ line 2\n")
+        .stderr("");
+    bat()
+        .current_dir(repo.path())
+        .arg("--line-range=2:2")
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("~ line 2\n")
+        .stderr("");
+
+    // An unchanged file gets no marker.
+    bat()
+        .current_dir(repo.path())
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("clean.txt")
+        .assert()
+        .success()
+        .stdout("clean\n")
+        .stderr("");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_detects_added_trailing_newline() {
+    let repo = setup_git_repo_with_files(&[("f.txt", "line 1\nline 2")]);
+    std::fs::write(repo.path().join("f.txt"), "line 1\nline 2\n").expect("can write file");
+
+    bat()
+        .current_dir(repo.path())
+        .arg("--diff")
+        .arg("--diff-context=0")
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("~ line 2\n")
+        .stderr("");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_detects_trailing_crlf_newline_change() {
+    let removed = setup_git_repo_with_files(&[("f.txt", "line 1\r\nline 2\r\n")]);
+    std::fs::write(removed.path().join("f.txt"), "line 1\r\nline 2").expect("can write file");
+    bat()
+        .current_dir(removed.path())
+        .arg("--diff")
+        .arg("--diff-context=0")
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        .stdout("~ line 2\n")
+        .stderr("");
+
+    let added = setup_git_repo_with_files(&[("f.txt", "line 1\r\nline 2")]);
+    std::fs::write(added.path().join("f.txt"), "line 1\r\nline 2\r\n").expect("can write file");
+    bat()
+        .current_dir(added.path())
+        .arg("--diff")
+        .arg("--diff-context=0")
+        .arg("--style=changes")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("f.txt")
+        .assert()
+        .success()
+        // bat keeps the CRLF terminator of the displayed line
+        .stdout("~ line 2\r\n")
+        .stderr("");
 }
 
 #[test]

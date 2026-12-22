@@ -94,12 +94,52 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
             &repository,
         )
         .ok()?;
-    let diff = gix::diff::blob::diff_with_slider_heuristics(
-        Algorithm::Histogram,
-        &cache.prepare_diff().ok()?.interned_input(),
-    );
+    let outcome = cache.prepare_diff().ok()?;
+    let input = outcome.interned_input();
+    let diff = gix::diff::blob::diff_with_slider_heuristics(Algorithm::Histogram, &input);
 
-    collect_changes_from_hunks(diff.hunks())
+    let mut changes = collect_changes_from_hunks(diff.hunks())?;
+    if changes.is_empty() && !outcome.old_or_new_is_derived {
+        if let (Some(old), Some(new)) = (outcome.old.data.as_slice(), outcome.new.data.as_slice()) {
+            if let Some(last_line) = trailing_newline_only_line(old, new) {
+                changes.insert(last_line, LineChange::Modified);
+            }
+        }
+    }
+    Some(changes)
+}
+
+/// gix's line tokenizer strips line terminators, so a change that only adds or
+/// removes the final line terminator produces no hunks.
+fn trailing_newline_only_line(old: &[u8], new: &[u8]) -> Option<u32> {
+    if old.ends_with(b"\n") == new.ends_with(b"\n") || new.is_empty() {
+        return None;
+    }
+    let normalize = |bytes: &[u8]| -> Vec<u8> {
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                i += 1;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        out
+    };
+    let mut old_normalized = normalize(old);
+    let mut new_normalized = normalize(new);
+    if old.ends_with(b"\n") {
+        old_normalized.pop();
+    } else {
+        new_normalized.pop();
+    }
+    if old_normalized != new_normalized {
+        return None;
+    }
+    let last_line = new.split(|&b| b == b'\n').count() - usize::from(new.ends_with(b"\n"));
+    u32::try_from(last_line).ok().filter(|&line| line > 0)
 }
 
 #[cfg(test)]
@@ -221,6 +261,61 @@ mod tests {
         changes = get_git_diff(&file).expect("multiple changes");
         assert_eq!(changes.get(&1), Some(&LineChange::RemovedAbove));
         assert_eq!(changes.get(&2), Some(&LineChange::Added));
+    }
+
+    #[test]
+    fn removing_trailing_newline_is_detected() {
+        let repo = setup_repo();
+        let file = create_and_track_file(&repo, "file.txt");
+
+        std::fs::write(&file, "file").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+        assert_eq!(changes.len(), 1);
+    }
+
+    #[test]
+    fn adding_trailing_newline_is_detected() {
+        let repo = setup_repo();
+        let file = repo.path().join("file.txt");
+        std::fs::write(&file, "line 1\nline 2").expect("can write file");
+        git(repo.path(), &["add", "file.txt"]);
+        git(repo.path(), &["commit", "-m", "initial"]);
+
+        std::fs::write(&file, "line 1\nline 2\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Modified));
+        assert_eq!(changes.len(), 1);
+    }
+
+    #[test]
+    fn trailing_crlf_newline_change_is_detected() {
+        let repo = setup_repo();
+        let file = repo.path().join("file.txt");
+        std::fs::write(&file, "line 1\r\nline 2\r\n").expect("can write file");
+        git(repo.path(), &["add", "file.txt"]);
+        git(repo.path(), &["commit", "-m", "initial"]);
+
+        std::fs::write(&file, "line 1\r\nline 2").expect("can write file");
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Modified));
+        assert_eq!(changes.len(), 1);
+
+        git(repo.path(), &["commit", "-am", "remove trailing newline"]);
+        std::fs::write(&file, "line 1\r\nline 2\r\n").expect("can write file");
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Modified));
+        assert_eq!(changes.len(), 1);
+    }
+
+    #[test]
+    fn unchanged_file_has_no_line_changes() {
+        let repo = setup_repo();
+        let file = create_and_track_file(&repo, "file.txt");
+
+        assert_eq!(get_git_diff(&file).expect("empty map").len(), 0);
     }
 
     #[test]
