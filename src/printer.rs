@@ -733,6 +733,9 @@ impl Printer for InteractivePrinter<'_> {
     }
 
     fn print_snip(&mut self, handle: &mut OutputHandle) -> Result<()> {
+        // The snip row separates two ranges, so blank lines on either side are
+        // not consecutive in the rendered output.
+        self.consecutive_empty_lines = 0;
         let panel = self.create_fake_panel(" ...");
         let panel_count = panel.chars().count();
 
