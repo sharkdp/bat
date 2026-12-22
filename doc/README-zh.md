@@ -375,7 +375,7 @@ scoop install bat
 
 ### 从源码编译
 
-如果你想要自己构建`bat`，那么你需要安装有高于1.74.0版本的 Rust。
+如果你想要自己构建`bat`，那么你需要 Rust 1.88.0 或更高版本。
 
 使用以下命令编译。
 
@@ -405,7 +405,7 @@ bat --list-themes | fzf --preview="bat --theme={} --color=always /path/to/file"
 
 - `ansi` 适应于大部分终端。它使用 3-bit 色彩：黑红绿黄蓝洋红靛青白。
 - `base16`专为 [base16](https://github.com/tinted-theming/home) 终端设计。它使用 4-bit 色彩（带有亮度的 3-bit 色彩）。根据 [base16 styling guidelines](https://github.com/tinted-theming/home/blob/main/styling.md) 制作。
-- `base16-25`专为 [base16-shell](https://github.com/tinted-theming/base16-shell) 设计。它把部分亮色替换为 8-bit 色彩。请不要直接使用该主题，除非你清楚你的256色终端是否使用 base16-shell。
+- `base16-256` 专为 [tinted-shell](https://github.com/tinted-theming/tinted-shell) 设计。它把某些亮色替换为 16 到 21 的 8-bit 色彩。**不要**仅仅因为你的终端支持 256 色就直接使用它，除非你在使用 tinted-shell。
 
 尽管这些主题具有诸多限制，但具有一些 truecolor 主题不具有的三个优点：
 
@@ -670,7 +670,7 @@ cargo install --path . --locked --force
 
 ## 许可证
 
-版权所有 (c) 2018-2021 [bat-developers](https://github.com/sharkdp/bat)。
+版权所有 (c) 2018-2025 [bat-developers](https://github.com/sharkdp/bat)。
 
 `bat` 可根据 MIT 许可证或 Apache 许可证 2.0 的条款使用，任选其一。
 
