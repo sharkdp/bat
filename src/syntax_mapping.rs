@@ -259,6 +259,21 @@ impl<'a> SyntaxMapping<'a> {
             }
         }
 
+        // Strip an ignored suffix before consulting builtin mappings, so a
+        // builtin rule matching the suffix (e.g. `*.conf` or `*.h`) cannot
+        // shadow the stripped file name. A stripped result is final: the
+        // ignored suffix must not be resurrected through a builtin rule.
+        if let Some(stripped_file_name) = file_name
+            .and_then(OsStr::to_str)
+            .and_then(|name| self.ignored_suffixes.strip_suffix(name))
+        {
+            let stripped_file_name = OsStr::new(stripped_file_name);
+            if Path::new(stripped_file_name).file_name().is_none() {
+                return self.get_syntax_for(stripped_file_name);
+            }
+            return self.get_syntax_for(path.with_file_name(stripped_file_name));
+        }
+
         // Fast-path builtin matching: evaluate exact names, extensions, and
         // literal paths directly, and prefilter complex globs before compiling
         // regex-backed `GlobMatcher`s.
@@ -310,16 +325,7 @@ impl<'a> SyntaxMapping<'a> {
             }
         }
 
-        // Try matching on the file name after removing an ignored suffix.
-        let file_name = file_name?;
-        self.ignored_suffixes
-            .try_with_stripped_suffix(file_name, |stripped_file_name| {
-                if Path::new(stripped_file_name).file_name().is_none() {
-                    return Ok(self.get_syntax_for(stripped_file_name));
-                }
-                Ok(self.get_syntax_for(path.with_file_name(stripped_file_name)))
-            })
-            .ok()?
+        None
     }
 
     pub fn insert_ignored_suffix(&mut self, suffix: &'a str) {
@@ -634,6 +640,25 @@ mod tests {
                 Some(MappingTarget::MapTo("backup"))
             );
         }
+    }
+
+    #[test]
+    fn ignored_suffix_is_stripped_before_builtin_mappings() {
+        for (suffix, path) in [
+            (".conf", "/path/to/data.json.conf"),
+            (".h", "/path/to/data.json.h"),
+        ] {
+            let mut map = SyntaxMapping::new();
+            map.insert_ignored_suffix(suffix);
+            assert_eq!(map.get_syntax_for(path), None, "{path}");
+        }
+
+        let mut map = SyntaxMapping::new();
+        map.insert_ignored_suffix(".custom");
+        assert_eq!(
+            map.get_syntax_for("/path/to/httpd.conf.custom"),
+            Some(MappingTarget::MapTo("Apache Conf"))
+        );
     }
 
     #[test]

@@ -7172,6 +7172,63 @@ fn ignored_suffix_enables_first_line_detection() {
 }
 
 #[test]
+fn ignored_suffix_is_stripped_before_builtin_mappings() {
+    // `.conf` has a builtin mapping to unknown and `.h` to C++. When the suffix
+    // is ignored, it must be stripped before builtin mappings are consulted, so
+    // the remaining `.json` decides the syntax exactly as if it were forced.
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let common = [
+        "--color=always",
+        "--paging=never",
+        "--style=plain",
+        "--theme=Monokai Extended",
+    ];
+
+    let stdout = |path: &Path, args: &[&str]| -> Vec<u8> {
+        bat()
+            .args(common)
+            .args(args)
+            .arg(path)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone()
+    };
+
+    for suffix in [".conf", ".h"] {
+        let path = tmp_dir.path().join(format!("data.json{suffix}"));
+        std::fs::write(&path, "{\"a\": 1, \"b\": \"hello\"}\n").expect("can write temporary file");
+
+        let forced_json = stdout(&path, &["--language=JSON"]);
+        let with_ignored_suffix = stdout(&path, &["--ignored-suffix", suffix]);
+        assert!(
+            forced_json.windows(2).any(|w| w == b"\x1b["),
+            "forced-JSON output should contain ANSI color codes"
+        );
+        assert_eq!(
+            with_ignored_suffix, forced_json,
+            "`--ignored-suffix {suffix}` should highlight data.json as JSON"
+        );
+    }
+
+    // After stripping the ignored `.h`, the `.sh` extension or the shebang
+    // first line selects bash instead of the builtin `*.h` -> C++ mapping.
+    for name in ["script.sh.h", "script.h"] {
+        let path = tmp_dir.path().join(name);
+        std::fs::write(&path, "#!/usr/bin/env bash\necho hello\n")
+            .expect("can write temporary file");
+
+        let forced_bash = stdout(&path, &["--language=bash"]);
+        let with_ignored_suffix = stdout(&path, &["--ignored-suffix", ".h"]);
+        assert_eq!(
+            with_ignored_suffix, forced_bash,
+            "`--ignored-suffix .h` should highlight {name} as bash"
+        );
+    }
+}
+
+#[test]
 fn show_all_tab_placeholder_is_bounded_by_the_terminal_width() {
     // `--tabs` accepts a u32. Expanding a tab used to reserve a placeholder of
     // that many columns, so a large value made bat abort with an allocation
