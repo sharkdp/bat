@@ -248,7 +248,7 @@ pub(crate) fn sanitize(line: &str) -> Cow<'_, str> {
 #[inline]
 fn is_sanitize_trigger(b: u8) -> bool {
     // C0 controls minus \t \n \f; DEL; UTF-8 leads with dangerous codepoints.
-    matches!(b, 0x00..=0x08 | 0x0B | 0x0D..=0x1F | 0x7F | 0xC2 | 0xD8 | 0xE2 | 0xEF)
+    matches!(b, 0x00..=0x08 | 0x0B | 0x0D..=0x1F | 0x7F | 0xC2 | 0xD8 | 0xE1 | 0xE2 | 0xEF | 0xF3)
 }
 
 /// Substitutes the byte/sequence at `bytes[i]` (or passes it through on
@@ -286,8 +286,24 @@ fn sanitize_at(
             buffer.push('\u{FFFD}');
             2
         }
+        // 0xEF 0xBF 0xB9..0xBB = U+FFF9..B (interlinear annotation controls).
+        0xEF if bytes.get(i + 1) == Some(&0xBF)
+            && matches!(bytes.get(i + 2), Some(0xB9..=0xBB)) =>
+        {
+            buffer.push('\u{FFFD}');
+            3
+        }
+        // 0xE1 0xA0 0x8E = U+180E (Mongolian vowel separator, zero-width).
+        0xE1 if bytes.get(i + 1) == Some(&0xA0) && bytes.get(i + 2) == Some(&0x8E) => {
+            buffer.push('\u{FFFD}');
+            3
+        }
+        0xF3 if is_tag_character(bytes, i) => {
+            buffer.push('\u{FFFD}');
+            4
+        }
         // False-alarm trigger: pass the full UTF-8 sequence through.
-        lead @ (0xC2 | 0xD8 | 0xE2 | 0xEF) => {
+        lead @ (0xC2 | 0xD8 | 0xE1 | 0xE2 | 0xEF | 0xF3) => {
             let n = utf8_len_from_lead(lead);
             buffer.push_str(&full[i..i + n]);
             n
@@ -299,6 +315,17 @@ fn sanitize_at(
     };
     *start = i + consumed;
     consumed
+}
+
+#[inline]
+fn is_tag_character(bytes: &[u8], i: usize) -> bool {
+    // U+E0001 (language tag) and U+E0020..U+E007F (tag characters). They mirror
+    // ASCII but are invisible, so they can hide text.
+    matches!(
+        (bytes.get(i + 1), bytes.get(i + 2), bytes.get(i + 3)),
+        (Some(0xA0), Some(0x80), Some(0x81 | 0xA0..=0xBF))
+            | (Some(0xA0), Some(0x81), Some(0x80..=0xBF))
+    )
 }
 
 #[inline]
@@ -544,6 +571,23 @@ fn test_sanitize_substitutes_every_general_punctuation_format_char() {
 }
 
 #[test]
+fn test_sanitize_substitutes_invisible_format_chars_outside_general_punctuation() {
+    let r = '\u{FFFD}';
+    for c in ['\u{180E}', '\u{E0001}']
+        .into_iter()
+        .chain('\u{FFF9}'..='\u{FFFB}')
+        .chain('\u{E0020}'..='\u{E007F}')
+    {
+        assert_eq!(
+            sanitize(&format!("a{c}b")),
+            format!("a{r}b"),
+            "U+{:04X} was not substituted",
+            c as u32
+        );
+    }
+}
+
+#[test]
 fn test_sanitize_preserves_arabic_sharing_the_alm_lead_byte() {
     // U+061C is reached via lead byte 0xD8, which also leads ordinary Arabic.
     assert_eq!(
@@ -568,6 +612,15 @@ fn test_sanitize_preserves_legitimate_bytes() {
     assert_eq!(sanitize("emoji 🎉 ☃"), "emoji 🎉 ☃");
     assert_eq!(sanitize("0xC2 lead: ÿ ñ ç"), "0xC2 lead: ÿ ñ ç");
     assert_eq!(sanitize("CJK 漢字 emoji 🦀"), "CJK 漢字 emoji 🦀");
+    // Neighbours of the format characters led by 0xE1, 0xEF and 0xF3.
+    for s in [
+        "Tiếng Việt",
+        "\u{180D}\u{180F}",
+        "\u{FFF8}\u{FFFC}\u{FFFD}",
+        "\u{E0000}\u{E0002}\u{E001F}\u{E0080}\u{E0100}",
+    ] {
+        assert_eq!(sanitize(s), s);
+    }
 }
 
 #[test]

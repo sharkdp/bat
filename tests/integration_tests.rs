@@ -6317,6 +6317,20 @@ fn sanitize_substitutes_zero_width() {
 }
 
 #[test]
+fn sanitize_substitutes_tag_characters() {
+    // Tag characters mirror ASCII but are invisible, so they can smuggle text.
+    bat()
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .arg("--sanitize=always")
+        .write_stdin("ok\u{E0072}\u{E006D}!")
+        .assert()
+        .success()
+        .stdout("ok\u{FFFD}\u{FFFD}!");
+}
+
+#[test]
 fn sanitize_preserves_form_feed_in_source() {
     // FF (U+000C) is used as a section separator in C source and Emacs Lisp.
     bat()
