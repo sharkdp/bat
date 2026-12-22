@@ -40,6 +40,7 @@
 - Apply the config file, `BAT_OPTS` and the option variables such as `BAT_STYLE` when the first argument is a file named `cache`, see #4247 (@ynaamane)
 - Reject relative bounds in the three-part `--line-range`/`--highlight-line` context syntax instead of parsing an inverted range, see #4229 (@passionworkeer)
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
+- Don't add blank lines when a line ends in an incomplete escape sequence, see #4308 (@yfeng1714)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 
