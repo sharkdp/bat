@@ -295,8 +295,9 @@ impl App {
                 if extra_plain || matches.get_flag("no-paging") {
                     PagingMode::Never
                 } else if inputs.iter().any(Input::is_stdin)
-                    // ignore stdin when --list-themes is used because in that case no input will be read anyways
+                    // ignore stdin when --list-themes/--list-languages is used because in that case no input will be read anyways
                     && !matches.get_flag("list-themes")
+                    && !matches.get_flag("list-languages")
                 {
                     // If we are reading from stdin, only enable paging if we write to an
                     // interactive terminal and if we do not *read* from an interactive
