@@ -31,6 +31,7 @@
 - Only use 24-bit colors in `--help` when `COLORTERM` is `truecolor` or `24bit`, like regular file output, see #4190 (@AresWei)
 - Highlight the right lines for `--highlight-line` ranges that count from the end of the file (`-N:`, `:-N`), see #4199 (@konaito)
 - Only color the `[bat error]` and `[bat warning]` prefixes when stderr is a terminal. Closes #4194, see #4195 (@konaito)
+- Avoid premature pager exits at end of file with `less` 670 through 678, see #4196 (@ShianMike)
 - Make a `--style` made only of `+`/`-` modifiers (e.g. `--style=-grid`) build on the default style when the output is not a terminal, instead of on `plain`, see #4232 (@alex00010)
 - Detect the syntax from the first line of UTF-16 input, such as a shebang or an XML declaration, see #4238 (@ynaamane)
 - Don't print a `--style=rule` separator before the first file when an empty file comes first, see #4240 (@kiingxo)
