@@ -2569,6 +2569,31 @@ fn env_var_bat_paging() {
 }
 
 #[test]
+fn empty_selection_env_vars_are_ignored() {
+    for key in ["BAT_STYLE", "BAT_TABS", "BAT_WIDTH", "BAT_PAGING"] {
+        bat()
+            .env(key, "")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn empty_bat_style_does_not_override_command_line_style() {
+    bat()
+        .env("BAT_STYLE", "")
+        .arg("--style=plain")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr("");
+}
+
+#[test]
 fn basic_set_terminal_title() {
     bat()
         .env("BAT_PAGER", "cat")
