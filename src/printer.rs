@@ -518,13 +518,15 @@ impl<'a> InteractivePrinter<'a> {
 
     /// Indices of the graphemes (counted over all regions of a line) where `--wrap=word`
     /// starts a new visual line. Whitespace at a break and at the start of the following
-    /// visual line is not printed.
+    /// visual line is not printed. The second value is the index from which overflowing
+    /// trailing whitespace is trimmed instead of wrapped.
     fn word_wrap_breaks(
         &self,
         regions: &[(syntect::highlighting::Style, &str)],
         max_width: usize,
-    ) -> Vec<usize> {
+    ) -> (Vec<usize>, Option<usize>) {
         let mut breaks = Vec::new();
+        let mut pending_ws_break: Option<usize> = None;
         let mut index = 0;
         let mut cursor_total = 0;
         let mut line_width = 0;
@@ -552,6 +554,11 @@ impl<'a> InteractivePrinter<'a> {
                         continue;
                     }
                     skip_whitespace = false;
+                    if !is_whitespace {
+                        if let Some(whitespace) = pending_ws_break.take() {
+                            breaks.push(whitespace);
+                        }
+                    }
                     // Break at the start of a whitespace run so none of it is left
                     // at the end of the preceding visual line.
                     let starts_whitespace_run = is_whitespace && !in_whitespace;
@@ -572,6 +579,16 @@ impl<'a> InteractivePrinter<'a> {
                     }
 
                     if line_width > max_width {
+                        if is_whitespace && last_whitespace.is_some() {
+                            // Trailing whitespace may have no following content; defer the
+                            // break until a non-whitespace grapheme proves it is needed.
+                            pending_ws_break = last_whitespace.take();
+                            line_width = 0;
+                            skip_whitespace = true;
+                            has_content = false;
+                            index += 1;
+                            continue;
+                        }
                         if let Some(whitespace) = last_whitespace.take() {
                             breaks.push(whitespace);
                             line_width = width_after_whitespace;
@@ -590,7 +607,8 @@ impl<'a> InteractivePrinter<'a> {
             }
         }
 
-        breaks
+        // A whitespace run that reaches the end of the line is trimmed, not wrapped.
+        (breaks, pending_ws_break)
     }
 
     fn has_printable_content(&self) -> bool {
@@ -987,13 +1005,12 @@ impl Printer for InteractivePrinter<'_> {
             let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word);
             // Word breaks are found over the whole line, because the whitespace to break
             // at can be in an earlier highlighted region or escape sequence chunk.
-            let mut word_breaks = if word_wrap {
+            let (word_breaks, trim_trailing_from) = if word_wrap {
                 self.word_wrap_breaks(&regions, cursor_max)
             } else {
-                Vec::new()
-            }
-            .into_iter()
-            .peekable();
+                (Vec::new(), None)
+            };
+            let mut word_breaks = word_breaks.into_iter().peekable();
             let mut grapheme_index = 0;
             let mut skip_whitespace = false;
 
@@ -1010,6 +1027,7 @@ impl Printer for InteractivePrinter<'_> {
 
                             // Fast path for printable ASCII that fits on the current line without wrapping.
                             if !skip_whitespace
+                                && trim_trailing_from.is_none()
                                 && text.len() <= max_width
                                 && word_breaks
                                     .peek()
@@ -1054,6 +1072,10 @@ impl Printer for InteractivePrinter<'_> {
                             let mut current_width = 0;
 
                             for grapheme in text.graphemes(true) {
+                                if trim_trailing_from.is_some_and(|t| grapheme_index >= t) {
+                                    grapheme_index += 1;
+                                    continue;
+                                }
                                 // calculate the displayed width for next character
                                 let cw = grapheme_width(grapheme);
 

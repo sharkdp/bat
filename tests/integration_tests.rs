@@ -6883,6 +6883,83 @@ fn word_wrap_keeps_leading_indentation_when_wrapping_at_word_boundaries() {
         .stdout("    hello world foo\nbar\n    hello world foo\nbar\n");
 }
 
+#[test]
+fn word_wrap_trims_overflowing_trailing_whitespace() {
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=5",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("abc   \n")
+        .assert()
+        .success()
+        .stdout("abc\n");
+
+    // A trailing tab that expands past the end of the line is trimmed the same way.
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=6",
+            "--tabs=8",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("abc\t\n")
+        .assert()
+        .success()
+        .stdout("abc\n");
+}
+
+#[test]
+fn word_wrap_trims_overflowing_trailing_whitespace_with_line_numbers_and_grid() {
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=20",
+            "--style=numbers,grid",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("hello world   \nnext\n")
+        .assert()
+        .success()
+        .stdout("─────┬──────────────\n   1 │ hello world\n   2 │ next\n─────┴──────────────\n");
+}
+
+#[test]
+fn word_wrap_keeps_trailing_whitespace_that_fits() {
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=10",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("abc   \n")
+        .assert()
+        .success()
+        .stdout("abc   \n");
+
+    // Trailing whitespace that fits on the continuation line is kept.
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=10",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("hello world   \n")
+        .assert()
+        .success()
+        .stdout("hello\nworld   \n");
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 fn setup_diff_test_repo() -> tempfile::TempDir {
