@@ -12,6 +12,7 @@
 
 ## Bugfixes
 
+- Make `--line-range`, `--highlight-line` and `--diff` select the right lines with `--unbuffered` when a line is read in several parts, e.g. because it is longer than the read buffer, see #XXXX (@Kizuna42)
 - Treat an empty `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` as unset instead of passing an empty option value that makes `bat` exit with an error, see #4295 (@lejeprince)
 - Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
 - Avoid an empty leading line when a character wider than the terminal line (e.g. a double-width character at `--terminal-width=1`) wraps with `--wrap=character` or `--wrap=word`, see #4272 (@BlueX888)
