@@ -12,6 +12,7 @@
 
 ## Bugfixes
 
+- Resolve `-p`/`-n`/`-b` style aliases in argument order and source precedence, and keep configured `--number` flags from leaking into piped `--decorations=auto` output, see #4273 (@BlueX888)
 - Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
 - Avoid an empty leading line when a character wider than the terminal line (e.g. a double-width character at `--terminal-width=1`) wraps with `--wrap=character` or `--wrap=word`, see #4272 (@BlueX888)
 - Bound tab expansion by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed without `-A`, see #4269 (@BlueX888)
