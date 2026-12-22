@@ -59,6 +59,15 @@ fn grapheme_width(grapheme: &str) -> usize {
     }
 }
 
+/// Whitespace at which `--wrap=word` may break. Non-breaking spaces
+/// (U+00A0, U+2007 and U+202F) are content: breaking there would split a
+/// no-break sequence, and dropping them at the break would delete characters.
+fn is_breakable_whitespace(grapheme: &str) -> bool {
+    grapheme.starts_with(|c: char| {
+        c.is_whitespace() && !matches!(c, '\u{00A0}' | '\u{2007}' | '\u{202F}')
+    })
+}
+
 /// Decodes an input line to text and drops a byte order mark on the first line.
 fn decode_line(
     content_type: Option<ContentType>,
@@ -545,7 +554,7 @@ impl<'a> InteractivePrinter<'a> {
                 let text = self.preprocess(text.trim_end_matches(['\r', '\n']), &mut cursor_total);
 
                 for grapheme in text.graphemes(true) {
-                    let is_whitespace = grapheme.starts_with(char::is_whitespace);
+                    let is_whitespace = is_breakable_whitespace(grapheme);
                     if skip_whitespace && is_whitespace {
                         in_whitespace = true;
                         index += 1;
@@ -1138,7 +1147,7 @@ impl Printer for InteractivePrinter<'_> {
                                 }
 
                                 if skip_whitespace {
-                                    if grapheme.starts_with(char::is_whitespace) {
+                                    if is_breakable_whitespace(grapheme) {
                                         continue;
                                     }
                                     skip_whitespace = false;

@@ -6883,6 +6883,77 @@ fn word_wrap_keeps_leading_indentation_when_wrapping_at_word_boundaries() {
         .stdout("    hello world foo\nbar\n    hello world foo\nbar\n");
 }
 
+#[test]
+fn word_wrap_preserves_non_breaking_spaces() {
+    for nbsp in ['\u{00A0}', '\u{2007}', '\u{202F}'] {
+        let word = format!("hello{nbsp}world");
+        for (width, expected) in [
+            (5, format!("hello\n{nbsp}worl\nd\n")),
+            (6, format!("hello{nbsp}\nworld\n")),
+            (7, format!("hello{nbsp}w\norld\n")),
+            (8, format!("hello{nbsp}wo\nrld\n")),
+            (11, format!("{word}\n")),
+        ] {
+            bat()
+                .arg("--wrap=word")
+                .arg("--terminal-width")
+                .arg(width.to_string())
+                .arg("--style=plain")
+                .arg("--decorations=always")
+                .arg("--color=never")
+                .write_stdin(format!("{word}\n"))
+                .assert()
+                .success()
+                .stdout(expected)
+                .stderr("");
+        }
+
+        bat()
+            .arg("--wrap=word")
+            .arg("--terminal-width=12")
+            .arg("--style=plain")
+            .arg("--decorations=always")
+            .arg("--color=never")
+            .write_stdin(format!("{word} foo\n"))
+            .assert()
+            .success()
+            .stdout(format!("{word}\nfoo\n"))
+            .stderr("");
+    }
+}
+
+#[test]
+fn word_wrap_regular_spaces_and_tabs_are_still_breakable() {
+    for width in [6, 7, 8] {
+        bat()
+            .arg("--wrap=word")
+            .arg("--terminal-width")
+            .arg(width.to_string())
+            .arg("--style=plain")
+            .arg("--decorations=always")
+            .arg("--color=never")
+            .write_stdin("hello world\n")
+            .assert()
+            .success()
+            .stdout("hello\nworld\n")
+            .stderr("");
+
+        bat()
+            .arg("--wrap=word")
+            .arg("--terminal-width")
+            .arg(width.to_string())
+            .arg("--tabs=4")
+            .arg("--style=plain")
+            .arg("--decorations=always")
+            .arg("--color=never")
+            .write_stdin("hello\tworld\n")
+            .assert()
+            .success()
+            .stdout("hello\nworld\n")
+            .stderr("");
+    }
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 fn setup_diff_test_repo() -> tempfile::TempDir {
