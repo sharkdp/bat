@@ -7104,6 +7104,97 @@ fn diff_skips_files_without_git_information() {
         .stdout("line 1\nline 2 modified\nline 3\nline 4 added\n");
 }
 
+#[cfg(target_vendor = "apple")]
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_detects_changes_to_decomposed_file_names() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let repo = dir.path();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("git command can run");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+
+    let nfd_name = "cafe\u{301}.txt";
+    let nfc_name = "caf\u{e9}.txt";
+
+    git(&["init"]);
+    git(&["config", "user.email", "test@test.com"]);
+    git(&["config", "user.name", "Test"]);
+    git(&["config", "core.precomposeunicode", "true"]);
+    std::fs::write(repo.join(nfd_name), "line 1\nline 2\nline 3\n").expect("can write file");
+    std::fs::write(repo.join("plain.txt"), "a\nb\nc\n").expect("can write plain file");
+    git(&["add", "."]);
+    git(&["commit", "-m", "initial"]);
+
+    // The file keeps its decomposed name on disk while Git stores the
+    // precomposed path in the index.
+    let index_paths = Command::new("git")
+        .args(["ls-files", "-z", "--", nfc_name])
+        .current_dir(repo)
+        .output()
+        .expect("git ls-files can run");
+    assert_eq!(
+        index_paths.stdout,
+        format!("{nfc_name}\0").into_bytes(),
+        "Git should store the precomposed path in the index"
+    );
+
+    std::fs::write(repo.join(nfd_name), "line 1\nline TWO\nline 3\n").expect("can write file");
+    std::fs::write(repo.join("plain.txt"), "a\nB\nc\n").expect("can write file");
+
+    for name in [nfc_name, nfd_name] {
+        bat()
+            .current_dir(repo)
+            .arg("--diff")
+            .arg("--color=never")
+            .arg("--decorations=always")
+            .arg("--style=changes")
+            .arg(name)
+            .assert()
+            .success()
+            .stdout("  line 1\n~ line TWO\n  line 3\n")
+            .stderr("");
+    }
+
+    bat()
+        .current_dir(repo)
+        .arg("--diff")
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("plain.txt")
+        .arg(nfd_name)
+        .assert()
+        .success()
+        .stdout(format!(
+            "File: plain.txt\na\nB\nc\n\nFile: {nfd_name}\nline 1\nline TWO\nline 3\n"
+        ))
+        .stderr("");
+
+    bat()
+        .current_dir(repo)
+        .arg("--color=never")
+        .arg("--decorations=always")
+        .arg("--style=numbers,changes")
+        .arg(nfd_name)
+        .assert()
+        .success()
+        .stdout("   1   line 1\n   2 ~ line TWO\n   3   line 3\n")
+        .stderr("");
+}
+
 #[test]
 fn tcl_shebang_detection_tclsh() {
     bat()
