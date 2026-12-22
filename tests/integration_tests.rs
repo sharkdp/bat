@@ -6635,6 +6635,53 @@ fn unbuffered_flag_is_accepted() {
 }
 
 #[test]
+#[cfg(unix)]
+fn unbuffered_flushes_partial_first_line() {
+    use nix::errno::Errno;
+    use nix::poll::{poll, PollFd, PollFlags};
+    use std::os::fd::AsFd;
+
+    // Force the interactive printer even though the test captures stdout.
+    let mut child = bat_raw_command()
+        .args([
+            "--unbuffered",
+            "--paging=never",
+            "--color=always",
+            "--theme=ansi",
+            "--language=txt",
+            "--style=plain",
+            "--wrap=never",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"starting").unwrap();
+
+    // Keep stdin open until bat has had a chance to print the partial line.
+    let mut fds = [PollFd::new(
+        child.stdout.as_ref().unwrap().as_fd(),
+        PollFlags::POLLIN,
+    )];
+    let ready = loop {
+        match poll(&mut fds, 5000u16) {
+            Err(Errno::EINTR) => continue,
+            result => break result.unwrap() > 0,
+        }
+    };
+    stdin.write_all(b" up\nnext\n").unwrap();
+    drop(stdin);
+    child
+        .wait_with_output()
+        .unwrap()
+        .assert()
+        .success()
+        .stdout("starting up\nnext\n");
+    assert!(ready, "bat waited for a newline before printing");
+}
+
+#[test]
 fn unbuffered_mode_disables_line_numbers() {
     // When --unbuffered is used, line numbers should be auto-disabled even if requested
     bat()
