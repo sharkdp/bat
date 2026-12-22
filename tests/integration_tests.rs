@@ -7267,3 +7267,34 @@ fn tabs_expansion_is_bounded_by_the_terminal_width() {
     let text = from_utf8(&output).expect("valid UTF-8");
     assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
 }
+
+#[cfg(unix)]
+#[test]
+fn bash_completion_offers_files_after_flags() {
+    // Stand in for the bash-completion helpers that the script relies on
+    let script = r#"
+        _init_completion() { prev=${COMP_WORDS[COMP_CWORD-1]}; cur=${COMP_WORDS[COMP_CWORD]}; split=false; }
+        _filedir() { COMPREPLY=(some-file); }
+        source "$1"
+        for flag in --no-paging --lessopen --quiet-empty; do
+            COMP_WORDS=(bat "$flag" "") COMP_CWORD=2 COMPREPLY=()
+            _bat bat "" "$flag"
+            echo "$flag ${COMPREPLY[*]}"
+        done
+    "#;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let completion = dir.path().join("bat.bash");
+    std::fs::write(
+        &completion,
+        include_str!("../assets/completions/bat.bash.in").replace("{{PROJECT_EXECUTABLE}}", "bat"),
+    )
+    .expect("can write completion script");
+
+    std::process::Command::new("bash")
+        .args(["-c", script, "bash"])
+        .arg(&completion)
+        .assert()
+        .success()
+        .stdout("--no-paging some-file\n--lessopen some-file\n--quiet-empty some-file\n");
+}
