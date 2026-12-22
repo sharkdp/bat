@@ -3395,6 +3395,38 @@ fn cache_malformed_metadata_ignored_with_no_custom_assets() {
         .stdout("hello world\n");
 }
 
+fn assert_help_works_with_cache_metadata(metadata: &str) {
+    let config_dir = tempdir().expect("can create temporary config directory");
+    let cache_dir = tempdir().expect("can create temporary cache directory");
+    std::fs::write(cache_dir.path().join("metadata.yaml"), metadata)
+        .expect("can write metadata.yaml");
+
+    for (arg, expected) in [
+        ("--help", "A cat(1) clone with syntax highlighting"),
+        ("-h", "A cat(1) clone with wings"),
+    ] {
+        bat_with_config()
+            .env("BAT_CONFIG_DIR", config_dir.path())
+            .env("BAT_CACHE_PATH", cache_dir.path())
+            .arg("--paging=never")
+            .arg(arg)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected))
+            .stderr("");
+    }
+}
+
+#[test]
+fn help_works_with_incompatible_cache_metadata() {
+    assert_help_works_with_cache_metadata("bat_version: \"0.0.0\"\n");
+}
+
+#[test]
+fn help_works_with_malformed_cache_metadata() {
+    assert_help_works_with_cache_metadata("bat_version: [\n");
+}
+
 #[test]
 fn utf16() {
     // The output will be converted to UTF-8 with the leading UTF-16

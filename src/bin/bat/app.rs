@@ -143,6 +143,7 @@ impl App {
         use crate::assets::assets_from_cache_or_binary;
         use crate::directories::PROJECT_DIRS;
         use bat::{
+            assets::HighlightingAssets,
             config::Config,
             controller::Controller,
             input::Input,
@@ -171,7 +172,10 @@ impl App {
 
         let cache_dir = PROJECT_DIRS.cache_dir();
         let config_dir = PROJECT_DIRS.config_dir();
-        let assets = assets_from_cache_or_binary(use_custom_assets, config_dir, cache_dir)?;
+        // Help should still be available if the custom asset cache is incompatible
+        // or unreadable; fall back to the integrated assets.
+        let assets = assets_from_cache_or_binary(use_custom_assets, config_dir, cache_dir)
+            .unwrap_or_else(|_| HighlightingAssets::from_binary());
         Controller::new(&help_config, &assets)
             .run(inputs, None)
             .ok();
