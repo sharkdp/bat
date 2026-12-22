@@ -5192,6 +5192,25 @@ fn ansi_sgr_emitted_when_wrapped() {
 // Ensure that a simple ANSI sequence passthrough is emitted properly on wrapped lines.
 // This also helps ensure that escape sequences are counted as part of the visible characters when wrapping.
 #[test]
+fn incomplete_escape_sequence_at_line_end_adds_no_blank_lines() {
+    for sequence in ["\x1B", "\x1B[", "\x1B(", "\x1B]0;title", "\x1B]8;;url"] {
+        for wrap in ["character", "word", "never"] {
+            let input = format!("one{sequence}\ntwo\nthree\n");
+            bat()
+                .arg("--style=numbers")
+                .arg("--color=never")
+                .arg("--decorations=always")
+                .arg("--terminal-width=40")
+                .arg(format!("--wrap={wrap}"))
+                .write_stdin(input)
+                .assert()
+                .success()
+                .stdout(format!("   1 one{sequence}\n   2 two\n   3 three\n"));
+        }
+    }
+}
+
+#[test]
 fn ansi_hyperlink_emitted_when_wrapped() {
     bat()
         .arg("--paging=never")
