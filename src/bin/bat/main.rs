@@ -456,7 +456,7 @@ fn run() -> Result<bool> {
                 // No arguments provided to cache subcommand - show help
                 let mut cmd = clap_app::build_app(true);
                 if let Some(cache_cmd) = cmd.find_subcommand_mut("cache") {
-                    print!("{}", cache_cmd.render_help());
+                    write!(io::stdout(), "{}", cache_cmd.render_help())?;
                 }
                 Ok(true)
             }

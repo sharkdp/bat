@@ -196,6 +196,7 @@ impl Printer for SimplePrinter<'_> {
                 let line = replace_nonprintable(
                     line_buffer,
                     self.config.tab_width,
+                    self.config.term_width,
                     self.config.nonprintable_notation,
                 );
                 write!(handle, "{line}")?;
@@ -503,7 +504,12 @@ impl<'a> InteractivePrinter<'a> {
 
     fn preprocess<'b>(&self, text: &'b str, cursor: &mut usize) -> Cow<'b, str> {
         if self.config.tab_width > 0 {
-            return expand_tabs(text, self.config.tab_width, cursor);
+            return expand_tabs(
+                text,
+                self.config.tab_width,
+                self.config.term_width.max(1),
+                cursor,
+            );
         }
 
         *cursor += text.len();
@@ -526,6 +532,10 @@ impl<'a> InteractivePrinter<'a> {
         let mut width_after_whitespace = 0;
         let mut graphemes_after_whitespace = 0;
         let mut skip_whitespace = false;
+        let mut in_whitespace = false;
+        // Whether a non-whitespace grapheme has been seen on the current visual line.
+        // Whitespace before any content is indentation, not a break point.
+        let mut has_content = false;
 
         for &(_, region) in regions {
             for chunk in EscapeSequenceIterator::new(region) {
@@ -537,18 +547,26 @@ impl<'a> InteractivePrinter<'a> {
                 for grapheme in text.graphemes(true) {
                     let is_whitespace = grapheme.starts_with(char::is_whitespace);
                     if skip_whitespace && is_whitespace {
+                        in_whitespace = true;
                         index += 1;
                         continue;
                     }
                     skip_whitespace = false;
+                    // Break at the start of a whitespace run so none of it is left
+                    // at the end of the preceding visual line.
+                    let starts_whitespace_run = is_whitespace && !in_whitespace;
+                    in_whitespace = is_whitespace;
 
                     let cw = grapheme_width(grapheme);
                     line_width += cw;
                     if is_whitespace {
-                        last_whitespace = Some(index);
+                        if starts_whitespace_run && has_content {
+                            last_whitespace = Some(index);
+                        }
                         width_after_whitespace = 0;
                         graphemes_after_whitespace = 0;
                     } else {
+                        has_content = true;
                         width_after_whitespace += cw;
                         graphemes_after_whitespace += 1;
                     }
@@ -558,11 +576,13 @@ impl<'a> InteractivePrinter<'a> {
                             breaks.push(whitespace);
                             line_width = width_after_whitespace;
                             skip_whitespace = graphemes_after_whitespace == 0;
+                            has_content = graphemes_after_whitespace > 0;
                         }
                         // No whitespace to break at, or a wide grapheme still does not fit.
                         if line_width > max_width {
                             breaks.push(index);
                             line_width = cw;
+                            has_content = !is_whitespace;
                         }
                     }
                     index += 1;
@@ -571,6 +591,14 @@ impl<'a> InteractivePrinter<'a> {
         }
 
         breaks
+    }
+
+    fn has_printable_content(&self) -> bool {
+        self.content_type.is_some_and(|c| {
+            c.is_text()
+                || self.config.show_nonprintable
+                || matches!(self.config.binary, BinaryBehavior::AsText)
+        })
     }
 }
 
@@ -681,10 +709,7 @@ impl Printer for InteractivePrinter<'_> {
             })?;
 
         if self.config.style_components.grid() {
-            if self.content_type.is_some_and(|c| c.is_text())
-                || self.config.show_nonprintable
-                || matches!(self.config.binary, BinaryBehavior::AsText)
-            {
+            if self.has_printable_content() {
                 self.print_horizontal_line(handle, '┼')?;
             } else {
                 self.print_horizontal_line(handle, '┴')?;
@@ -700,11 +725,7 @@ impl Printer for InteractivePrinter<'_> {
             return Ok(());
         }
 
-        if self.config.style_components.grid()
-            && (self.content_type.is_some_and(|c| c.is_text())
-                || self.config.show_nonprintable
-                || matches!(self.config.binary, BinaryBehavior::AsText))
-        {
+        if self.config.style_components.grid() && self.has_printable_content() {
             self.print_horizontal_line(handle, '┴')
         } else {
             Ok(())
@@ -777,6 +798,7 @@ impl Printer for InteractivePrinter<'_> {
             replace_nonprintable(
                 line_buffer,
                 self.config.tab_width,
+                self.config.term_width,
                 self.config.nonprintable_notation,
             )
             .into()
@@ -1067,37 +1089,45 @@ impl Printer for InteractivePrinter<'_> {
                                         }
                                     }
 
-                                    // It wraps.
+                                    // It wraps. When the visual line is still empty and
+                                    // the grapheme itself is wider than the line (e.g. a
+                                    // double-width character at --terminal-width=1), skip
+                                    // the empty line that would otherwise be emitted first.
+                                    // Other empty-line wraps are unchanged.
                                     let wrap_prefix = panel_wrap.as_deref().unwrap();
-                                    if self.ansi_style.is_empty() {
-                                        write!(
-                                            handle,
-                                            "{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &line_buf,
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
-                                            wrap_prefix
-                                        )?;
-                                    } else {
-                                        write!(
-                                            handle,
-                                            "{}{}\n{}",
-                                            as_terminal_escaped(
-                                                style,
-                                                &format!("{}{line_buf}", self.ansi_style),
-                                                self.config.true_color,
-                                                self.config.colored_output,
-                                                self.config.use_italic_text,
-                                                background_color
-                                            ),
-                                            self.ansi_style.to_reset_sequence(),
-                                            wrap_prefix
-                                        )?;
+                                    let skip_empty_wrap =
+                                        line_buf.is_empty() && cursor == 0 && cw > max_width;
+                                    if !skip_empty_wrap {
+                                        if self.ansi_style.is_empty() {
+                                            write!(
+                                                handle,
+                                                "{}\n{}",
+                                                as_terminal_escaped(
+                                                    style,
+                                                    &line_buf,
+                                                    self.config.true_color,
+                                                    self.config.colored_output,
+                                                    self.config.use_italic_text,
+                                                    background_color
+                                                ),
+                                                wrap_prefix
+                                            )?;
+                                        } else {
+                                            write!(
+                                                handle,
+                                                "{}{}\n{}",
+                                                as_terminal_escaped(
+                                                    style,
+                                                    &format!("{}{line_buf}", self.ansi_style),
+                                                    self.config.true_color,
+                                                    self.config.colored_output,
+                                                    self.config.use_italic_text,
+                                                    background_color
+                                                ),
+                                                self.ansi_style.to_reset_sequence(),
+                                                wrap_prefix
+                                            )?;
+                                        }
                                     }
 
                                     cursor = 0;
