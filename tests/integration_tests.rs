@@ -1997,6 +1997,21 @@ fn tabs_8() {
 }
 
 #[test]
+fn tabs_8_uses_terminal_columns_for_unicode() {
+    bat()
+        .arg("--tabs=8")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .arg("--paging=never")
+        .write_stdin("界\tX\n")
+        .assert()
+        .success()
+        .stdout("界      X\n")
+        .stderr("");
+}
+
+#[test]
 fn tabs_4_env_overrides_config() {
     bat_with_config()
         .env("BAT_CONFIG_PATH", "bat-tabs.conf")
@@ -4201,6 +4216,21 @@ fn filename_stdin() {
         .success()
         .stdout("File: foo\n")
         .stderr("");
+}
+
+#[test]
+fn filename_multiple_stdin_err() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=header")
+        .arg("--file-name=foo")
+        .arg("--file-name=bar")
+        .write_stdin("stdin\n")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Must be one file name per input type.",
+        ));
 }
 
 #[test]

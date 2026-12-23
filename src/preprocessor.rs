@@ -1,5 +1,8 @@
 use std::borrow::Cow;
 
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
 use crate::{
     nonprintable_notation::NonprintableNotation,
     vscreen::{has_ansi_introducer, EscapeSequenceOffsets, EscapeSequenceOffsetsIterator},
@@ -7,6 +10,23 @@ use crate::{
 
 const SPACES: &str = "                                                                ";
 const BOX_DASHES: &str = "────────────────────────────────────────────────────────────────";
+
+// Control characters are rendered in caret notation, which occupies two columns.
+fn char_width(c: char) -> usize {
+    c.width().unwrap_or(if c.is_control() { 2 } else { 0 })
+}
+
+pub(crate) fn grapheme_width(grapheme: &str) -> usize {
+    if grapheme.chars().any(char::is_control) {
+        grapheme.chars().map(char_width).sum()
+    } else {
+        grapheme.width()
+    }
+}
+
+fn display_width(text: &str) -> usize {
+    text.graphemes(true).map(grapheme_width).sum()
+}
 
 #[inline]
 fn push_repeated_spaces(buf: &mut String, mut count: usize) {
@@ -37,7 +57,7 @@ pub(crate) fn expand_tabs<'a>(
 ) -> Cow<'a, str> {
     if !has_ansi_introducer(line) {
         if !line.as_bytes().contains(&b'\t') {
-            *cursor += line.len();
+            *cursor += display_width(line);
             return Cow::Borrowed(line);
         }
 
@@ -45,7 +65,7 @@ pub(crate) fn expand_tabs<'a>(
         let mut rest = line;
         while let Some(index) = rest.find('\t') {
             if index > 0 {
-                *cursor += index;
+                *cursor += display_width(&rest[..index]);
                 buffer.push_str(&rest[..index]);
             }
             let spaces = (width - (*cursor % width)).min(max_spaces);
@@ -53,7 +73,7 @@ pub(crate) fn expand_tabs<'a>(
             push_repeated_spaces(&mut buffer, spaces);
             rest = &rest[index + 1..];
         }
-        *cursor += rest.len();
+        *cursor += display_width(rest);
         buffer.push_str(rest);
         return Cow::Owned(buffer);
     }
@@ -67,7 +87,7 @@ pub(crate) fn expand_tabs<'a>(
                 while let Some(index) = text.find('\t') {
                     // Add previous text.
                     if index > 0 {
-                        *cursor += index;
+                        *cursor += display_width(&text[..index]);
                         buffer.push_str(&text[0..index]);
                     }
 
@@ -80,7 +100,7 @@ pub(crate) fn expand_tabs<'a>(
                     text = &text[index + 1..text.len()];
                 }
 
-                *cursor += text.len();
+                *cursor += display_width(text);
                 buffer.push_str(text);
             }
             _ => {
