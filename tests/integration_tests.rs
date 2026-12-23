@@ -3636,6 +3636,36 @@ fn utf16be_first_line_not_merged_with_second() {
         .stdout("   1 hello world\n   2 this is a test\n");
 }
 
+#[test]
+fn show_all_utf16_breaks_only_after_the_line_terminator() {
+    // '上' is U+4E0A, so one of its two bytes looks like a newline
+    for (little_endian, expected) in [
+        (true, "   1 \\xFF\\xFE␊Na␀␊␀\n   2 b␀␊␀\n"),
+        (false, "   1 \\xFE\\xFFN␊␀a␀␊\n   2 ␀b␀␊\n"),
+    ] {
+        let input: Vec<u8> = "\u{feff}上a\nb\n"
+            .encode_utf16()
+            .flat_map(|unit| {
+                if little_endian {
+                    unit.to_le_bytes()
+                } else {
+                    unit.to_be_bytes()
+                }
+            })
+            .collect();
+
+        bat()
+            .arg("--show-all")
+            .arg("--decorations=always")
+            .arg("--style=numbers")
+            .arg("--color=never")
+            .write_stdin(input)
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
 // Regression test for https://github.com/sharkdp/bat/issues/1922
 #[test]
 fn bom_not_stripped_in_loop_through_mode() {

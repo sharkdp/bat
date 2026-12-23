@@ -161,13 +161,10 @@ pub fn replace_nonprintable(
                             output.push('┤');
                         }
                     }
-                    b'\n' => {
-                        output.push_str(match nonprintable_notation {
-                            NonprintableNotation::Caret => "^J\x0A",
-                            NonprintableNotation::Unicode => "␊\x0A",
-                        });
-                        line_idx = 0;
-                    }
+                    b'\n' => output.push_str(match nonprintable_notation {
+                        NonprintableNotation::Caret => "^J",
+                        NonprintableNotation::Unicode => "␊",
+                    }),
                     0x00..=0x1F => match nonprintable_notation {
                         NonprintableNotation::Caret => {
                             output.push('^');
@@ -197,6 +194,13 @@ pub fn replace_nonprintable(
             output.push(HEX[(bad >> 4) as usize] as char);
             output.push(HEX[(bad & 0x0F) as usize] as char);
         }
+    }
+
+    // The input is a single line, so only its terminator breaks the line. UTF-16LE input
+    // has a NUL byte after the terminating `\n`, and the `\n` byte can also be one half of
+    // another UTF-16 character.
+    if input.ends_with(b"\n") || input.ends_with(b"\n\0") {
+        output.push('\n');
     }
 
     output
