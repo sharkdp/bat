@@ -38,6 +38,8 @@ pub struct HighlightingAssets {
     serialized_syntax_set: SerializedSyntaxSet,
 
     theme_set_cell: OnceCell<LazyThemeSet>,
+    /// Only loaded if the fallback theme is missing from the theme set above
+    integrated_theme_set_cell: OnceCell<LazyThemeSet>,
     fallback_theme: Option<&'static str>,
 }
 
@@ -72,6 +74,7 @@ impl HighlightingAssets {
             syntax_set_cell: OnceCell::new(),
             serialized_syntax_set,
             theme_set_cell,
+            integrated_theme_set_cell: OnceCell::new(),
             fallback_theme: None,
         }
     }
@@ -214,11 +217,17 @@ impl HighlightingAssets {
                         crate::preprocessor::sanitize_for_terminal(theme)
                     )
                 }
+                let fallback_theme = self
+                    .fallback_theme
+                    .unwrap_or_else(|| default_theme(ColorScheme::Dark));
                 self.get_theme_set()
-                    .get(
-                        self.fallback_theme
-                            .unwrap_or_else(|| default_theme(ColorScheme::Dark)),
-                    )
+                    .get(fallback_theme)
+                    .or_else(|| {
+                        // A cache built with `--blank` does not contain the integrated themes
+                        self.integrated_theme_set_cell
+                            .get_or_init(get_integrated_themeset)
+                            .get(fallback_theme)
+                    })
                     .expect("something is very wrong if the default theme is missing")
             }
         }
