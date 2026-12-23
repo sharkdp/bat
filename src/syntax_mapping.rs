@@ -409,6 +409,30 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_ruby_tool_files() {
+        let map = SyntaxMapping::new();
+
+        for file in [
+            "Dangerfile",
+            "Gymfile",
+            "Matchfile",
+            "Pluginfile",
+            "Precheckfile",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(format!("/path/to/{file}")),
+                Some(MappingTarget::MapTo("Ruby")),
+                "{file} should map to Ruby"
+            );
+        }
+        // the Podfile itself is Ruby, but its lockfile is YAML
+        assert_eq!(
+            map.get_syntax_for("/path/to/Podfile.lock"),
+            Some(MappingTarget::MapTo("YAML"))
+        );
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
