@@ -58,7 +58,6 @@
 [38;2;166;226;46mDecide on present for Mom[0m[38;2;255;255;255m due:2022-01-01 pri:1[0m
 
 
-
 [38;2;166;226;46mUnspecified[0m
 
 [38;2;117;113;94m//[0m[38;2;117;113;94m/ Delayed tasks with WAIT keyword ///[0m
