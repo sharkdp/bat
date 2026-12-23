@@ -5985,6 +5985,26 @@ fn do_not_use_lessopen_if_overridden() {
 #[cfg(unix)]
 #[cfg(feature = "lessopen")]
 #[test]
+fn lessopen_feature_works_with_busybox_less() {
+    let less = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/busybox/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
 fn lessopen_validity() {
     bat()
         .env("LESSOPEN", "|echo File is test.txt")
