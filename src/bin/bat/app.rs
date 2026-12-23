@@ -97,15 +97,13 @@ impl App {
 
             let paging_mode = Self::paging_mode_from_matches(&matches, interactive_output, &[]);
 
-            let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
-                Some("always") => true,
-                Some("never") => false,
-                // auto: use color if interactive, unless NO_COLOR is set
-                _ => {
-                    interactive_output
-                        && (!env_no_color() || matches.get_flag("force-colorization"))
-                }
-            };
+            let use_color = matches.get_flag("force-colorization")
+                || match matches.get_one::<String>("color").map(|s| s.as_str()) {
+                    Some("always") => true,
+                    Some("never") => false,
+                    // auto: use color if interactive, unless NO_COLOR is set
+                    _ => interactive_output && !env_no_color(),
+                };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
             let theme_options = Self::theme_options_from_matches(&matches);

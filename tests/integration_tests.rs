@@ -1450,6 +1450,18 @@ fn help_with_color_never() {
 }
 
 #[test]
+fn help_with_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
+}
+
+#[test]
 #[serial]
 fn help_does_not_use_pager_when_piped() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
