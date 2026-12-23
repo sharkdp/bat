@@ -9,6 +9,7 @@
 - Map `/etc/default/grub` to shell syntax highlighting, see #4223 (@NieZhuZhu)
 - Map `pylintrc`, `.bandit`, `.pydocstyle` and `.pydocstylerc` to INI syntax highlighting, see #4239 (@ChinesePrince07)
 - Map Lazarus program files (`*.lpr`) to Pascal syntax highlighting, see #4245 (@Catalyst-733)
+- Map Xcode and Swift files to JSON (`.xcstrings`, `.xctestplan`, `.storekit`, `Package.resolved`, `.swift-format`), YAML (`.tbd`, `.apinotes`) and Swift (`.swiftinterface`) syntax highlighting, see #4322 (@7GMA)
 
 ## Bugfixes
 

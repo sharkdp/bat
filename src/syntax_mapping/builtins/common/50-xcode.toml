@@ -1,0 +1,5 @@
+# String catalogs, test plans and StoreKit configurations are written as JSON,
+# the text-based stubs (.tbd) and API notes of an SDK as YAML
+[mappings]
+"JSON" = ["*.xcstrings", "*.xctestplan", "*.storekit"]
+"YAML" = ["*.tbd", "*.apinotes"]
