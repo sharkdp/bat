@@ -209,7 +209,13 @@ impl App {
         {
             // Skip the config file and env vars
             let args = wild::args_os().collect::<Vec<_>>();
-            return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
+
+            match clap_app::build_app(interactive_output).try_get_matches_from(args) {
+                Ok(matches) => return Ok(matches),
+                Err(err) => {
+                    err.exit();
+                }
+            }
         }
 
         // Check if help was requested - help should read the config file but be
