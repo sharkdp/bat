@@ -409,6 +409,24 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_js_linter_configs_to_yaml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/.markdownlintrc",
+            "/path/to/.stylelintrc",
+            "/path/to/.commitlintrc",
+            "/path/to/.lintstagedrc",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("YAML")),
+                "{path} should map to YAML"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
