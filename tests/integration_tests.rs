@@ -2594,6 +2594,32 @@ fn empty_bat_style_does_not_override_command_line_style() {
 }
 
 #[test]
+fn empty_theme_env_vars_do_not_override_the_config_file() {
+    let config_dir = tempdir().expect("can create temporary directory");
+    let config_path = config_dir.path().join("config");
+
+    for (key, config) in [
+        ("BAT_THEME", "--theme=GitHub"),
+        ("BAT_THEME_DARK", "--theme=dark\n--theme-dark=GitHub"),
+        ("BAT_THEME_LIGHT", "--theme=light\n--theme-light=GitHub"),
+    ] {
+        std::fs::write(&config_path, config).expect("can write config file");
+        let highlight = |empty_var: Option<&str>| {
+            let mut cmd = bat_with_config();
+            cmd.env("BAT_CONFIG_PATH", &config_path)
+                .args(["--color=always", "--style=plain", "--language=rust"])
+                .write_stdin("fn main() {}\n");
+            if let Some(var) = empty_var {
+                cmd.env(var, "");
+            }
+            let output = cmd.assert().success().get_output().stdout.clone();
+            String::from_utf8(output).expect("output is valid utf-8")
+        };
+        assert_eq!(highlight(Some(key)), highlight(None), "{key}");
+    }
+}
+
+#[test]
 fn basic_set_terminal_title() {
     bat()
         .env("BAT_PAGER", "cat")
