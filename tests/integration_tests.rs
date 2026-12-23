@@ -1546,6 +1546,45 @@ fn help_uses_pager_on_terminal() {
 
 #[cfg(unix)]
 #[test]
+fn builtin_pager_shows_files_after_an_error() {
+    // The pager does not draw anything in a terminal without a size
+    let size = nix::pty::Winsize {
+        ws_row: 24,
+        ws_col: 80,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let OpenptyResult { master, slave } = openpty(&size, None).unwrap();
+    let mut master = File::from(master);
+    let slave = File::from(slave);
+    let mut child = bat_raw_command()
+        // A fixed theme, because detecting the color scheme queries the terminal.
+        .args(["--pager=builtin", "--paging=always", "--theme=ansi"])
+        .args(["test.txt", "no_such_file", "single-line.txt"])
+        .env("TERM", "xterm-256color")
+        .stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(slave)
+        .spawn()
+        .unwrap();
+
+    let expected = ["hello world", "'no_such_file'", "Single Line"];
+    let start = Instant::now();
+    let mut output = String::new();
+    while !expected.iter().all(|text| output.contains(text)) && start.elapsed() < CHILD_WAIT_TIMEOUT
+    {
+        output.push_str(&String::from_utf8_lossy(&read_pty_output(&mut master)));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    for text in expected {
+        assert!(output.contains(text), "missing {text:?}: {output:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn help_respects_no_color_on_terminal() {
     for help in ["-h", "--help"] {
         for (args, no_color, colored) in [
