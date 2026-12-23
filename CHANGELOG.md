@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- pr_farmer: fix_gitattributes, see #4211 (@Abyandzk)
 
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
