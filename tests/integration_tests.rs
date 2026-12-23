@@ -5960,6 +5960,22 @@ fn lessopen_and_lessclose_stdin_piped() {
         .stdout("lessclose: - -\n");
 }
 
+#[cfg(unix)] // Uses a shell command that is only available on Unix-like systems
+#[cfg(feature = "lessopen")]
+#[test]
+fn lessopen_stdin_command_does_not_read_everything() {
+    // More than fits into a pipe, so that `head` exits before bat has written all of it
+    let input = "line\n".repeat(100_000);
+    bat()
+        // Need a %s for $LESSOPEN to be valid
+        .env("LESSOPEN", "|-head -n 2; : %s")
+        .arg("--lessopen")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout("line\nline\n");
+}
+
 #[cfg(unix)] // Expected output assumed that tests are run on a Unix-like system
 #[cfg(feature = "lessopen")]
 #[test]

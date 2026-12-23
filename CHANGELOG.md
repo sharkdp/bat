@@ -12,6 +12,7 @@
 
 ## Bugfixes
 
+- Show the output of a `$LESSOPEN` command that exits before it has read all of stdin, such as `head`, instead of the original input (`lessopen` feature), see #4336 (@arturict)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
 - Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)
