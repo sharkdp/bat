@@ -703,6 +703,12 @@ For `less` 530 or newer, it should work out of the box.
 The `-S`/`--chop-long-lines` option is added when `bat`'s `-S`/`--chop-long-lines` option is used. This tells `less`
 to truncate any lines larger than the terminal width.
 
+To jump to a line in a single file by its original line number, use `bat -n -S file.txt`.
+For example, type `1000G` in `less` to go to line 1000. The pager counts lines in
+`bat`'s output, including the file header and any extra lines created by wrapping.
+`-n` keeps just the line numbers alongside the text, and `-S` prevents wrapping.
+Use the left and right arrow keys to scroll horizontally.
+
 ### Indentation
 
 `bat` expands tabs to 4 spaces by itself, not relying on the pager. To change this, simply add the
