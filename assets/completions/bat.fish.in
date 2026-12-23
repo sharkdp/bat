@@ -168,7 +168,7 @@ complete -c $bat -l diff-context -x -d "Show N context lines around Git changes"
 
 complete -c $bat -l generate-config-file -f -d "Generates a default configuration file" -n __fish_is_first_arg
 
-complete -c $bat -l file-name -x -d "Specify the display name" -n __bat_no_excl_args
+complete -c $bat -l file-name -r -d "Specify the display name" -n __bat_no_excl_args
 
 complete -c $bat -s f -l force-colorization -d "Force color and decorations" -n __bat_no_excl_args
 
@@ -184,7 +184,7 @@ complete -c $bat -l italic-text -x -a "$italic_text_opts" -d "When to use italic
 
 complete -c $bat -s l -l language -x -k -a "(__bat_complete_list_languages)" -d "Set the syntax highlighting language" -n __bat_no_excl_args
 
-complete -c $bat -l lessopen -d "Enable the $LESSOPEN preprocessor" -n __fish_is_first_arg
+complete -c $bat -l lessopen -d 'Enable the $LESSOPEN preprocessor' -n __fish_is_first_arg
 
 complete -c $bat -s r -l line-range -x -d "Only print lines [M]:[N] (either optional)" -n __bat_no_excl_args
 
@@ -198,7 +198,7 @@ complete -c $bat -l no-config -d "Do not use the configuration file"
 
 complete -c $bat -l no-custom-assets -d "Do not load custom assets"
 
-complete -c $bat -l no-lessopen -d "Disable the $LESSOPEN preprocessor if enabled (overrides --lessopen)"
+complete -c $bat -l no-lessopen -d 'Disable the $LESSOPEN preprocessor if enabled (overrides --lessopen)'
 
 complete -c $bat -l nonprintable-notation -x -a "unicode caret" -d "Set notation for non-printable characters" -n __bat_no_excl_args
 
