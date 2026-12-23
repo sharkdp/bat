@@ -3,6 +3,7 @@
 ## Features
 
 - Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
+- Map `.xsl`, `.wsdl`, `.atom`, `.gpx`, `.kml`, `.xlf` and `.xliff` to XML syntax highlighting, see #4327 (@LianSihan)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
