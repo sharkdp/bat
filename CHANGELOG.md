@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add a `highlight-indicator` style component for text markers beside highlighted lines, see #3940 (@Matei02355)
 
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
