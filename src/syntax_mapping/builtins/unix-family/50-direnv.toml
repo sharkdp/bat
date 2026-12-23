@@ -1,0 +1,4 @@
+# direnv loads .envrc and .direnvrc in a bash subshell
+# https://direnv.net/man/direnv-stdlib.1.html
+[mappings]
+"Bourne Again Shell (bash)" = [".envrc", ".direnvrc"]
