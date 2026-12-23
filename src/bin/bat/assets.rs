@@ -10,10 +10,13 @@ use bat::assets_metadata::AssetsMetadata;
 use bat::error::*;
 
 pub fn clear_assets(cache_dir: &Path) -> Result<()> {
-    clear_asset(cache_dir.join("themes.bin"), "theme set cache")?;
-    clear_asset(cache_dir.join("syntaxes.bin"), "syntax set cache")?;
-    clear_asset(cache_dir.join("metadata.yaml"), "metadata file")?;
-    Ok(())
+    // Try to remove every file before reporting the first failure
+    let results = [
+        clear_asset(cache_dir.join("themes.bin"), "theme set cache"),
+        clear_asset(cache_dir.join("syntaxes.bin"), "syntax set cache"),
+        clear_asset(cache_dir.join("metadata.yaml"), "metadata file"),
+    ];
+    results.into_iter().collect()
 }
 
 pub fn assets_from_cache_or_binary(
@@ -54,10 +57,8 @@ fn clear_asset(path: PathBuf, description: &str) -> Result<()> {
             writeln!(io::stdout(), "skipped (not present)")?;
         }
         Err(err) => {
-            writeln!(
-                io::stdout(),
-                "could not remove the cache file {path:?}: {err}"
-            )?;
+            writeln!(io::stdout(), "failed")?;
+            return Err(format!("could not remove the cache file {path:?}: {err}").into());
         }
         Ok(_) => writeln!(io::stdout(), "okay")?,
     }
