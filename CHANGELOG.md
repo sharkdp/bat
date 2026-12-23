@@ -43,6 +43,7 @@
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
+- Ignore the config file when completing themes and languages in bash. With `--color=always` in the config file, completing `--theme` offered lines of the theme preview and ran `bat cache --build`, see #4316 (@Blackholetheepiccoder)
 
 ## Other
 
