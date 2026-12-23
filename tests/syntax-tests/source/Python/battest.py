@@ -16,7 +16,7 @@ h2 = 4  # this is a comment
 class Hello:
     def __init__(self, x):
         self.name = x
-        
+
     def selfprint(self):
         print("hello my name is ", self.name)
 
@@ -28,7 +28,7 @@ class Decorators:
     @classmethod
     def decoratorsTest(self):
         pass
-    
+
 H1 = Hello("john")
 H1.selfprint()
 H1.testprint()

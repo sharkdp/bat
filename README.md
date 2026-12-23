@@ -235,8 +235,8 @@ This way, you can keep on using `cp --help`, but get colorized help pages.
 > ```
 > The `--` before the abbreviation name is required because `--help` and `-h` start with dashes, which would otherwise be interpreted as flags to `abbr` itself.
 
-Be aware that in some cases, `-h` may not be a shorthand of `--help` (for example with `ls`). In cases where you need to use `-h` 
-as a command argument you can prepend `\` to the argument (eg. `ls \-h`) to escape the aliasing defined above. 
+Be aware that in some cases, `-h` may not be a shorthand of `--help` (for example with `ls`). In cases where you need to use `-h`
+as a command argument you can prepend `\` to the argument (eg. `ls \-h`) to escape the aliasing defined above.
 
 Please report any issues with the help syntax in [this repository](https://github.com/victor-gp/cmd-help-sublime-syntax).
 
@@ -617,7 +617,7 @@ bat cache --build
 
 Finally, use `bat --list-themes` to check if the new themes are available.
 > [!NOTE]
-> `bat` uses the name of the `.tmTheme` file for the theme's name. 
+> `bat` uses the name of the `.tmTheme` file for the theme's name.
 
 ### Adding or changing file type associations
 

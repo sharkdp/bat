@@ -1,4 +1,4 @@
-The `org.varlink.certification.varlink` file has been added from https://github.com/varlink/rust under the following licenses: 
+The `org.varlink.certification.varlink` file has been added from https://github.com/varlink/rust under the following licenses:
 
 ```text
                                  Apache License
