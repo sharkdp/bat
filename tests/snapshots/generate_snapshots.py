@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
 import itertools
-import subprocess
 import pathlib
 import shutil
-from typing import Iterable
+import subprocess
+from collections.abc import Iterable
 
 
 def generate_snapshots():
@@ -20,16 +20,16 @@ def generate_snapshots():
 
 
 def generate_style_snapshot(style):
-    generate_snapshot(style.replace(",", "_"), ["--style={}".format(style)])
+    generate_snapshot(style.replace(",", "_"), [f"--style={style}"])
 
 
 def generate_snapshot(name: str, arguments: Iterable[str]):
-    output_file = "output/{name}.snapshot.txt".format(name=name)
+    output_file = f"output/{name}.snapshot.txt"
     command = [
         "cargo", "run", "--", "--paging=never", "--color=never",
         "--decorations=always", *arguments, "sample.rs"
     ]
-    print("generating snapshot for {}".format(name))
+    print(f"generating snapshot for {name}")
     with open(output_file, "w") as f:
         subprocess.call(command, stdout=f)
 
