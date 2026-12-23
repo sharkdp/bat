@@ -6005,6 +6005,31 @@ fn lessopen_feature_works_with_busybox_less() {
 #[cfg(unix)]
 #[cfg(feature = "lessopen")]
 #[test]
+fn no_warning_about_invalid_lessopen_if_preprocessor_is_disabled() {
+    for lessopen in ["", "|echo File is test.txt"] {
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("--lessopen")
+            .arg("--no-lessopen")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
 fn lessopen_validity() {
     bat()
         .env("LESSOPEN", "|echo File is test.txt")
