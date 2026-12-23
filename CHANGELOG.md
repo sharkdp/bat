@@ -47,6 +47,7 @@
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 
 ## Other
+- Modify the non-printable introduction section in the README-zh.md file. See #3523 (@wm-uniontech)
 
 - Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
