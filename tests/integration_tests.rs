@@ -1450,6 +1450,18 @@ fn help_with_color_never() {
 }
 
 #[test]
+fn help_with_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
+}
+
+#[test]
 #[serial]
 fn help_does_not_use_pager_when_piped() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
@@ -5968,6 +5980,51 @@ fn do_not_use_lessopen_if_overridden() {
         .assert()
         .success()
         .stdout("hello world\n");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn lessopen_feature_works_with_busybox_less() {
+    let less = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/busybox/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn no_warning_about_invalid_lessopen_if_preprocessor_is_disabled() {
+    for lessopen in ["", "|echo File is test.txt"] {
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("--lessopen")
+            .arg("--no-lessopen")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
 }
 
 #[cfg(unix)]
