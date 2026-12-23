@@ -52,13 +52,29 @@ fn build_theme_set(
 
     let theme_dir = source_dir.join("themes");
     if theme_dir.exists() {
-        let res = theme_set.add_from_folder(&theme_dir);
-        if let Err(err) = res {
-            writeln!(
+        match ThemeSet::discover_theme_paths(&theme_dir) {
+            Ok(paths) => {
+                for path in paths {
+                    // Skip only the themes that cannot be loaded, not the ones after them
+                    match (ThemeSet::get_theme(&path), path.file_stem()) {
+                        (Ok(theme), Some(name)) => {
+                            let name = name.to_string_lossy().into_owned();
+                            theme_set.themes.insert(name, theme);
+                        }
+                        (Err(err), _) => writeln!(
+                            progress,
+                            "Failed to load theme '{}' (reason: '{err}')",
+                            path.to_string_lossy(),
+                        )?,
+                        (Ok(_), None) => {}
+                    }
+                }
+            }
+            Err(err) => writeln!(
                 progress,
                 "Failed to load one or more themes from '{}' (reason: '{err}')",
                 theme_dir.to_string_lossy(),
-            )?;
+            )?,
         }
     } else {
         writeln!(
