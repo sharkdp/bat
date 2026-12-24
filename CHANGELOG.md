@@ -58,6 +58,7 @@
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
 - Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
 - CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
+- Reserve the escaped string size in `as_terminal_escaped`, see #4337 (@g4lb)
 
 ## Syntaxes
 
