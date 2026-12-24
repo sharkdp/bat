@@ -32,7 +32,11 @@ impl Controller<'_> {
             config,
             assets,
             #[cfg(feature = "lessopen")]
-            preprocessor: LessOpenPreprocessor::new().ok(),
+            preprocessor: if config.use_lessopen {
+                LessOpenPreprocessor::new().ok()
+            } else {
+                None
+            },
         }
     }
 
@@ -157,10 +161,8 @@ impl Controller<'_> {
         let mut opened_input = {
             #[cfg(feature = "lessopen")]
             match self.preprocessor {
-                Some(ref preprocessor) if self.config.use_lessopen => {
-                    preprocessor.open(input, stdin, stdout_identifier)?
-                }
-                _ => input.open(stdin, stdout_identifier)?,
+                Some(ref preprocessor) => preprocessor.open(input, stdin, stdout_identifier)?,
+                None => input.open(stdin, stdout_identifier)?,
             }
 
             #[cfg(not(feature = "lessopen"))]
@@ -215,8 +217,9 @@ impl Controller<'_> {
             )?)
         };
 
-        // `--quiet-empty` prints nothing at all for an empty input.
-        let skipped = self.config.quiet_empty && opened_input.reader.content_type.is_none();
+        // An empty input prints nothing at all with `--quiet-empty`, or when there is no header.
+        let skipped = opened_input.reader.content_type.is_none()
+            && (self.config.quiet_empty || !self.config.style_components.header());
 
         self.print_file(
             &mut *printer,

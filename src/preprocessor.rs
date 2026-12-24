@@ -27,8 +27,14 @@ fn push_repeated_dashes(buf: &mut String, mut count: usize) {
     }
 }
 
-/// Expand tabs like an ANSI-enabled expand(1).
-pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -> Cow<'a, str> {
+/// Expand tabs like an ANSI-enabled expand(1), emitting at most `max_spaces`
+/// spaces per tab so a huge `--tabs` value cannot allocate unbounded output.
+pub(crate) fn expand_tabs<'a>(
+    line: &'a str,
+    width: usize,
+    max_spaces: usize,
+    cursor: &mut usize,
+) -> Cow<'a, str> {
     if !has_ansi_introducer(line) {
         if !line.as_bytes().contains(&b'\t') {
             *cursor += line.len();
@@ -42,7 +48,7 @@ pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -
                 *cursor += index;
                 buffer.push_str(&rest[..index]);
             }
-            let spaces = width - (*cursor % width);
+            let spaces = (width - (*cursor % width)).min(max_spaces);
             *cursor += spaces;
             push_repeated_spaces(&mut buffer, spaces);
             rest = &rest[index + 1..];
@@ -66,7 +72,7 @@ pub(crate) fn expand_tabs<'a>(line: &'a str, width: usize, cursor: &mut usize) -
                     }
 
                     // Add tab.
-                    let spaces = width - (*cursor % width);
+                    let spaces = (width - (*cursor % width)).min(max_spaces);
                     *cursor += spaces;
                     push_repeated_spaces(&mut buffer, spaces);
 
@@ -105,12 +111,17 @@ fn try_parse_utf8_char(input: &[u8]) -> Option<(char, usize)> {
 pub fn replace_nonprintable(
     input: &[u8],
     tab_width: usize,
+    terminal_width: usize,
     nonprintable_notation: NonprintableNotation,
 ) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut output = String::with_capacity(input.len() + input.len() / 8);
 
     let tab_width = if tab_width == 0 { 4 } else { tab_width };
+    // A tab placeholder can never be wider than the terminal, so a huge `--tabs`
+    // value must not allocate a placeholder of that width. Without this bound,
+    // `--tabs=4000000000` made bat reserve gigabytes for a single tab.
+    let max_placeholder_width = terminal_width.max(1);
     let mut line_idx = 0;
 
     for chunk in input.utf8_chunks() {
@@ -139,7 +150,8 @@ pub fn replace_nonprintable(
                 match b {
                     b' ' => output.push('·'),
                     b'\t' => {
-                        let tab_stop = tab_width - ((line_idx - 1) % tab_width);
+                        let tab_stop =
+                            (tab_width - ((line_idx - 1) % tab_width)).min(max_placeholder_width);
                         line_idx = 0;
                         if tab_stop == 1 {
                             output.push('↹');
@@ -629,4 +641,61 @@ fn test_sanitize_for_terminal_idempotent_on_sanitized() {
     assert_eq!(sanitize_for_terminal(&clean), clean);
     assert!(!clean.contains('\x1b'));
     assert!(!clean.contains('\x07'));
+}
+
+#[test]
+fn test_replace_nonprintable_tab_placeholder() {
+    // The placeholder fills the columns up to the next tab stop.
+    assert_eq!(
+        replace_nonprintable(b"a\tb", 4, 80, NonprintableNotation::Unicode),
+        "a\u{251c}\u{2500}\u{2524}b"
+    );
+    // A tab stop that is one column wide has its own symbol.
+    assert_eq!(
+        replace_nonprintable(b"a\tb", 2, 80, NonprintableNotation::Unicode),
+        "a\u{21b9}b"
+    );
+    // A tab at a column that is a multiple of the tab width spans the full width.
+    assert_eq!(
+        replace_nonprintable(b"abcd\te", 4, 80, NonprintableNotation::Unicode),
+        "abcd\u{251c}\u{2500}\u{2500}\u{2524}e"
+    );
+}
+
+#[test]
+fn test_replace_nonprintable_tab_placeholder_is_bounded_by_terminal_width() {
+    // `--tabs` accepts a u32, so a placeholder must not be able to reserve
+    // gigabytes for a single tab. It can never be wider than the terminal.
+    let output = replace_nonprintable(b"a\tb", 4_000_000_000, 80, NonprintableNotation::Unicode);
+    assert_eq!(output.chars().count(), 1 + 80 + 1);
+    assert!(output.starts_with("a\u{251c}"), "unexpected: {output:?}");
+    assert!(output.ends_with("\u{2524}b"), "unexpected: {output:?}");
+
+    // A terminal width of zero must not turn into an empty placeholder either.
+    let output = replace_nonprintable(b"a\tb", 4, 0, NonprintableNotation::Unicode);
+    assert_eq!(output, "a\u{21b9}b");
+}
+
+#[test]
+fn test_expand_tabs_is_bounded_by_max_spaces() {
+    // Tab stops are unchanged when the tab width is below the bound.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("a\tb", 4, 80, &mut cursor), "a   b");
+    assert_eq!(cursor, 5);
+
+    // A huge tab width must not expand a single tab beyond `max_spaces`,
+    // in both the plain and the ANSI-aware path.
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("a\tb", 4_000_000_000, 80, &mut cursor),
+        format!("a{}b", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
+
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("\x1b[31ma\tb\x1b[0m", 4_000_000_000, 80, &mut cursor),
+        format!("\x1b[31ma{}b\x1b[0m", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
 }

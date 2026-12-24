@@ -7,11 +7,12 @@ version: '2.0'
 github:
   controls:
     githubActionMustComeFromAuthorizedSources:
-      # Keep the curated default list and trust the toolchain, release
-      # and winget actions this repo already uses on top of it.
+      # Keep the curated default list and trust the toolchain, cache,
+      # release and winget actions used by these workflows on top of it.
       includePlumberDefaults: true
       trustedGithubActions:
         - dtolnay/rust-toolchain
+        - Swatinem/rust-cache
         - softprops/action-gh-release
         - vedantmgoyal9/winget-releaser
         # Called by winget-releaser's own action, not by these workflows.

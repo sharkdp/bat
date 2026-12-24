@@ -100,7 +100,7 @@ bat f - g  # выводит 'f', потом stdin, а потом 'g'.
 Вы можете также использовать опцию `--line-range`, чтобы уменьшить время загрузки для больших файлов:
 
 ```bash
-fzf --preview "bat --color=always --style=numbers --line-range=:500 {}"
+fzf --preview "bat --color=always --number --line-range=:500 {}"
 ```
 
 Больше деталей смотрите в [`README` программы `fzf`](https://github.com/junegunn/fzf#preview-window).
