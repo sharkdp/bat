@@ -78,5 +78,8 @@ pub fn as_terminal_escaped(
     };
 
     style.background = background_color.and_then(|c| to_ansi_color(c, true_color));
-    style.paint(text).to_string()
+    use std::fmt::Write as _;
+    let mut escaped = String::with_capacity(text.len() + 32);
+    let _ = write!(escaped, "{}", style.paint(text));
+    escaped
 }
