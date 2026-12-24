@@ -821,6 +821,99 @@ fn wide_char_at_terminal_width_one_with_background_does_not_panic() {
 }
 
 #[test]
+fn wide_char_at_terminal_width_one_does_not_emit_a_leading_blank_line() {
+    for wrap in ["character", "word"] {
+        for (input, expected) in [
+            ("界\n", "界\n"),
+            ("界界\n", "界\n界\n"),
+            ("a界b\n", "a\n界\nb\n"),
+            ("👩\u{200d}💻x\n", "👩\u{200d}💻\nx\n"),
+        ] {
+            bat()
+                .args([
+                    "--wrap",
+                    wrap,
+                    "--terminal-width=1",
+                    "--style=plain",
+                    "--decorations=always",
+                    "--color=never",
+                ])
+                .write_stdin(input)
+                .assert()
+                .success()
+                .stdout(expected)
+                .stderr("");
+        }
+    }
+}
+
+#[test]
+fn word_wrap_at_terminal_width_one_does_not_emit_a_blank_line_after_a_wrap() {
+    bat()
+        .args([
+            "--wrap=word",
+            "--terminal-width=1",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("a 界\n")
+        .assert()
+        .success()
+        .stdout("a\n界\n")
+        .stderr("");
+}
+
+#[test]
+fn wide_char_wrap_layout_at_normal_width_and_with_line_numbers_is_unchanged() {
+    for wrap in ["character", "word"] {
+        bat()
+            .args([
+                "--wrap",
+                wrap,
+                "--terminal-width=2",
+                "--style=plain",
+                "--decorations=always",
+                "--color=never",
+            ])
+            .write_stdin("界\n")
+            .assert()
+            .success()
+            .stdout("界\n")
+            .stderr("");
+
+        bat()
+            .args([
+                "--wrap",
+                wrap,
+                "--terminal-width=1",
+                "--style=plain",
+                "--decorations=always",
+                "--color=never",
+            ])
+            .write_stdin("ab\n")
+            .assert()
+            .success()
+            .stdout("a\nb\n")
+            .stderr("");
+    }
+
+    bat()
+        .args([
+            "--wrap=character",
+            "--terminal-width=10",
+            "--style=numbers",
+            "--decorations=always",
+            "--color=never",
+        ])
+        .write_stdin("界界界\nabc\n")
+        .assert()
+        .success()
+        .stdout("   1 界界\n     界\n   2 abc\n")
+        .stderr("");
+}
+
+#[test]
 fn line_range_multiple_with_context() {
     bat()
         .arg("multiline.txt")
@@ -1354,6 +1447,18 @@ fn help_with_color_never() {
         .success()
         .stdout(predicate::str::contains("\x1B[").not())
         .stdout(predicate::str::contains("Usage:"));
+}
+
+#[test]
+fn help_with_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
 }
 
 #[test]
@@ -2125,6 +2230,30 @@ fn pager_windows_absolute_path() {
         .stdout(predicate::str::contains("pager-output\n").normalize());
 }
 
+#[cfg(windows)]
+#[test]
+fn pager_windows_path_with_apostrophe() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let pager_dir = tmp_dir.path().join("O'Neil");
+    std::fs::create_dir(&pager_dir).expect("can create pager directory");
+    let pager = pager_dir.join("echo.bat");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("mocked-pagers")
+            .join("echo.bat"),
+        &pager,
+    )
+    .expect("can copy mocked pager");
+    bat()
+        .env("BAT_PAGER", format!("{} pager-output", pager.display()))
+        .arg("--paging=always")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("pager-output\n").normalize());
+}
+
 #[test]
 fn pager_disable() {
     bat()
@@ -2464,6 +2593,31 @@ fn env_var_bat_paging() {
             .success()
             .stdout(predicate::str::contains("pager-output\n").normalize());
     });
+}
+
+#[test]
+fn empty_selection_env_vars_are_ignored() {
+    for key in ["BAT_STYLE", "BAT_TABS", "BAT_WIDTH", "BAT_PAGING"] {
+        bat()
+            .env(key, "")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn empty_bat_style_does_not_override_command_line_style() {
+    bat()
+        .env("BAT_STYLE", "")
+        .arg("--style=plain")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr("");
 }
 
 #[test]
@@ -2808,6 +2962,134 @@ fn diagnostic_works_with_invalid_config() {
         .assert()
         .success()
         .stdout(predicate::str::contains("#### Software version"));
+}
+
+fn info_flags_command(tmp_dir: &Path) -> assert_cmd::Command {
+    let mut command = bat_with_config();
+    command
+        .current_dir(tmp_dir)
+        .env("BAT_CONFIG_PATH", tmp_dir.join("config"))
+        .env("BAT_CONFIG_DIR", tmp_dir)
+        .env("BAT_CACHE_PATH", tmp_dir.join("cache"));
+    command
+}
+
+fn assert_info_flags_work(tmp_dir: &Path, envs: &[(&str, &str)]) {
+    let config = tmp_dir.join("config");
+    let cases = [
+        (vec!["--config-file"], config.display().to_string()),
+        (vec!["--config-dir"], tmp_dir.display().to_string()),
+        (
+            vec!["--cache-dir"],
+            tmp_dir.join("cache").display().to_string(),
+        ),
+        (vec!["--acknowledgements"], "bat-developers".to_string()),
+        (vec!["--diagnostic"], "#### Software version".to_string()),
+        (
+            vec!["--generate-config-file"],
+            "A config file already exists at:".to_string(),
+        ),
+    ];
+    #[cfg(feature = "application")]
+    let cases = cases
+        .into_iter()
+        .chain([(vec!["--completion", "bash"], "_bat".to_string())]);
+
+    for (args, expected) in cases {
+        let mut command = info_flags_command(tmp_dir);
+        command.envs(envs.iter().copied());
+        command.args(&args);
+        if args.first() == Some(&"--generate-config-file") {
+            command.write_stdin("n\n");
+        }
+        command
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected))
+            .stderr("");
+    }
+}
+
+#[test]
+fn info_flags_work_with_invalid_config() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+
+    for config_content in [
+        "--definitely-not-an-option\n",
+        "--theme='\n",
+        "--line-range=abc\n",
+    ] {
+        std::fs::write(&config, config_content).expect("can write config file");
+        assert_info_flags_work(tmp_dir.path(), &[]);
+    }
+}
+
+#[test]
+fn help_and_info_flags_work_with_invalid_option_env() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+    std::fs::write(&config, "").expect("can write config file");
+
+    for env in [
+        ("BAT_STYLE", "bogus"),
+        ("BAT_TABS", "bogus"),
+        ("BAT_WIDTH", "bogus"),
+        ("BAT_PAGING", "bogus"),
+        ("BAT_OPTS", "--definitely-not-an-option"),
+        ("BAT_OPTS", "--theme='"),
+    ] {
+        for (arg, expected) in [
+            ("--help", "A cat(1) clone with syntax highlighting"),
+            ("-h", "A cat(1) clone with wings"),
+        ] {
+            info_flags_command(tmp_dir.path())
+                .env(env.0, env.1)
+                .arg(arg)
+                .assert()
+                .success()
+                .stdout(predicate::str::contains(expected))
+                .stderr("");
+        }
+        assert_info_flags_work(tmp_dir.path(), &[env]);
+    }
+}
+
+#[test]
+fn no_config_still_applies_option_env_vars() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config = tmp_dir.path().join("config");
+    std::fs::write(&config, "--definitely-not-an-option\n").expect("can write config file");
+
+    // --no-config skips the invalid config file, but BAT_* options still apply
+    bat_with_config()
+        .current_dir(tmp_dir.path())
+        .env("BAT_CONFIG_PATH", &config)
+        .env("BAT_STYLE", "header")
+        .args([
+            "--no-config",
+            "--decorations=always",
+            "--color=never",
+            "--paging=never",
+            "--file-name=test.txt",
+        ])
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stdout("File: test.txt\nhello\n")
+        .stderr("");
+
+    // An invalid BAT_* option is still rejected for normal output with --no-config
+    bat_with_config()
+        .current_dir(tmp_dir.path())
+        .env("BAT_CONFIG_PATH", &config)
+        .env("BAT_STYLE", "bogus")
+        .args(["--no-config", "--color=never", "--paging=never"])
+        .write_stdin("hello\n")
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(predicate::str::contains("Unknown style 'bogus'"));
 }
 
 #[test]
@@ -5718,6 +6000,51 @@ fn do_not_use_lessopen_if_overridden() {
 #[cfg(unix)]
 #[cfg(feature = "lessopen")]
 #[test]
+fn lessopen_feature_works_with_busybox_less() {
+    let less = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/busybox/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn no_warning_about_invalid_lessopen_if_preprocessor_is_disabled() {
+    for lessopen in ["", "|echo File is test.txt"] {
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("--lessopen")
+            .arg("--no-lessopen")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
 fn lessopen_validity() {
     bat()
         .env("LESSOPEN", "|echo File is test.txt")
@@ -6227,6 +6554,20 @@ fn style_components_will_merge_with_env_var() {
         .stderr("");
 }
 
+// Tests that a style made only of modifiers builds on the default style, even when not writing to a terminal.
+#[test]
+fn style_modifiers_build_on_default_style_when_piped() {
+    bat()
+        .arg("--style=-grid")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("test")
+        .assert()
+        .success()
+        .stdout("     STDIN\n   1 test\n")
+        .stderr("");
+}
+
 // Test for https://github.com/sharkdp/bat/issues/3526
 #[test]
 fn plain_with_sized_terminal_width() {
@@ -6312,6 +6653,41 @@ fn quiet_empty_keeps_padding_between_printed_files() {
         .assert()
         .success()
         .stdout("File: test.txt\nhello world\n\nFile: single-line.txt\nSingle Line\n")
+        .stderr("");
+}
+
+#[test]
+fn no_rule_before_first_printed_file_after_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout("Single Line\n")
+        .stderr("");
+}
+
+#[test]
+fn rule_between_printed_files_around_empty_file() {
+    bat()
+        .arg("--decorations=always")
+        .arg("--style=rule")
+        .arg("--terminal-width=80")
+        .arg("test.txt")
+        .arg("empty.txt")
+        .arg("single-line.txt")
+        .assert()
+        .success()
+        .stdout(
+            "\
+hello world
+────────────────────────────────────────────────────────────────────────────────
+Single Line
+",
+        )
         .stderr("");
 }
 
@@ -6559,6 +6935,49 @@ fn word_wrap_breaks_a_wide_word_that_does_not_fit_after_the_whitespace() {
         .assert()
         .success()
         .stdout("a\n\u{65e5}\u{672c}\n\u{8a9e}\n");
+}
+
+#[test]
+fn word_wrap_keeps_leading_indentation_before_a_wide_first_word() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=20")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("        someLongIdentifierValue\n")
+        .assert()
+        .success()
+        .stdout("        someLongIden\ntifierValue\n");
+}
+
+#[test]
+fn word_wrap_keeps_leading_indentation_with_line_numbers() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=24")
+        .arg("--style=numbers")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("line one\n        someLongIdentifierValue\nline three\n")
+        .assert()
+        .success()
+        .stdout("   1 line one\n   2         someLongIde\n     ntifierValue\n   3 line three\n");
+}
+
+#[test]
+fn word_wrap_keeps_leading_indentation_when_wrapping_at_word_boundaries() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--terminal-width=20")
+        .arg("--tabs=4")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("    hello world foo bar\n\thello world foo bar\n")
+        .assert()
+        .success()
+        .stdout("    hello world foo\nbar\n    hello world foo\nbar\n");
 }
 
 #[cfg(unix)]
@@ -6887,4 +7306,36 @@ fn show_all_tab_placeholder_respects_tabs_option() {
         .assert()
         .success()
         .stdout("a\u{251c}\u{2500}\u{2524}b\u{240a}\n");
+}
+
+#[test]
+fn tabs_expansion_is_bounded_by_the_terminal_width() {
+    // `--tabs` accepts a u32. Without `-A`, a tab was expanded to the full
+    // value, so a large `--tabs` value made bat allocate gigabytes for a
+    // single tab and get OOM-killed.
+    let output = bat()
+        .args([
+            "--tabs=10000000",
+            "--terminal-width=80",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+            "--wrap=never",
+            "--paging=never",
+        ])
+        .write_stdin("a\tb\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    assert!(
+        output.len() < 1000,
+        "a single tab expanded to {} bytes",
+        output.len()
+    );
+    // The tab is capped at the terminal width: 'a', 80 spaces, 'b'.
+    let text = from_utf8(&output).expect("valid UTF-8");
+    assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
 }

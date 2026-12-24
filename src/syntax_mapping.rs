@@ -390,6 +390,25 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_msbuild_projects_to_xml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/app.fsproj",
+            "/path/to/app.vcxproj",
+            "/path/to/app.vcxproj.filters",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("XML")),
+                "{path} should map to XML"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/app.filters"), None);
+        assert_eq!(map.get_syntax_for("/path/to/app.vcxproj.other"), None);
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
@@ -413,6 +432,32 @@ mod tests {
         assert_eq!(map.get_syntax_for("/etc/default/GRUB"), None);
         assert_eq!(map.get_syntax_for("/some/prefix/etc/default/grub"), None);
         assert_eq!(map.get_syntax_for("/tmp/grub"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn builtin_mapping_for_openssh_administrators_authorized_keys() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            r"C:\ProgramData\ssh\administrators_authorized_keys",
+            r"c:\programdata\SSH\Administrators_Authorized_Keys",
+            r"\\?\C:\ProgramData\ssh\administrators_authorized_keys",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Authorized Keys")),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            map.get_syntax_for(r"D:\ProgramData\ssh\administrators_authorized_keys"),
+            None
+        );
+        assert_eq!(
+            map.get_syntax_for(r"C:\Users\me\administrators_authorized_keys"),
+            None
+        );
     }
 
     #[test]
