@@ -169,6 +169,14 @@ impl Controller<'_> {
             input.open(stdin, stdout_identifier)?
         };
         opened_input.reader.unbuffered = self.config.unbuffered;
+
+        // Validate an explicit language before diff filtering or printer selection.
+        let explicit_syntax = self
+            .config
+            .language
+            .map(|language| self.assets.get_syntax_by_token(language))
+            .transpose()?;
+
         #[cfg(feature = "git")]
         let line_changes = if self.config.visible_lines.diff_mode()
             || (!self.config.loop_through && self.config.style_components.changes())
@@ -198,20 +206,13 @@ impl Controller<'_> {
         };
 
         let mut printer: Box<dyn Printer> = if self.config.loop_through {
-            if self.config.language.is_some() {
-                self.assets.get_syntax(
-                    self.config.language,
-                    self.config.fallback_syntax,
-                    &mut opened_input,
-                    &self.config.syntax_mapping,
-                )?;
-            }
             Box::new(SimplePrinter::new(self.config))
         } else {
             Box::new(InteractivePrinter::new(
                 self.config,
                 self.assets,
                 &mut opened_input,
+                explicit_syntax,
                 #[cfg(feature = "git")]
                 &line_changes,
             )?)

@@ -190,6 +190,49 @@ fn known_map_syntax_still_applies() {
 }
 
 #[test]
+fn decorated_output_rejects_unknown_syntax_without_color() {
+    for (color, option, file) in [
+        ("never", "--language=InvalidSyntax", "test.txt"),
+        ("auto", "--language=InvalidSyntax", "test.txt"),
+        ("never", "--language=InvalidSyntax", "test.binary"),
+        ("never", "--map-syntax=*.txt:InvalidSyntax", "test.txt"),
+    ] {
+        bat()
+            .args(["--color", color, "--decorations=always", option, file])
+            .assert()
+            .code(1)
+            .stdout("")
+            .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+    }
+}
+
+#[test]
+fn decorated_output_accepts_known_language_without_color() {
+    for language in ["rs", "Plain Text"] {
+        bat()
+            .args(["--color=never", "--decorations=always", "--style=numbers"])
+            .args(["-l", language])
+            .write_stdin("fn main() {}\n")
+            .assert()
+            .success()
+            .stdout("   1 fn main() {}\n")
+            .stderr("");
+    }
+}
+
+#[cfg(feature = "git")]
+#[test]
+fn diff_rejects_unknown_language_for_skipped_input() {
+    bat()
+        .args(["--color=never", "--diff", "--language=InvalidSyntax"])
+        .write_stdin("foo\n")
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("unknown syntax: 'InvalidSyntax'"));
+}
+
+#[test]
 fn piped_output_rejects_unknown_language() {
     bat()
         .arg("--language=InvalidSyntax")
