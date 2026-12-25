@@ -89,7 +89,11 @@ impl<'a> PrettyPrinter<'a> {
         I: IntoIterator<Item = P>,
         P: AsRef<Path>,
     {
-        self.inputs(paths.into_iter().map(Input::from_file))
+        self.inputs(
+            paths
+                .into_iter()
+                .map(|path| Input::from_file(path).kind("File")),
+        )
     }
 
     /// Add STDIN as an input

@@ -68,6 +68,8 @@
 
 ## `bat` as a library
 
+- Make `PrettyPrinter::input_files` use the same `File: ` header prefix as `input_file`, see #4343 (@NullLabTests)
+
 # v0.27.0
 
 ## Features
