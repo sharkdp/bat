@@ -94,6 +94,7 @@ pub(crate) struct InputMetadata {
 }
 
 pub struct Input<'a> {
+    pub(crate) unbuffered: bool,
     pub(crate) kind: InputKind<'a>,
     pub(crate) metadata: InputMetadata,
     pub(crate) description: InputDescription,
@@ -140,6 +141,7 @@ impl<'a> Input<'a> {
         };
 
         Input {
+            unbuffered: false,
             description: kind.description(),
             metadata,
             kind,
@@ -149,6 +151,7 @@ impl<'a> Input<'a> {
     pub fn stdin() -> Self {
         let kind = InputKind::StdIn;
         Input {
+            unbuffered: false,
             description: kind.description(),
             metadata: InputMetadata::default(),
             kind,
@@ -158,6 +161,7 @@ impl<'a> Input<'a> {
     pub fn from_reader(reader: Box<dyn Read + 'a>) -> Self {
         let kind = InputKind::CustomReader(reader);
         Input {
+            unbuffered: false,
             description: kind.description(),
             metadata: InputMetadata::default(),
             kind,
@@ -209,7 +213,7 @@ impl<'a> Input<'a> {
                     kind: OpenedInputKind::StdIn,
                     description,
                     metadata: self.metadata,
-                    reader: InputReader::try_new(stdin)?,
+                    reader: InputReader::try_new(stdin, self.unbuffered)?,
                 })
             }
 
@@ -238,14 +242,14 @@ impl<'a> Input<'a> {
                         file = input_identifier.into_inner().expect("The file was lost in the clircle::Identifier, this should not have happened...");
                     }
 
-                    InputReader::try_new(BufReader::new(file))?
+                    InputReader::try_new(BufReader::new(file), self.unbuffered)?
                 },
             }),
             InputKind::CustomReader(reader) => Ok(OpenedInput {
                 description,
                 kind: OpenedInputKind::CustomReader,
                 metadata: self.metadata,
-                reader: InputReader::try_new(BufReader::new(reader))?,
+                reader: InputReader::try_new(BufReader::new(reader), self.unbuffered)?,
             }),
         }
     }
@@ -255,16 +259,19 @@ pub(crate) struct InputReader<'a> {
     inner: Box<dyn BufRead + 'a>,
     pub(crate) first_line: Vec<u8>,
     pub(crate) content_type: Option<ContentType>,
-    pub(crate) unbuffered: bool,
+    unbuffered: bool,
 }
 
 impl<'a> InputReader<'a> {
     #[cfg(test)]
     pub(crate) fn new<R: BufRead + 'a>(reader: R) -> InputReader<'a> {
-        Self::try_new(reader).expect("reading the first line failed")
+        Self::try_new(reader, false).expect("reading the first line failed")
     }
 
-    pub(crate) fn try_new<R: BufRead + 'a>(mut reader: R) -> io::Result<InputReader<'a>> {
+    pub(crate) fn try_new<R: BufRead + 'a>(
+        mut reader: R,
+        unbuffered: bool,
+    ) -> io::Result<InputReader<'a>> {
         // Inspect the buffered prefix before splitting out the first line so an
         // early newline in binary data does not shorten the inspected content.
         let (buffered_prefix_len, content_type) = {
@@ -275,7 +282,17 @@ impl<'a> InputReader<'a> {
 
         let mut first_line = vec![];
         if buffered_prefix_len > 0 {
-            reader.read_until(b'\n', &mut first_line)?;
+            if unbuffered {
+                // The first read must not wait for a newline on a live stream either.
+                Self::read_line_unbuffered(&mut reader, &mut first_line)?;
+
+                // A UTF-16 byte order mark can span two reads.
+                if matches!(first_line.as_slice(), [0xFF | 0xFE]) {
+                    reader.by_ref().take(1).read_to_end(&mut first_line)?;
+                }
+            } else {
+                reader.read_until(b'\n', &mut first_line)?;
+            }
         }
 
         // A small buffer may expose fewer bytes than the first line provides.
@@ -301,7 +318,7 @@ impl<'a> InputReader<'a> {
             inner: Box::new(reader),
             first_line,
             content_type,
-            unbuffered: false,
+            unbuffered,
         })
     }
 
@@ -319,27 +336,48 @@ impl<'a> InputReader<'a> {
         }
 
         if self.unbuffered {
-            return self.read_line_unbuffered(buf);
+            return Self::read_line_unbuffered(&mut *self.inner, buf);
         }
 
         let res = self.inner.read_until(b'\n', buf).map(|size| size > 0)?;
         Ok(res)
     }
 
-    fn read_line_unbuffered(&mut self, buf: &mut Vec<u8>) -> io::Result<bool> {
-        let available = self.inner.fill_buf()?;
-        if available.is_empty() {
-            return Ok(!buf.is_empty());
-        }
-        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
-            buf.extend_from_slice(&available[..=pos]);
-            self.inner.consume(pos + 1);
-        } else {
-            let len = available.len();
+    fn read_line_unbuffered(reader: &mut dyn BufRead, buf: &mut Vec<u8>) -> io::Result<bool> {
+        let start = buf.len();
+        loop {
+            let available = reader.fill_buf()?;
+            if available.is_empty() {
+                return Ok(!buf.is_empty());
+            }
+            // A broken sequence must not consume the start of the next character.
+            if buf.len() > start && !matches!(available[0], 0x80..=0xBF) {
+                return Ok(true);
+            }
+            if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+                buf.extend_from_slice(&available[..=pos]);
+                reader.consume(pos + 1);
+                return Ok(true);
+            }
+
+            // The printer decodes each chunk separately. Leave an incomplete
+            // UTF-8 suffix in the reader unless there is no complete character yet.
+            let previous_len = buf.len();
             buf.extend_from_slice(available);
-            self.inner.consume(len);
+            match std::str::from_utf8(&buf[start..]) {
+                Err(err) if err.error_len().is_none() => {
+                    if err.valid_up_to() == 0 {
+                        let len = available.len();
+                        reader.consume(len);
+                        continue;
+                    }
+                    buf.truncate(start + err.valid_up_to());
+                }
+                _ => {}
+            }
+            reader.consume(buf.len() - previous_len);
+            return Ok(true);
         }
-        Ok(true)
     }
 }
 
@@ -487,9 +525,16 @@ fn input_detection_does_not_read_twice() {
         }
     }
 
-    for (content, expected) in [(&b"text\n"[..], Some(ContentType::UTF_8)), (&b""[..], None)] {
-        let input = InputReader::try_new(BufReader::new(OneRead(Some(content)))).unwrap();
+    for (content, unbuffered, expected) in [
+        (&b"text\n"[..], false, Some(ContentType::UTF_8)),
+        (&b""[..], false, None),
+        (&b"text"[..], true, Some(ContentType::UTF_8)),
+        (&b""[..], true, None),
+    ] {
+        let input =
+            InputReader::try_new(BufReader::new(OneRead(Some(content))), unbuffered).unwrap();
         assert_eq!(expected, input.content_type);
+        assert_eq!(content, input.first_line);
     }
 }
 
@@ -544,12 +589,54 @@ fn utf16le() {
 }
 
 #[test]
+fn unbuffered_preserves_split_first_character_and_bom() {
+    for (content, expected) in [
+        ("🐈".as_bytes(), ContentType::UTF_8),
+        (b"\xEF\xBB\xBF", ContentType::UTF_8_BOM),
+        (b"\xFF\xFEa\0\n\0", ContentType::UTF_16LE),
+        (b"\xFE\xFF\0a\0\n", ContentType::UTF_16BE),
+    ] {
+        let input = InputReader::try_new(BufReader::with_capacity(1, content), true).unwrap();
+        assert_eq!(Some(expected), input.content_type);
+        assert_eq!(content, input.first_line);
+    }
+}
+
+#[test]
+fn unbuffered_preserves_utf8_across_partial_reads() {
+    let content = "abxé🐈\n";
+    for capacity in 1..=4 {
+        let mut input =
+            InputReader::try_new(BufReader::with_capacity(capacity, content.as_bytes()), true)
+                .unwrap();
+        let mut output = String::new();
+        let mut chunk = vec![];
+        while input.read_line(&mut chunk).unwrap() {
+            output.push_str(std::str::from_utf8(&chunk).unwrap());
+            chunk.clear();
+        }
+        assert_eq!(content, output);
+    }
+}
+
+#[test]
+fn unbuffered_keeps_available_text_with_a_split_character() {
+    let content = "abcéxy\n";
+    let reader = BufReader::with_capacity(4, content.as_bytes());
+    let mut input = InputReader::try_new(reader, true).unwrap();
+    for expected in ["abc", "éxy\n"] {
+        let mut chunk = vec![];
+        assert!(input.read_line(&mut chunk).unwrap());
+        assert_eq!(chunk, expected.as_bytes());
+    }
+}
+
+#[test]
 fn unbuffered_returns_partial_data() {
     use std::io::Cursor;
 
     let content = b"first line\npartial";
-    let mut reader = InputReader::new(Cursor::new(&content[..]));
-    reader.unbuffered = true;
+    let mut reader = InputReader::try_new(Cursor::new(&content[..]), true).unwrap();
 
     // First call returns first_line (buffered during new())
     let mut buffer = vec![];
@@ -578,8 +665,7 @@ fn unbuffered_returns_complete_lines() {
     use std::io::Cursor;
 
     let content = b"line1\nline2\n";
-    let mut reader = InputReader::new(Cursor::new(&content[..]));
-    reader.unbuffered = true;
+    let mut reader = InputReader::try_new(Cursor::new(&content[..]), true).unwrap();
 
     // First call returns first_line
     let mut buffer = vec![];
@@ -608,8 +694,7 @@ fn unbuffered_eof_handling() {
     use std::io::Cursor;
 
     let content = b"only line\n";
-    let mut reader = InputReader::new(Cursor::new(&content[..]));
-    reader.unbuffered = true;
+    let mut reader = InputReader::try_new(Cursor::new(&content[..]), true).unwrap();
 
     // First call returns first_line
     let mut buffer = vec![];
