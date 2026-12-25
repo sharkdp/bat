@@ -464,3 +464,12 @@ index 19dc685d..57b433b1 100644
          5: constant.other.language-name.markdown
        embed: scope:source.rust
        embed_scope: markup.raw.code-fence.rust.markdown-gfm
+@@ -1227,7 +1207,7 @@ contexts:
+     - match: |-
+          (?x)
+           {{fenced_code_block_start}}
+-          ((?i:golang))
++          ((?i:go|golang))
+           {{fenced_code_block_trailing_infostring_characters}}
+       captures:
+         0: meta.code-fence.definition.begin.go.markdown-gfm
