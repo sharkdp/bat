@@ -183,6 +183,8 @@ Special values:
 .IP "auto (\fIdefault\fR)"
 Picks a dark or light theme depending on the terminal's colors.
 Use \fB-\-theme\-light\fR and \fB-\-theme\-dark\fR to customize the selected theme.
+If stdout is redirected or terminal colors are unavailable, \fBbat\fR uses the built-in dark theme (Monokai Extended).
+Choose \fBdark\fR or \fBlight\fR to select the corresponding configured theme explicitly.
 .IP "auto:always"
 Variation of \fBauto\fR where where the terminal's colors are detected even when the output is redirected.
 .IP "auto:system (macOS only)"
