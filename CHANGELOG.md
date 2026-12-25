@@ -18,6 +18,7 @@
 - Don't pass `--no-lessopen` to BusyBox `less` in builds with the `lessopen` feature, so the file is shown instead of the usage text of `less`, see #4311 (@arturict)
 - Treat an empty `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` as unset instead of passing an empty option value that makes `bat` exit with an error, see #4295 (@lejeprince)
 - Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
+- Make `--diff` and Git change markers detect CRLF and final-newline changes instead of stripping line endings before diffing, see #4298 (@lejeprince)
 - Avoid an empty leading line when a character wider than the terminal line (e.g. a double-width character at `--terminal-width=1`) wraps with `--wrap=character` or `--wrap=word`, see #4272 (@BlueX888)
 - Bound tab expansion by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed without `-A`, see #4269 (@BlueX888)
 - Make `--help`, `-h`, `--diagnostic` and the info flags (`--config-file`, `--config-dir`, `--cache-dir`, `--acknowledgements`, `--completion`, `--generate-config-file`) work when `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` is invalid, and make the info flags work when the config file or `BAT_OPTS` is invalid, see #4274 (@BlueX888)

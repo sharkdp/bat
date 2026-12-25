@@ -94,10 +94,12 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
             &repository,
         )
         .ok()?;
-    let diff = gix::diff::blob::diff_with_slider_heuristics(
-        Algorithm::Histogram,
-        &cache.prepare_diff().ok()?.interned_input(),
+    let prepared = cache.prepare_diff().ok()?;
+    let input = gix::diff::blob::InternedInput::new(
+        prepared.old.intern_source(),
+        prepared.new.intern_source(),
     );
+    let diff = gix::diff::blob::diff_with_slider_heuristics(Algorithm::Histogram, &input);
 
     collect_changes_from_hunks(diff.hunks())
 }
@@ -221,6 +223,33 @@ mod tests {
         changes = get_git_diff(&file).expect("multiple changes");
         assert_eq!(changes.get(&1), Some(&LineChange::RemovedAbove));
         assert_eq!(changes.get(&2), Some(&LineChange::Added));
+    }
+
+    #[test]
+    fn diff_detects_line_ending_changes() {
+        let repo = setup_repo();
+        git(repo.path(), &["config", "core.autocrlf", "false"]);
+        let file = create_and_track_file(&repo, "file.txt");
+
+        std::fs::write(&file, "file\r\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("line ending change");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+    }
+
+    #[test]
+    fn diff_detects_added_or_removed_final_newline() {
+        let repo = setup_repo();
+        let file = create_and_track_file(&repo, "file.txt");
+
+        std::fs::write(&file, "file").expect("can write file");
+        let changes = get_git_diff(&file).expect("removed final newline");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+
+        git(repo.path(), &["add", "file.txt"]);
+        std::fs::write(&file, "file\r\n").expect("can write file");
+        let changes = get_git_diff(&file).expect("changed line ending");
+        assert_eq!(changes.get(&1), Some(&LineChange::Modified));
     }
 
     #[test]
