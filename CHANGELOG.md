@@ -12,6 +12,7 @@
 
 ## Bugfixes
 
+- Make `--squeeze-limit` enable squeezing when `-s`/`--squeeze-blank` is not given, instead of silently ignoring it, see #4320 (@r00tkrnl)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
 - Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)

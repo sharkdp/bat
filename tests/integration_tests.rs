@@ -1286,6 +1286,16 @@ fn squeeze_limit() {
 }
 
 #[test]
+fn squeeze_limit_implies_squeeze_blank() {
+    bat()
+        .arg("empty_lines.txt")
+        .arg("--squeeze-limit=2")
+        .assert()
+        .success()
+        .stdout("line 1\n\n\nline 5\n\n\nline 20\nline 21\n\n\nline 24\n\nline 26\n\n\nline 30\n");
+}
+
+#[test]
 fn squeeze_limit_line_numbers() {
     bat()
         .arg("empty_lines.txt")
