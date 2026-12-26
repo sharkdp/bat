@@ -1409,6 +1409,106 @@ fn list_languages() {
 }
 
 #[test]
+#[serial]
+fn list_languages_respects_paging_always() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        bat()
+            .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+            .arg("--list-languages")
+            .arg("--paging=always")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("pager-output\n").normalize());
+    });
+}
+
+#[test]
+fn list_languages_ignores_input_processing_options() {
+    let baseline = bat()
+        .args(["--list-languages", "--paging=never", "--color=always"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&baseline).unwrap().contains("\x1B[32mrs\x1B[0m"));
+
+    for extra_arg in [
+        "--sanitize=always",
+        "--strip-ansi=always",
+        "--fallback-syntax=Rust",
+        "--language=Rust",
+        "--show-all",
+        "--line-range=1:1",
+    ] {
+        bat()
+            .args([
+                "--list-languages",
+                "--paging=never",
+                "--color=always",
+                extra_arg,
+            ])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(baseline.clone());
+    }
+
+    let piped_baseline = bat()
+        .args(["--list-languages", "--paging=never"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&piped_baseline).unwrap().contains("Rust:"));
+
+    for extra_arg in ["--show-all", "--line-range=1:1"] {
+        bat()
+            .args(["--list-languages", "--paging=never", extra_arg])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(piped_baseline.clone());
+    }
+}
+
+#[test]
+#[cfg(feature = "git")]
+fn list_languages_works_with_diff_option() {
+    bat()
+        .args(["--list-languages", "--paging=never", "--diff"])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("Rust:"));
+
+    bat()
+        .args([
+            "--list-languages",
+            "--paging=never",
+            "--color=always",
+            "--diff",
+        ])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(
+            predicate::str::contains("Rust").and(predicate::str::contains("\x1B[32mrs\x1B[0m")),
+        );
+}
+
+#[test]
+fn list_languages_does_not_panic_on_closed_stdout() {
+    assert_quiet_exit_when_stdout_is_closed(
+        &mut bat_raw_command(),
+        &["--list-languages", "--paging=never"],
+    );
+}
+
+#[test]
 #[cfg_attr(
     any(not(feature = "git"), feature = "lessopen", target_os = "windows"),
     ignore
@@ -1490,6 +1590,18 @@ fn help_with_color_never() {
         .success()
         .stdout(predicate::str::contains("\x1B[").not())
         .stdout(predicate::str::contains("Usage:"));
+}
+
+#[test]
+fn help_with_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
 }
 
 #[test]
@@ -1725,6 +1837,16 @@ fn bat_error_to_stderr() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("[bat error]"));
+}
+
+#[test]
+fn directory_input_is_reported_as_directory() {
+    bat()
+        .arg("sub_directory")
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr("[bat error]: 'sub_directory' is a directory.\n");
 }
 
 #[cfg(unix)]
@@ -2609,6 +2731,31 @@ fn env_var_bat_paging() {
             .success()
             .stdout(predicate::str::contains("pager-output\n").normalize());
     });
+}
+
+#[test]
+fn empty_selection_env_vars_are_ignored() {
+    for key in ["BAT_STYLE", "BAT_TABS", "BAT_WIDTH", "BAT_PAGING"] {
+        bat()
+            .env(key, "")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn empty_bat_style_does_not_override_command_line_style() {
+    bat()
+        .env("BAT_STYLE", "")
+        .arg("--style=plain")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr("");
 }
 
 #[test]
@@ -5986,6 +6133,51 @@ fn do_not_use_lessopen_if_overridden() {
         .assert()
         .success()
         .stdout("hello world\n");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn lessopen_feature_works_with_busybox_less() {
+    let less = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/busybox/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn no_warning_about_invalid_lessopen_if_preprocessor_is_disabled() {
+    for lessopen in ["", "|echo File is test.txt"] {
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("--lessopen")
+            .arg("--no-lessopen")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
 }
 
 #[cfg(unix)]
