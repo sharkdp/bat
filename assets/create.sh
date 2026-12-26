@@ -45,6 +45,7 @@ bat cache --clear
 # TODO:
 # - Remove the JavaDoc patch once https://github.com/trishume/syntect/issues/222 has been fixed
 # - Remove the C# patch once https://github.com/sublimehq/Packages/pull/2331 has been merged
+# - Remove the Just patch once syntect supports `extends`, multi-level `pop` and `pop` with `push` or `embed`, and `01_Packages` has the `cmd-basic` context
 
 # Apply patches
 (
