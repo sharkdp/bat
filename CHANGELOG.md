@@ -2,6 +2,7 @@
 
 ## Features
 
+- Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
 - Map `.ignore` (read by ripgrep and fd) to Git Ignore syntax highlighting, see #4168 (@Harp404)
@@ -12,6 +13,12 @@
 
 ## Bugfixes
 
+- Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
+- Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
+- Reject a leading `+` in non-context `--line-range` bounds (e.g. `40:++10`, `:+5`, `:-+5`, `+5:`, `-+5:`), see #4326 (@LianSihan)
+- Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
+- Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)
+- Don't pass `--no-lessopen` to BusyBox `less` in builds with the `lessopen` feature, so the file is shown instead of the usage text of `less`, see #4311 (@arturict)
 - Treat an empty `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` as unset instead of passing an empty option value that makes `bat` exit with an error, see #4295 (@lejeprince)
 - Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
 - Avoid an empty leading line when a character wider than the terminal line (e.g. a double-width character at `--terminal-width=1`) wraps with `--wrap=character` or `--wrap=word`, see #4272 (@BlueX888)
@@ -42,6 +49,7 @@
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
+- Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
 - Fix the alignment of wrapped lines when the line number has more than five digits, see #4289 (@likheetshetty)
 
 ## Other

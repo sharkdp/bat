@@ -1,5 +1,5 @@
 diff --git syntaxes/01_Packages/Markdown/Markdown.sublime-syntax syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
-index 19dc685d..57b433b1 100644
+index 19dc685d..b333d559 100644
 --- syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
 +++ syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
 @@ -20,83 +20,74 @@ variables:
@@ -402,7 +402,7 @@ index 19dc685d..57b433b1 100644
            )
          )
        captures:
-@@ -1070,14 +1020,44 @@ contexts:
+@@ -1070,14 +1020,59 @@ contexts:
          5: constant.other.language-name.markdown
        embed: scope:source.python
        embed_scope: markup.raw.code-fence.python.markdown-gfm
@@ -440,6 +440,21 @@ index 19dc685d..57b433b1 100644
 +      escape_captures:
 +        0: meta.code-fence.definition.end.typescript.markdown-gfm
 +        1: punctuation.definition.raw.code-fence.end.markdown
++    - match: |-
++         (?x)
++          {{fenced_code_block_start}}
++          ((?i:yaml|yml))
++          {{fenced_code_block_trailing_infostring_characters}}
++      captures:
++        0: meta.code-fence.definition.begin.yaml.markdown-gfm
++        2: punctuation.definition.raw.code-fence.begin.markdown
++        5: constant.other.language-name.markdown
++      embed: scope:source.yaml
++      embed_scope: markup.raw.code-fence.yaml.markdown-gfm
++      escape: '{{code_fence_escape}}'
++      escape_captures:
++        0: meta.code-fence.definition.end.yaml.markdown-gfm
++        1: punctuation.definition.raw.code-fence.end.markdown
      - match: |-
           (?x)
            {{fenced_code_block_start}}
@@ -447,7 +462,7 @@ index 19dc685d..57b433b1 100644
            {{fenced_code_block_trailing_infostring_characters}}
        captures:
          0: meta.code-fence.definition.begin.graphviz.markdown-gfm
-@@ -1148,15 +1128,15 @@ contexts:
+@@ -1148,15 +1143,15 @@ contexts:
        escape: '{{code_fence_escape}}'
        escape_captures:
          0: meta.code-fence.definition.end.csharp.markdown-gfm
@@ -464,3 +479,12 @@ index 19dc685d..57b433b1 100644
          5: constant.other.language-name.markdown
        embed: scope:source.rust
        embed_scope: markup.raw.code-fence.rust.markdown-gfm
+@@ -1227,7 +1207,7 @@ contexts:
+     - match: |-
+          (?x)
+           {{fenced_code_block_start}}
+-          ((?i:golang))
++          ((?i:go|golang))
+           {{fenced_code_block_trailing_infostring_characters}}
+       captures:
+         0: meta.code-fence.definition.begin.go.markdown-gfm
