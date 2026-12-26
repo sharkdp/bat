@@ -1325,6 +1325,32 @@ fn list_themes_with_colors() {
 }
 
 #[test]
+fn list_themes_ignores_input_line_filters() {
+    let args = ["--list-themes", "--paging=never", "--color=always"];
+    let previews = bat()
+        .args(args)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    for filter in [
+        "--line-range=2:3",
+        #[cfg(feature = "git")]
+        "--diff",
+    ] {
+        bat()
+            .args(args)
+            .arg(filter)
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(previews.clone());
+    }
+}
+
+#[test]
 fn list_themes_without_colors() {
     let default_theme_chunk = "Monokai Extended (default)";
     let default_light_theme_chunk = "Monokai Extended Light (default light)";
