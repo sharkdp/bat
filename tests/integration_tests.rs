@@ -1458,6 +1458,52 @@ fn list_languages_works_with_diff_option() {
 }
 
 #[test]
+fn list_languages_does_not_wrap_before_first_extension() {
+    let output = bat()
+        .args([
+            "--list-languages",
+            "--paging=never",
+            "--color=always",
+            "--terminal-width=20",
+        ])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = from_utf8(&output).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+
+    let actionscript_idx = lines
+        .iter()
+        .position(|line| line.starts_with("ActionScript"))
+        .expect("ActionScript should be listed");
+    assert!(
+        lines[actionscript_idx].contains("\x1B[32mas\x1B[0m"),
+        "first extension should stay on the language line, got: {:?}",
+        lines[actionscript_idx]
+    );
+
+    let ada_idx = lines
+        .iter()
+        .position(|line| line.starts_with("Ada"))
+        .expect("Ada should be listed");
+    assert!(
+        lines[ada_idx].contains("\x1B[32madb\x1B[0m"),
+        "first extension for Ada should stay on the language line, got: {:?}",
+        lines[ada_idx]
+    );
+    assert!(
+        lines
+            .get(ada_idx + 1)
+            .is_some_and(|line| line.starts_with(" ") && line.contains("\x1B[32mads\x1B[0m")),
+        "subsequent extensions for Ada should still wrap onto an indented line, got: {:?}",
+        lines.get(ada_idx + 1)
+    );
+}
+
+#[test]
 fn list_languages_does_not_panic_on_closed_stdout() {
     assert_quiet_exit_when_stdout_is_closed(
         &mut bat_raw_command(),
