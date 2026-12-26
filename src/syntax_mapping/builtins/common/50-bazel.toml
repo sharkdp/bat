@@ -1,2 +1,7 @@
 [mappings]
-"Python" = [{ glob = "BUILD", case_sensitive = true }]
+"Python" = [
+    { glob = "BUILD", case_sensitive = true },
+    { glob = "WORKSPACE", case_sensitive = true },
+    { glob = "Tiltfile", case_sensitive = true },
+    "*.star",
+]
