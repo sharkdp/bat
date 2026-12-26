@@ -51,6 +51,7 @@
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 - Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
+- Read the `NUL` device as empty input on Windows, instead of failing with `Incorrect function. (os error 1)`, see #4356 (@Noufalthecoder)
 
 ## Other
 
