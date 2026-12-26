@@ -3371,6 +3371,50 @@ fn cache_build() {
 }
 
 #[test]
+#[cfg(feature = "build-assets")]
+fn cache_build_skips_only_broken_themes() {
+    let source_dir = tempdir().expect("can create temporary source directory");
+    let cache_dir = tempdir().expect("can create temporary cache directory");
+    let themes_dir = source_dir.path().join("themes");
+    std::fs::create_dir(&themes_dir).expect("can create themes directory");
+    std::fs::create_dir(source_dir.path().join("syntaxes")).expect("can create directory");
+
+    // The order in which the files are found is not specified
+    let valid_themes = ["a_valid", "c_valid", "e_valid"];
+    for name in valid_themes {
+        std::fs::copy(
+            Path::new(EXAMPLES_DIR).join("cache_source/themes/example.tmTheme"),
+            themes_dir.join(name).with_extension("tmTheme"),
+        )
+        .expect("can copy example theme");
+    }
+    for name in ["b_broken", "d_broken"] {
+        std::fs::write(themes_dir.join(name).with_extension("tmTheme"), "broken")
+            .expect("can write broken theme");
+    }
+
+    bat_with_config()
+        .current_dir(source_dir.path())
+        .args(["cache", "--build", "--source", ".", "--target"])
+        .arg(cache_dir.path())
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("b_broken.tmTheme")
+                .and(predicate::str::contains("d_broken.tmTheme")),
+        );
+
+    for name in valid_themes {
+        bat()
+            .env("BAT_CACHE_PATH", cache_dir.path())
+            .arg("--list-themes")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(name));
+    }
+}
+
+#[test]
 fn cache_auto_build_on_first_run() {
     // Custom themes/syntaxes are picked up automatically on first run (see #4017):
     // if the config directory contains sources but no cache exists yet, bat
