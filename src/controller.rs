@@ -291,6 +291,9 @@ impl Controller<'_> {
             .max(self.config.highlighted_lines.0.largest_offset_from_end())
             .saturating_add(1);
 
+        // Bound spare capacity across the whole lookahead window. Otherwise one long
+        // line per slot could keep a large amount of memory alive for short lines.
+        let reuse_limit = (64 * 1024) / buffer_size;
         let mut reached_eof: bool = false;
         let mut first_range: bool = true;
         let mut mid_range: bool = false;
@@ -319,7 +322,7 @@ impl Controller<'_> {
                 continue;
             }
 
-            let Some((line, line_nr)) = buffered_lines.pop_front() else {
+            let Some((mut line, line_nr)) = buffered_lines.pop_front() else {
                 break;
             };
 
@@ -363,6 +366,11 @@ impl Controller<'_> {
                 RangeCheckResult::AfterLastRange => {
                     break;
                 }
+            }
+
+            if line.capacity() <= reuse_limit {
+                line.clear();
+                current_line_buffer = line;
             }
         }
         Ok(())
