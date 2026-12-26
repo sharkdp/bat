@@ -229,7 +229,9 @@ impl<'a> Input<'a> {
                             format!("'{path_display}': {e}")
                         }
                     })?;
-                    if file.metadata()?.is_dir() {
+                    // On Windows, a directory was already rejected above, and querying the
+                    // metadata of a device such as `NUL` fails.
+                    if !cfg!(windows) && file.metadata()?.is_dir() {
                         return Err(is_directory_error().into());
                     }
 

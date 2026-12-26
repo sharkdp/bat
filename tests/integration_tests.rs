@@ -1806,6 +1806,20 @@ fn directory_input_is_reported_as_directory() {
         .stderr("[bat error]: 'sub_directory' is a directory.\n");
 }
 
+#[cfg(windows)]
+#[test]
+fn windows_nul_device_is_read_as_empty_input() {
+    for name in ["NUL", "nul", r"\\.\NUL"] {
+        bat()
+            .arg(name)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn bat_error_respects_no_color() {
