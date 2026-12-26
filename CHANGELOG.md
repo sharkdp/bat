@@ -2,6 +2,7 @@
 
 ## Features
 
+- Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map Visual Studio publish profiles (`.pubxml`) and test settings (`.runsettings`) to XML syntax highlighting, see #4258 (@Majkey25)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)
@@ -13,6 +14,18 @@
 
 ## Bugfixes
 
+- Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
+- Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
+- Reject a leading `+` in non-context `--line-range` bounds (e.g. `40:++10`, `:+5`, `:-+5`, `+5:`, `-+5:`), see #4326 (@LianSihan)
+- Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
+- Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)
+- Don't pass `--no-lessopen` to BusyBox `less` in builds with the `lessopen` feature, so the file is shown instead of the usage text of `less`, see #4311 (@arturict)
+- Treat an empty `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` as unset instead of passing an empty option value that makes `bat` exit with an error, see #4295 (@lejeprince)
+- Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
+- Avoid an empty leading line when a character wider than the terminal line (e.g. a double-width character at `--terminal-width=1`) wraps with `--wrap=character` or `--wrap=word`, see #4272 (@BlueX888)
+- Bound tab expansion by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed without `-A`, see #4269 (@BlueX888)
+- Make `--help`, `-h`, `--diagnostic` and the info flags (`--config-file`, `--config-dir`, `--cache-dir`, `--acknowledgements`, `--completion`, `--generate-config-file`) work when `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` is invalid, and make the info flags work when the config file or `BAT_OPTS` is invalid, see #4274 (@BlueX888)
+- Preserve leading indentation and avoid a blank first line when `--wrap=word` wraps a first word wider than the terminal, see #4270 (@BlueX888)
 - Avoid printing a body separator or orphan grid footer for empty files when `--show-all` or `--binary=as-text` is used, see #4254 (@peakoshi)
 - Drop the whole whitespace run at a `--wrap=word` line break instead of leaving its first characters as trailing spaces on the wrapped line, see #4248 (@BlueX888)
 - Strip the longest matching ignored suffix, see #4237 (@passionworkeer)
@@ -37,6 +50,7 @@
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
+- Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
 
 ## Other
 
