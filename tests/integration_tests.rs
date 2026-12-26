@@ -2542,6 +2542,37 @@ fn pager_more() {
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn less_treats_private_use_area_as_printable() {
+    let less =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/print-lessutfchardef/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", &pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p\n");
+
+        // A value set by the user is kept, even if it is empty
+        for user_value in ["E000-F8FF:w", ""] {
+            bat()
+                .env("BAT_PAGER", &pager)
+                .env("LESSUTFCHARDEF", user_value)
+                .arg("--paging=always")
+                .arg("test.txt")
+                .assert()
+                .success()
+                .stdout(format!("{user_value}\n"));
+        }
+    }
+}
+
 #[test]
 fn alias_pager_disable() {
     bat()
