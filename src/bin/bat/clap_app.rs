@@ -483,14 +483,14 @@ pub fn build_app(interactive_output: bool) -> Command {
                 .overrides_with("squeeze-blank")
                 .action(ArgAction::SetTrue)
                 .help("Squeeze consecutive empty lines.")
-                .long_help("Squeeze consecutive empty lines into a single empty line.")
+                .long_help("Squeeze consecutive empty lines into a single empty line by default. Use --squeeze-limit to change the limit.")
         )
         .arg(
             Arg::new("squeeze-limit")
                 .long("squeeze-limit")
                 .overrides_with("squeeze-limit")
                 .value_parser(|s: &str| s.parse::<usize>().map_err(|_| "Requires a non-negative number".to_owned()))
-                .long_help("Set the maximum number of consecutive empty lines to be printed.")
+                .long_help("With --squeeze-blank, set the maximum number of consecutive empty lines to print.")
                 .hide_short_help(true)
         )
         .arg(
