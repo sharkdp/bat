@@ -23,6 +23,7 @@ pub fn bat_raw_command_with_config() -> Command {
     cmd.env_remove("PAGER");
     cmd.env_remove("LESSOPEN");
     cmd.env_remove("LESSCLOSE");
+    cmd.env_remove("LESSUTFCHARDEF");
     cmd.env_remove("SHELL");
     cmd
 }
