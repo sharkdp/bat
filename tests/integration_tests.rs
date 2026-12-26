@@ -7126,6 +7126,65 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
     dir
 }
 
+#[cfg(feature = "git")]
+#[test]
+fn diff_uses_the_lines_of_the_file_with_a_git_filter() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir(&repo).expect("can create repo directory");
+
+    // Like Git LFS, store something with other lines than the file: all lines joined into one.
+    let git_config = dir.path().join("gitconfig");
+    std::fs::write(
+        &git_config,
+        r#"[user]
+    name = Test
+    email = test@test.test
+[filter "join"]
+    clean = tr '\\n' ' '
+    smudge = tr ' ' '\\n'
+"#,
+    )
+    .expect("can write git config");
+    // `GIT_CONFIG_GLOBAL` needs Git 2.32.
+    let include = format!("include.path={}", git_config.display());
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", &include])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .expect("git command can run");
+        assert!(output.status.success(), "git {args:?} failed: {output:?}");
+        output.stdout
+    };
+    git(&["init"]);
+    std::fs::write(repo.join(".gitattributes"), "*.txt filter=join -text\n")
+        .expect("can write attributes");
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nthree\nfour\n").expect("can write file");
+    git(&["add", "."]);
+    git(&["commit", "-m", "initial"]);
+    assert_eq!(git(&["show", ":test.txt"]), b"one two three four ");
+
+    let bat_diff = || {
+        bat()
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", &git_config)
+            .args(["--diff", "--diff-context=0", "--color=never"])
+            .args(["--decorations=always", "--style=numbers,changes"])
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stderr("")
+    };
+    bat_diff().stdout("");
+
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nTHREE\nfour\n").expect("can write file");
+    bat_diff().stdout("   3 ~ THREE\n");
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 #[test]
