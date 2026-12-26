@@ -1,9 +1,10 @@
 use std::convert::TryFrom;
 use std::env;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Cursor, Read};
+use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::path::PathBuf;
-use std::process::{ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
+use std::thread;
 
 use clircle::{Clircle, Identifier};
 use execute::{shell, Execute};
@@ -66,6 +67,25 @@ fn strip_trailing_newline(s: &str) -> &str {
     s.strip_suffix("\r\n")
         .or_else(|| s.strip_suffix('\n'))
         .unwrap_or(s)
+}
+
+/// Run `command` with `input` as its stdin and collect its output. The command is free to
+/// exit without reading all of the input, like `head` does.
+fn output_with_input(command: &mut Command, input: &[u8]) -> io::Result<Output> {
+    let mut child = command.stdin(Stdio::piped()).spawn()?;
+    let mut child_stdin = child.stdin.take().expect("stdin is piped");
+
+    // Write from another thread, since the command may block on a full stdout pipe
+    // before it has read everything.
+    thread::scope(|scope| {
+        let writer = scope.spawn(move || match child_stdin.write_all(input) {
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+            result => result,
+        });
+        let output = child.wait_with_output()?;
+        writer.join().expect("writing to stdin does not panic")?;
+        Ok(output)
+    })
 }
 
 /// Fall back to opening the original input, replaying the buffered stdin payload
@@ -194,13 +214,13 @@ impl LessOpenPreprocessor {
                     let mut lessopen_command = shell(shell_substitute(&self.lessopen, "-"));
                     lessopen_command.stdout(Stdio::piped());
 
-                    let lessopen_output = match lessopen_command.execute_input_output(&stdin_buffer)
-                    {
-                        Ok(output) => output,
-                        Err(_) => {
-                            return input.open(Cursor::new(stdin_buffer), stdout_identifier);
-                        }
-                    };
+                    let lessopen_output =
+                        match output_with_input(&mut lessopen_command, &stdin_buffer) {
+                            Ok(output) => output,
+                            Err(_) => {
+                                return input.open(Cursor::new(stdin_buffer), stdout_identifier);
+                            }
+                        };
 
                     if self
                         .fall_back_to_original_file(&lessopen_output.stdout, lessopen_output.status)
@@ -567,8 +587,6 @@ mod tests {
     #[test]
     #[serial]
     fn tempfile_stdin_strips_crlf_path_newline() -> Result<()> {
-        use std::io::Write;
-
         let mut tmp = tempfile::NamedTempFile::new()?;
         tmp.write_all(b"preprocessed via crlf\n")?;
         let tmp_path = tmp.path().to_str().unwrap();
