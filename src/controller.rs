@@ -104,6 +104,8 @@ impl Controller<'_> {
             clircle::Identifier::stdout()
         };
 
+        let is_caller_provided_output = output_handle.is_some();
+
         let mut writer = match (output_handle, &mut output_type_opt) {
             (Some(OutputHandle::FmtWrite(w)), _) => OutputHandle::FmtWrite(w),
             (Some(OutputHandle::IoWrite(w)), _) => OutputHandle::IoWrite(w),
@@ -134,7 +136,11 @@ impl Controller<'_> {
                 match writer {
                     // It doesn't make much sense to send errors straight to stderr if the user
                     // provided their own buffer, so we just return it.
-                    OutputHandle::FmtWrite(_) => return Err(error),
+                    OutputHandle::FmtWrite(_) if is_caller_provided_output => return Err(error),
+                    // The builtin pager covers the terminal, so stderr would not be readable.
+                    OutputHandle::FmtWrite(ref mut writer) => {
+                        writeln!(writer, "[bat error]: {error}")?;
+                    }
                     OutputHandle::IoWrite(ref mut writer) => {
                         if attached_to_pager {
                             handle_error(&error, writer);
