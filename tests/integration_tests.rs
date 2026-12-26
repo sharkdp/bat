@@ -3284,6 +3284,29 @@ Clearing metadata file ... okay",
 }
 
 #[test]
+fn cache_clear_fails_if_a_file_cannot_be_removed() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    // A directory cannot be removed like a file, on any platform
+    std::fs::create_dir(tmp_dir.path().join("themes.bin")).expect("can create directory");
+    let syntaxes_path = tmp_dir.path().join("syntaxes.bin");
+    std::fs::write(&syntaxes_path, "dummy content\n").expect("can write temporary file");
+
+    bat_with_config()
+        .current_dir(Path::new(EXAMPLES_DIR).join("cache_source"))
+        .args(["cache", "--clear", "--target"])
+        .arg(tmp_dir.path())
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains(
+            "Clearing syntax set cache ... okay",
+        ))
+        .stderr(predicate::str::contains("could not remove the cache file"));
+
+    // The remaining files are still cleared
+    assert!(!syntaxes_path.exists());
+}
+
+#[test]
 fn cache_build_blank() {
     let src_dir = "cache_source";
     let tmp_dir = tempdir().expect("can create temporary directory");
