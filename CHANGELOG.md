@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Don't break lines inside a UTF-16 character with `--show-all`, which left a stray `␀` row after every UTF-16LE line, see #4321 (@arturict)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
 - Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
