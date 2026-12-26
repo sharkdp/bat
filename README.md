@@ -176,6 +176,14 @@ bat main.cpp | xclip
 ```
 `bat` will detect that the output is being redirected and print the plain file contents.
 
+When copying an excerpt that needs literal tabs (such as a Makefile recipe), pipe
+the line range directly to a clipboard tool instead of selecting the rendered text
+in your terminal. For example, on macOS:
+
+```bash
+bat --line-range 2:3 Makefile | pbcopy
+```
+
 #### `man`
 
 `bat` can be used as a colorizing pager for `man`, by setting the
