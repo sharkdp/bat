@@ -6843,6 +6843,73 @@ fn unbuffered_mode_plain_output() {
 }
 
 #[test]
+fn unbuffered_line_ranges_count_long_line_once() {
+    // The long lines do not fit into the read buffer, so with --unbuffered each of them
+    // arrives in several parts.
+    let long = "x".repeat(20_000);
+
+    for lines in [
+        ["one\n", &format!("{long}\n"), "three\n", "four\n"],
+        ["one\n", &format!("{long}\n"), "three\n", &long],
+        ["one\n", "two\n", &format!("{long}\n"), "four\n"],
+    ] {
+        for (range, selected) in [
+            ("2:2", 1..2),
+            ("3:3", 2..3),
+            ("4:", 3..4),
+            (":-1", 0..3),
+            (":-2", 0..2),
+            ("-1:", 3..4),
+            ("-2:", 2..4),
+        ] {
+            bat()
+                .arg("--unbuffered")
+                .arg(format!("--line-range={range}"))
+                .write_stdin(lines.concat())
+                .assert()
+                .success()
+                .stdout(lines[selected].concat());
+        }
+    }
+}
+
+#[test]
+fn unbuffered_highlight_line_after_long_line() {
+    let input = format!("one\n{}\nthree\nfour\n", "x".repeat(10_000));
+
+    bat()
+        .arg("--unbuffered")
+        .arg("--color=always")
+        .arg("--theme=ansi")
+        .arg("--highlight-line=3")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("\x1B[4mthree")
+                .and(predicate::str::contains("\x1B[4mx").not()),
+        );
+}
+
+#[test]
+fn unbuffered_line_range_utf16() {
+    for file in [
+        "test_UTF-16LE-complicated.txt",
+        "test_UTF-16BE-complicated.txt",
+    ] {
+        bat()
+            .arg("--unbuffered")
+            .arg("--plain")
+            .arg("--decorations=always")
+            .arg("--line-range=2:2")
+            .arg(file)
+            .assert()
+            .success()
+            .stdout("foo bar\n");
+    }
+}
+
+#[test]
 fn word_wrap_breaks_at_word_boundaries() {
     bat()
         .arg("word-wrap.txt")
@@ -7147,6 +7214,39 @@ fn diff_no_padding_before_first_changed_file() {
         .success()
         .stdout("File: test.txt\nline 1\nline 2 modified\nline 3\nline 4 added\n")
         .stderr("");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "git")]
+#[test]
+fn diff_unbuffered_shows_changed_line_after_long_line() {
+    use std::process::Command;
+
+    let repo = setup_diff_test_repo();
+
+    // The second line does not fit into the read buffer.
+    let content = format!("one\n{}\nthree\nfour\n", "x".repeat(10_000));
+    let path = repo.path().join("long.txt");
+    std::fs::write(&path, &content).expect("can write test file");
+    for args in [&["add", "long.txt"][..], &["commit", "-m", "long"][..]] {
+        Command::new("git")
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .expect("git");
+    }
+    std::fs::write(&path, content.replace("four", "FOUR")).expect("can write modified test file");
+
+    bat()
+        .current_dir(repo.path())
+        .arg("--unbuffered")
+        .arg("--diff")
+        .arg("--diff-context=0")
+        .arg("--style=plain")
+        .arg("long.txt")
+        .assert()
+        .success()
+        .stdout("FOUR\n");
 }
 
 #[cfg(unix)]

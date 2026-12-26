@@ -302,20 +302,27 @@ impl Controller<'_> {
                 // Done processing all lines
                 break;
             }
-            if !reached_eof {
+
+            // Count lines instead of buffer entries: in unbuffered mode, a line can arrive in
+            // several parts, which all share the same line number.
+            let buffered_line_count = match (buffered_lines.front(), buffered_lines.back()) {
+                (Some((_, first)), Some((_, last))) => last - first + 1,
+                _ => 0,
+            };
+
+            if buffered_line_count < buffer_size && !reached_eof {
+                // The buffer needs to be completely filled first
                 if reader.read_line(&mut current_line_buffer)? {
-                    // Fill the buffer
+                    let is_complete_line = reader.is_complete_line(&current_line_buffer);
                     buffered_lines
                         .push_back((mem::take(&mut current_line_buffer), current_line_number));
-                    current_line_number += 1;
+                    if is_complete_line {
+                        current_line_number += 1;
+                    }
                 } else {
                     // No more data to read
                     reached_eof = true;
                 }
-            }
-
-            if buffered_lines.len() < buffer_size && !reached_eof {
-                // The buffer needs to be completely filled first
                 continue;
             }
 

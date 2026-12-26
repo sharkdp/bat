@@ -326,6 +326,18 @@ impl<'a> InputReader<'a> {
         Ok(res)
     }
 
+    /// Whether `line`, as returned by `read_line`, extends to the end of the line. This is
+    /// only false for the partial lines of unbuffered mode. UTF-16 input is always read in
+    /// complete lines.
+    pub(crate) fn is_complete_line(&self, line: &[u8]) -> bool {
+        !self.unbuffered
+            || matches!(
+                self.content_type,
+                Some(ContentType::UTF_16LE | ContentType::UTF_16BE)
+            )
+            || line.ends_with(b"\n")
+    }
+
     fn read_line_unbuffered(&mut self, buf: &mut Vec<u8>) -> io::Result<bool> {
         let available = self.inner.fill_buf()?;
         if available.is_empty() {
