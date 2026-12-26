@@ -3328,6 +3328,29 @@ Writing metadata to folder .* ... okay",
 }
 
 #[test]
+#[cfg(feature = "build-assets")]
+fn blank_cache_without_default_theme_does_not_panic() {
+    let cache_dir = tempdir().expect("can create temporary directory");
+    bat_with_config()
+        .current_dir(Path::new(EXAMPLES_DIR).join("cache_source"))
+        .args(["cache", "--build", "--blank", "--source", ".", "--target"])
+        .arg(cache_dir.path())
+        .assert()
+        .success();
+
+    for theme in [None, Some("--theme=ansi"), Some("--theme=example")] {
+        bat()
+            .env("BAT_CACHE_PATH", cache_dir.path())
+            .args(["--color=always", "--style=plain"])
+            .args(theme)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hello world"));
+    }
+}
+
+#[test]
 fn cache_build() {
     let src_dir = "cache_source";
     let tmp_dir = tempdir().expect("can create temporary directory");
