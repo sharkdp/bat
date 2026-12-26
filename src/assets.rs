@@ -232,10 +232,8 @@ impl HighlightingAssets {
         mapping: &SyntaxMapping,
     ) -> Result<SyntaxReferenceInSet<'_>> {
         if let Some(language) = language {
-            let syntax_set = self.get_syntax_set()?;
-            return syntax_set
-                .find_syntax_by_token(language)
-                .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set })
+            return self
+                .find_syntax_by_token(language)?
                 .ok_or_else(|| Error::UnknownSyntax(language.to_owned()));
         }
 
@@ -329,8 +327,11 @@ impl HighlightingAssets {
 
     fn find_syntax_by_token(&self, token: &str) -> Result<Option<SyntaxReferenceInSet<'_>>> {
         let syntax_set = self.get_syntax_set()?;
+        // syntect tries extensions before names, ignoring case, so "TeX" would
+        // select "LaTeX" (extension "tex") if exact names didn't come first.
         Ok(syntax_set
-            .find_syntax_by_token(token)
+            .find_syntax_by_name(token)
+            .or_else(|| syntax_set.find_syntax_by_token(token))
             .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set }))
     }
 
@@ -690,6 +691,44 @@ mod tests {
             .insert("*.h", MappingTarget::MapTo("C"))
             .ok();
         assert_eq!(test.syntax_for_file("test.h"), "C");
+    }
+
+    #[test]
+    fn syntax_lookup_prefers_exact_name_over_extension() {
+        let mut test = SyntaxDetectionTest::new();
+
+        // "TeX" and "ASP" are syntax names, but also (ignoring case) file
+        // extensions of the "LaTeX" and "HTML (ASP)" syntaxes.
+        for (token, expected) in [
+            ("TeX", "TeX"),
+            ("tex", "LaTeX"),
+            ("ASP", "ASP"),
+            ("asp", "HTML (ASP)"),
+            ("rust", "Rust"),
+            ("rs", "Rust"),
+        ] {
+            let open = || {
+                Input::from_reader(Box::new(std::io::empty()))
+                    .open(std::io::empty(), None)
+                    .unwrap()
+            };
+            let mapping = &test.syntax_mapping;
+            assert_eq!(
+                test.get_syntax_name(Some(token), None, &mut open(), mapping),
+                expected,
+                "--language={token}"
+            );
+            assert_eq!(
+                test.get_syntax_name(None, Some(token), &mut open(), mapping),
+                expected,
+                "--fallback-syntax={token}"
+            );
+        }
+
+        test.syntax_mapping
+            .insert("*.foo", MappingTarget::MapTo("TeX"))
+            .unwrap();
+        assert_eq!(test.syntax_for_file("test.foo"), "TeX");
     }
 
     #[test]
