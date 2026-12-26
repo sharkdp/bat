@@ -317,7 +317,12 @@ impl Read for Preprocessed {
 
 impl Drop for Preprocessed {
     fn drop(&mut self) {
-        if let Some(lessclose) = self.lessclose.clone() {
+        // Drop any open TempFile handle before executing $LESSCLOSE so the
+        // cleanup command can remove the file on platforms with mandatory
+        // file locking (such as Windows) and without silly-rename on NFS.
+        self.kind = PreprocessedKind::Piped(Cursor::new(Vec::new()));
+
+        if let Some(lessclose) = self.lessclose.take() {
             let mut lessclose_command = shell(lessclose);
 
             let lessclose_output = match lessclose_command.execute_output() {
@@ -586,6 +591,41 @@ mod tests {
         let mut content = Vec::new();
         while opened.reader.read_line(&mut content)? {}
         assert_eq!(content, b"preprocessed via crlf\n");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial]
+    fn tempfile_lessclose_cleans_up_after_drop() -> Result<()> {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir()?;
+        let tmp_path = dir.path().join("preprocessed.txt");
+        let mut f = File::create(&tmp_path)?;
+        f.write_all(b"preprocessed\n")?;
+        drop(f);
+
+        let path_str = tmp_path.to_str().unwrap();
+        let lessopen = format!("-echo '{path_str}' && echo %s >/dev/null");
+        let lessclose = "sh -c 'rm \"$2\"' _ %s %s";
+
+        let preprocessor = LessOpenPreprocessor::mock_new(Some(&lessopen), Some(lessclose))?;
+        let opened = preprocessor.open(
+            Input::stdin(),
+            Cursor::new(b"original stdin\n".to_vec()),
+            None,
+        );
+        reset_env_vars();
+
+        let mut opened = opened?;
+        let mut content = Vec::new();
+        while opened.reader.read_line(&mut content)? {}
+        assert_eq!(content, b"preprocessed\n");
+        assert!(tmp_path.exists());
+
+        drop(opened);
+        assert!(!tmp_path.exists());
         Ok(())
     }
 }
