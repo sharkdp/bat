@@ -262,6 +262,7 @@ impl<'a> InteractivePrinter<'a> {
         config: &'a Config,
         assets: &'a HighlightingAssets,
         input: &mut OpenedInput,
+        explicit_syntax: Option<SyntaxReferenceInSet<'a>>,
         #[cfg(feature = "git")] line_changes: &'a Option<LineChanges>,
     ) -> Result<Self> {
         let theme = assets.get_theme(&config.theme);
@@ -324,12 +325,11 @@ impl<'a> InteractivePrinter<'a> {
             const PLAIN_TEXT_SYNTAX: &str = "Plain Text";
             const MANPAGE_SYNTAX: &str = "Manpage";
             const COMMAND_HELP_SYNTAX: &str = "Command Help";
-            match assets.get_syntax(
-                config.language,
-                config.fallback_syntax,
-                input,
-                &config.syntax_mapping,
-            ) {
+            let syntax = explicit_syntax.map_or_else(
+                || assets.detect_syntax(config.fallback_syntax, input, &config.syntax_mapping),
+                Ok,
+            );
+            match syntax {
                 Ok(syntax_in_set) => (
                     syntax_in_set.syntax.name == PLAIN_TEXT_SYNTAX,
                     syntax_in_set.syntax.name == MANPAGE_SYNTAX
