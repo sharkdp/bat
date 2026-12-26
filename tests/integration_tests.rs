@@ -1796,6 +1796,16 @@ fn bat_error_to_stderr() {
         .stderr(predicate::str::contains("[bat error]"));
 }
 
+#[test]
+fn directory_input_is_reported_as_directory() {
+    bat()
+        .arg("sub_directory")
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr("[bat error]: 'sub_directory' is a directory.\n");
+}
+
 #[cfg(unix)]
 #[test]
 fn bat_error_respects_no_color() {

@@ -220,10 +220,17 @@ impl<'a> Input<'a> {
                 reader: {
                     let path_display =
                         crate::preprocessor::sanitize_for_terminal(&path.to_string_lossy());
-                    let mut file =
-                        File::open(&path).map_err(|e| format!("'{path_display}': {e}"))?;
+                    let is_directory_error = || format!("'{path_display}' is a directory.");
+                    let mut file = File::open(&path).map_err(|e| {
+                        // On Windows, opening a directory already fails with "Access is denied".
+                        if cfg!(windows) && path.is_dir() {
+                            is_directory_error()
+                        } else {
+                            format!("'{path_display}': {e}")
+                        }
+                    })?;
                     if file.metadata()?.is_dir() {
-                        return Err(format!("'{path_display}' is a directory.").into());
+                        return Err(is_directory_error().into());
                     }
 
                     if let Some(stdout) = stdout_identifier {
