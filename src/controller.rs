@@ -127,6 +127,9 @@ impl Controller<'_> {
                 // Use dummy stdin since stdin is actually not used (#1902)
                 self.print_input(input, &mut writer, io::empty(), identifier, is_first)
             };
+            // Stdout keeps text after the last newline in a buffer. Flush it here, because a write
+            // error would be ignored if this only happened when the process exits.
+            let result = result.and_then(|printed| writer.flush().map(|()| printed));
             if matches!(result, Ok(true)) {
                 printed_any = true;
             }

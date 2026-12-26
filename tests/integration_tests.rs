@@ -1457,6 +1457,33 @@ fn list_languages_works_with_diff_option() {
         );
 }
 
+/// Text after the last newline stays in the stdout buffer, so an error while writing it
+/// only shows up when that buffer is flushed.
+#[cfg(target_os = "linux")]
+#[test]
+fn write_error_is_reported_for_input_without_trailing_newline() {
+    use std::fs::OpenOptions;
+
+    for args in [
+        &["single-line.txt"][..],
+        &["--color=always", "--style=plain", "single-line.txt"],
+        // The error must be reported even if a later input cannot be read.
+        &["single-line.txt", "does-not-exist.txt"],
+    ] {
+        // Every write to /dev/full fails with ENOSPC.
+        let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let output = bat_raw_command().args(args).stdout(full).output().unwrap();
+        let stderr = from_utf8(&output.stderr).unwrap();
+
+        assert_eq!(output.status.code(), Some(1), "args: {args:?}");
+        assert_eq!(
+            stderr.matches("No space left on device").count(),
+            1,
+            "args: {args:?}, stderr: {stderr}"
+        );
+    }
+}
+
 #[test]
 fn list_languages_does_not_panic_on_closed_stdout() {
     assert_quiet_exit_when_stdout_is_closed(
