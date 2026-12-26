@@ -1,0 +1,12 @@
+[mappings]
+"Ruby" = [
+    # https://danger.systems/guides/dangerfile
+    "Dangerfile",
+    # https://docs.fastlane.tools/actions/
+    "Gymfile",
+    "Matchfile",
+    "Pluginfile",
+    "Precheckfile",
+]
+# CocoaPods writes its lockfile as YAML
+"YAML" = ["Podfile.lock"]
