@@ -89,7 +89,11 @@ impl<'a> PrettyPrinter<'a> {
         I: IntoIterator<Item = P>,
         P: AsRef<Path>,
     {
-        self.inputs(paths.into_iter().map(Input::from_file))
+        self.inputs(
+            paths
+                .into_iter()
+                .map(|path| Input::from_file(path).kind("File")),
+        )
     }
 
     /// Add STDIN as an input
@@ -409,5 +413,18 @@ impl<'a> From<input::Input<'a>> for Input<'a> {
 impl<'a> From<Input<'a>> for input::Input<'a> {
     fn from(Input { input }: Input<'a>) -> Self {
         input
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_files_sets_kind_file() {
+        let mut printer = PrettyPrinter::new();
+        printer.input_files(["tests/examples/empty.txt"]);
+        let input = &printer.inputs[0];
+        assert_eq!(input.input.description().kind(), Some(&"File".to_string()));
     }
 }
