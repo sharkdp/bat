@@ -198,7 +198,7 @@ man 2 select
 
 ### Ubuntu (使用 `apt`)
 
-*... 以及其他基于 Debian的发行版.*
+* ... 以及其他基于 Debian的发行版.*
 
 `bat` 要求的版本： [Ubuntu 高于 20.04 ("Focal")](https://packages.ubuntu.com/search?keywords=bat&exact=1) 和 [Debian 高于 August 2021 (Debian 11 - "Bullseye")](https://packages.debian.org/bullseye/bat).
 
@@ -217,7 +217,7 @@ ln -s /usr/bin/batcat ~/.local/bin/bat
 
 ### Ubuntu (使用`.deb`包)
 
-*... 以及其他基于 Debian的发行版.*
+* ... 以及其他基于 Debian的发行版.*
 
 如果你无法使用上一种方法安装，或需要用最新版的`bat`，你可以从[release 页面](https://github.com/sharkdp/bat/releases)下载最新的`.deb`包并通过下述方法安装：
 
@@ -476,19 +476,19 @@ bat cache --build
 以下展示了把“INI”关联到具有`.conf`扩展名的文件
 
 ```bash
---map-syntax='*.conf:INI'
+- -map-syntax='*.conf:INI'
 ```
 
 把`.ignore`文件与“Git Ignore”关联
 
 ```bash
---map-syntax='.ignore:Git Ignore'
+- -map-syntax='.ignore:Git Ignore'
 ```
 
 把`/etc/apache2`内的`.conf`文件关联到“Apache Conf”语法（`bat`已默认绑定）
 
 ```bash
---map-syntax='/etc/apache2/**/*.conf:Apache Conf'
+- -map-syntax='/etc/apache2/**/*.conf:Apache Conf'
 ```
 
 ### 使用自定义分页器
@@ -545,16 +545,16 @@ bat --generate-config-file
 
 ```bash
 # 设置主题为 TwoDark
---theme="TwoDark"
+- -theme="TwoDark"
 
 # 显示行号和 Git 修改信息， 但没有边框
---style="numbers,changes,header"
+- -style="numbers,changes,header"
 
 # 在终端中以斜体输出文本（不是所有终端都支持）
---italic-text=always
+- -italic-text=always
 
 # 使用 C++ 语法来给 Arduino 的 .ino 文件提供高亮
---map-syntax "*.ino:C++"
+- -map-syntax "*.ino:C++"
 ```
 
 ## 在 Windows 中使用 `bat`
@@ -585,8 +585,8 @@ bat() {
     local args=("$@")
     for index in $(seq 0 ${#args[@]}) ; do
         case "${args[index]}" in
-        -*) continue;;
-        *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
+        - *) continue;;
+        * )  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
         esac
     done
     command bat "${args[@]}"

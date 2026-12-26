@@ -1,11 +1,11 @@
----
+- --
 name: Bug Report
 about: Report a bug.
 title: ""
 labels: bug
 assignees: ''
 
----
+- --
 
 <!--
 
@@ -18,30 +18,30 @@ Please note that the following bugs have already been reported:
 
   See https://github.com/sharkdp/bat/issues/938
 
--->
+- ->
 
-**What steps will reproduce the bug?**
+* *What steps will reproduce the bug?**
 
 1. step 1
 2. step 2
 3. ...
 
-**What happens?**
+* *What happens?**
 
 ...
 
-**What did you expect to happen instead?**
+* *What did you expect to happen instead?**
 
 ...
 
 
-**How did you install `bat`?**
+* *How did you install `bat`?**
 
 <!-- apt-get, homebrew, GitHub release, etc. -->
 
----
+- --
 
-**bat version and environment**
+* *bat version and environment**
 
 <!--
 In order to reproduce your issue, please add some information about the environment
@@ -61,4 +61,4 @@ run the script at
 
 (click "Raw" to get the actual source code) and paste the Markdown output here. If you
 are on Windows, please let us know your bat version and your Windows version.
--->
+- ->

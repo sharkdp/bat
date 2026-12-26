@@ -331,7 +331,7 @@ Contributor.
 
 3. REQUIREMENTS
 
-3.1 If a Contributor Distributes the Program in any form, then:
+3. 1 If a Contributor Distributes the Program in any form, then:
 
   a) the Program must also be made available as Source Code, in
   accordance with section 3.2, and the Contributor must accompany
@@ -359,7 +359,7 @@ Contributor.
      party to be under a license that satisfies the requirements
      of this section 3.
 
-3.2 When the Program is Distributed as Source Code:
+3. 2 When the Program is Distributed as Source Code:
 
   a) it must be made available under this Agreement, or if the
   Program (i) is combined with other material in a separate file or
@@ -371,7 +371,7 @@ Contributor.
   b) a copy of this Agreement must be included with each copy of
   the Program.
 
-3.3 Contributors may not remove or alter any copyright, patent,
+3. 3 Contributors may not remove or alter any copyright, patent,
 trademark, attribution notices, disclaimers of warranty, or limitations
 of liability ("notices") contained within the Program from any copy of
 the Program which they Distribute, provided that Contributors may add
@@ -781,9 +781,9 @@ Igor Pavlov and Amir Szekely, the authors of the LZMA compression module for
 NSIS, expressly permit you to statically or dynamically link your code (or bind
 by name) to the files from the LZMA compression module for NSIS without
 subjecting your linked code to the terms of the Common Public license version
-1.0. Any modifications or additions to files from the LZMA compression module
+1. 0. Any modifications or additions to files from the LZMA compression module
 for NSIS, however, are subject to the terms of the Common Public License version
-1.0.
+1. 0.
 
 
 For the following XML Schemas for Java EE Deployment Descriptors:
@@ -813,33 +813,33 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
 
 1. Definitions.
 
-   1.1. Contributor. means each individual or entity that creates or contributes
+   1. 1. Contributor. means each individual or entity that creates or contributes
         to the creation of Modifications.
 
-   1.2. Contributor Version. means the combination of the Original Software,
+   1. 2. Contributor Version. means the combination of the Original Software,
         prior Modifications used by a Contributor (if any), and the
         Modifications made by that particular Contributor.
 
-   1.3. Covered Software. means (a) the Original Software, or (b) Modifications,
+   1. 3. Covered Software. means (a) the Original Software, or (b) Modifications,
         or (c) the combination of files containing Original Software with files
         containing Modifications, in each case including portions thereof.
 
-   1.4. Executable. means the Covered Software in any form other than Source
+   1. 4. Executable. means the Covered Software in any form other than Source
         Code.
 
-   1.5. Initial Developer. means the individual or entity that first makes
+   1. 5. Initial Developer. means the individual or entity that first makes
         Original Software available under this License.
 
-   1.6. Larger Work. means a work which combines Covered Software or portions
+   1. 6. Larger Work. means a work which combines Covered Software or portions
         thereof with code not governed by the terms of this License.
 
-   1.7. License. means this document.
+   1. 7. License. means this document.
 
-   1.8. Licensable. means having the right to grant, to the maximum extent
+   1. 8. Licensable. means having the right to grant, to the maximum extent
         possible, whether at the time of the initial grant or subsequently
         acquired, any and all of the rights conveyed herein.
 
-   1.9. Modifications. means the Source Code and Executable form of any of the
+   1. 9. Modifications. means the Source Code and Executable form of any of the
         following:
 
         A. Any file that results from an addition to, deletion from or
@@ -852,18 +852,18 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
         C. Any new file that is contributed or otherwise made available under
            the terms of this License.
 
-   1.10. Original Software. means the Source Code and Executable form of
+   1. 10. Original Software. means the Source Code and Executable form of
          computer software code that is originally released under this License.
 
-   1.11. Patent Claims. means any patent claim(s), now owned or hereafter
+   1. 11. Patent Claims. means any patent claim(s), now owned or hereafter
          acquired, including without limitation, method, process, and apparatus
          claims, in any patent Licensable by grantor.
 
-   1.12. Source Code. means (a) the common form of computer software code in
+   1. 12. Source Code. means (a) the common form of computer software code in
          which modifications are made and (b) associated documentation included
          in or with such code.
 
-   1.13. You. (or .Your.) means an individual or a legal entity exercising
+   1. 13. You. (or .Your.) means an individual or a legal entity exercising
          rights under, and complying with all of the terms of, this License. For
          legal entities, .You. includes any entity which controls, is controlled
          by, or is under common control with You. For purposes of this
@@ -874,7 +874,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
 
 2. License Grants.
 
-      2.1. The Initial Developer Grant.
+      2. 1. The Initial Developer Grant.
 
       Conditioned upon Your compliance with Section 3.1 below and subject to
       third party intellectual property claims, the Initial Developer hereby
@@ -902,7 +902,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
             Software, or (ii) the combination of the Original Software with
             other software or devices.
 
-    2.2. Contributor Grant.
+    2. 2. Contributor Grant.
 
     Conditioned upon Your compliance with Section 3.1 below and subject to third
     party intellectual property claims, each Contributor hereby grants You a
@@ -939,7 +939,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
 
 3. Distribution Obligations.
 
-      3.1. Availability of Source Code.
+      3. 1. Availability of Source Code.
       Any Covered Software that You distribute or otherwise make available in
       Executable form must also be made available in Source Code form and that
       Source Code form must be distributed only under the terms of this License.
@@ -950,20 +950,20 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
       reasonable manner on or through a medium customarily used for software
       exchange.
 
-      3.2. Modifications.
+      3. 2. Modifications.
       The Modifications that You create or to which You contribute are governed
       by the terms of this License. You represent that You believe Your
       Modifications are Your original creation(s) and/or You have sufficient
       rights to grant the rights conveyed by this License.
 
-      3.3. Required Notices.
+      3. 3. Required Notices.
       You must include a notice in each of Your Modifications that identifies
       You as the Contributor of the Modification. You may not remove or alter
       any copyright, patent or trademark notices contained within the Covered
       Software, or any notices of licensing or any descriptive text giving
       attribution to any Contributor or the Initial Developer.
 
-      3.4. Application of Additional Terms.
+      3. 4. Application of Additional Terms.
       You may not offer or impose any terms on any Covered Software in Source
       Code form that alters or restricts the applicable version of this License
       or the recipients. rights hereunder. You may choose to offer, and to
@@ -976,7 +976,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
       for any liability incurred by the Initial Developer or such Contributor as
       a result of warranty, support, indemnity or liability terms You offer.
 
-      3.5. Distribution of Executable Versions.
+      3. 5. Distribution of Executable Versions.
       You may distribute the Executable form of the Covered Software under the
       terms of this License or under the terms of a license of Your choice,
       which may contain terms different from this License, provided that You are
@@ -990,7 +990,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
       every Contributor for any liability incurred by the Initial Developer or
       such Contributor as a result of any such terms You offer.
 
-      3.6. Larger Works.
+      3. 6. Larger Works.
       You may create a Larger Work by combining Covered Software with other code
       not governed by the terms of this License and distribute the Larger Work
       as a single product. In such a case, You must make sure the requirements
@@ -998,14 +998,14 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
 
 4. Versions of the License.
 
-      4.1. New Versions.
+      4. 1. New Versions.
       Sun Microsystems, Inc. is the initial license steward and may publish
       revised and/or new versions of this License from time to time. Each
       version will be given a distinguishing version number. Except as provided
       in Section 4.3, no one other than the license steward has the right to
       modify this License.
 
-      4.2. Effect of New Versions.
+      4. 2. Effect of New Versions.
       You may always continue to use, distribute or otherwise make the Covered
       Software available under the terms of the version of the License under
       which You originally received the Covered Software. If the Initial
@@ -1018,7 +1018,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
       the terms of any subsequent version of the License published by the
       license steward.
 
-      4.3. Modified Versions.
+      4. 3. Modified Versions.
       When You are an Initial Developer and You want to create a new license for
       Your Original Software, You may create and use a modified version of this
       License if You: (a) rename the license and remove any references to the
@@ -1041,13 +1041,13 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
 
 6. TERMINATION.
 
-      6.1. This License and the rights granted hereunder will terminate
+      6. 1. This License and the rights granted hereunder will terminate
            automatically if You fail to comply with terms herein and fail to
            cure such breach within 30 days of becoming aware of the breach.
            Provisions which, by their nature, must remain in effect beyond the
            termination of this License shall survive.
 
-      6.2. If You assert a patent infringement claim (excluding declaratory
+      6. 2. If You assert a patent infringement claim (excluding declaratory
            judgment actions) against Initial Developer or a Contributor (the
            Initial Developer or Contributor against whom You assert such claim
            is referred to as .Participant.) alleging that the Participant
@@ -1064,7 +1064,7 @@ COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
            Participant either unilaterally or pursuant to a written agreement
            with Participant.
 
-      6.3. In the event of termination under Sections 6.1 or 6.2 above, all end
+      6. 3. In the event of termination under Sections 6.1 or 6.2 above, all end
            user licenses that have been validly granted by You or any
            distributor hereunder prior to termination (excluding licenses
            granted to You by any distributor) shall survive termination.

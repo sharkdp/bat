@@ -50,7 +50,7 @@ handle things like [XDG](https://specifications.freedesktop.org/basedir-spec/lat
 
 All environment variables intended to be replaced at runtime must be enclosed in
 `${}`, for example `"/foo/*/${YOUR_ENV}-suffix/*.log"`. Note that this is the
-**only** admissible syntax; other variable substitution syntaxes are not
+* *only** admissible syntax; other variable substitution syntaxes are not
 supported and will either cause a compile time error, or be treated as plain
 text.
 
@@ -110,7 +110,7 @@ By default, all glob patterns are matched case-insensitively. To match a pattern
 At compile time, all TOML files applicable to the target are processed in
 lexicographical filename order. So `00-foo.toml` takes precedence over
 `10-bar.toml`, which takes precedence over `20-baz.toml`, and so on. Note that
-**only** the filenames of the TOML files are taken into account; the
+* *only** the filenames of the TOML files are taken into account; the
 subdirectories they are placed in have no influence on ordering.
 
 This behaviour can be occasionally useful for creating high/low priority rules,

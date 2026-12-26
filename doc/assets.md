@@ -6,7 +6,7 @@ Should you find that a particular syntax is not available within `bat` and think
 code. As a basis, syntect uses [Sublime Text](https://www.sublimetext.com/) syntax definitions
 in the `.sublime-syntax` format.
 
-**Important:** Before proceeding, verify that the syntax you wish to add meets the [criteria for inclusion](#criteria-for-inclusion-of-new-syntaxes).
+* *Important:** Before proceeding, verify that the syntax you wish to add meets the [criteria for inclusion](#criteria-for-inclusion-of-new-syntaxes).
 
 1. Find a Sublime Text syntax for the given language, preferably in a separate Git repository
    which can be included as a submodule (under `assets/syntaxes`) using
@@ -15,7 +15,7 @@ in the `.sublime-syntax` format.
 
 2. If the Sublime Text syntax is only available as a `.tmLanguage` file, open the file in
    Sublime Text and convert it to a `.sublime-syntax` file via *Tools* -> *Developer* ->
-   *New Syntax from XXX.tmLanguage...*. Save the new file in the `assets/syntaxes` folder.
+   * New Syntax from XXX.tmLanguage...*. Save the new file in the `assets/syntaxes` folder.
    If only `.tmLanguage.json` or `.tmLanguage.yml` file is available, use
    [PackageDev](https://packagecontrol.io/packages/PackageDev) to convert it to `.tmLanguage.plist`
    format and then rename the converted file to `.tmLanguage` file.
