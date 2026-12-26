@@ -50,6 +50,7 @@
 
 ## Other
 
+- Fix dead Visual C++ Redistributable link in translated READMEs, see #4251 (@seunggabi)
 - Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
 - Avoid copying the buffered prefix when identifying input content, see #4214 (@gibkim)
