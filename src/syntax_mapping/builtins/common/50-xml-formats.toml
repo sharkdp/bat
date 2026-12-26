@@ -1,0 +1,11 @@
+# Standard XML-based document, feed, localization, and geospatial formats
+[mappings]
+"XML" = [
+    "*.xsl",
+    "*.wsdl",
+    "*.atom",
+    "*.gpx",
+    "*.kml",
+    "*.xlf",
+    "*.xliff",
+]
