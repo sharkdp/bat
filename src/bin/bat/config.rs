@@ -184,10 +184,10 @@ pub fn get_args_from_env_vars() -> Vec<OsString> {
     .iter()
     .filter_map(|(flag, key)| {
         let value = env::var(key).ok()?;
-        // An empty value for these options is rejected by the argument parser, so treat it as unset.
+        // An empty value is either rejected by the argument parser or, for the themes, would
+        // override the config file with an unnamed theme, so treat it as unset.
         // BAT_PAGER="" deliberately disables paging and is kept.
-        if value.is_empty() && matches!(*key, "BAT_TABS" | "BAT_WIDTH" | "BAT_PAGING" | "BAT_STYLE")
-        {
+        if value.is_empty() && *key != "BAT_PAGER" {
             return None;
         }
         Some([flag.to_string(), value].join("="))
