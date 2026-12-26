@@ -409,6 +409,29 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_xcode_and_swift_files() {
+        let map = SyntaxMapping::new();
+
+        for (path, syntax) in [
+            ("/path/to/Localizable.xcstrings", "JSON"),
+            ("/path/to/App.xctestplan", "JSON"),
+            ("/path/to/Configuration.storekit", "JSON"),
+            ("/path/to/Package.resolved", "JSON"),
+            ("/path/to/.swift-format", "JSON"),
+            ("/path/to/libSystem.tbd", "YAML"),
+            ("/path/to/Speech.apinotes", "YAML"),
+            ("/path/to/arm64-apple-macos.swiftinterface", "Swift"),
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo(syntax)),
+                "{path} should map to {syntax}"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/Other.resolved"), None);
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
