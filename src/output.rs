@@ -137,8 +137,15 @@ impl OutputType {
             // We only do this for PAGER (as it is not specific to 'bat'), not for BAT_PAGER
             // or bats '--pager' command line option.
             let replace_arguments_to_less = pager.source == PagerSource::EnvVarPager;
+            let use_default_arguments = args.is_empty() || replace_arguments_to_less;
 
-            if args.is_empty() || replace_arguments_to_less {
+            let less_version = if use_default_arguments || cfg!(feature = "lessopen") {
+                retrieve_less_version(&pager.bin)
+            } else {
+                None
+            };
+
+            if use_default_arguments {
                 p.arg("-R"); // Short version of --RAW-CONTROL-CHARS for maximum compatibility
                 if single_screen_action == SingleScreenAction::Quit {
                     p.arg("-F"); // Short version of --quit-if-one-screen for compatibility
@@ -147,8 +154,6 @@ impl OutputType {
                 if wrapping_mode == WrappingMode::NoWrapping(true) {
                     p.arg("-S"); // Short version of --chop-long-lines for compatibility
                 }
-
-                let less_version = retrieve_less_version(&pager.bin);
 
                 // Ensures that 'less' quits together with 'bat'
                 // The BusyBox version of less does not support -K
@@ -183,7 +188,10 @@ impl OutputType {
 
             #[cfg(feature = "lessopen")]
             // Ensures that 'less' does not preprocess input again if '$LESSOPEN' is set.
-            p.arg("--no-lessopen");
+            // The BusyBox version of less supports neither '$LESSOPEN' nor this option.
+            if less_version != Some(LessVersion::BusyBox) {
+                p.arg("--no-lessopen");
+            }
         } else {
             p.args(args);
         };
