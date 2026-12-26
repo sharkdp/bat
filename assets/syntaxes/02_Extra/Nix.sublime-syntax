@@ -1,6 +1,6 @@
 %YAML 1.2
 ---
-# http://www.sublimetext.com/docs/3/syntax.html
+# http://www.sublimetext.com/docs/syntax.html
 name: Nix
 file_extensions:
   - nix
@@ -9,7 +9,7 @@ contexts:
   main:
     - include: expression
   comment:
-    - match: '/\*([^*]|\*[^\/])*'
+    - match: /\*
       push:
         - meta_scope: comment.block.nix
         - match: \*\/
@@ -35,7 +35,7 @@ contexts:
           pop: true
         - include: expression
   attribute-inherit:
-    - match: \binherit\b
+    - match: '(?<![\w''-])inherit(?![\w''-])'
       captures:
         0: keyword.other.inherit.nix
       push:
@@ -84,7 +84,7 @@ contexts:
   attrset-definition:
     - match: '(?=\{)'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - match: '(\{)'
           captures:
@@ -97,13 +97,13 @@ contexts:
             - include: attrset-contents
         - match: '(?<=\})'
           push:
-            - match: '(?=([\])};,]|\b(else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
               pop: true
             - include: expression-cont
   attrset-definition-brace-opened:
     - match: '(?<=\})'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
     - match: (?=.?)
@@ -114,11 +114,11 @@ contexts:
           pop: true
         - include: attrset-contents
   attrset-for-sure:
-    - match: (?=\brec\b)
+    - match: '(?=(?<![\w''-])rec(?![\w''-]))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
-        - match: \brec\b
+        - match: '(?<![\w''-])rec(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
@@ -129,7 +129,7 @@ contexts:
         - include: others
     - match: '(?=\{\s*(\}|[^,?]*(=|;)))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: attrset-definition
         - include: others
@@ -138,16 +138,16 @@ contexts:
       captures:
         0: punctuation.definition.attrset-or-function.nix
       push:
-        - match: '(?=([\])};]|\b(else|then)\b))'
+        - match: '(?=([\])};]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
-        - match: '(?=(\s*\}|\"|\binherit\b|\b[a-zA-Z\_][a-zA-Z0-9\_\''\-]*(\s*\.|\s*=[^=])|\$\{[a-zA-z0-9\_\''\-]+\}(\s*\.|\s*=[^=])))'
+        - match: '(?=(\s*\}|\"|(?<![\w''-])inherit(?![\w''-])|\b[a-zA-Z\_][a-zA-Z0-9\_\''\-]*(\s*\.|\s*=[^=])|\$\{[a-zA-Z0-9\_\''\-]+\}(\s*\.|\s*=[^=])))'
           push:
-            - match: '(?=([\])};,]|\b(else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
               pop: true
             - include: attrset-definition-brace-opened
         - match: '(?=(\.\.\.|\b[a-zA-Z\_][a-zA-Z0-9\_\''\-]*\s*[,?]))'
           push:
-            - match: '(?=([\])};,]|\b(else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
               pop: true
             - include: function-definition-brace-opened
         - include: bad-reserved
@@ -155,36 +155,36 @@ contexts:
           captures:
             0: variable.parameter.function.maybe.nix
           push:
-            - match: '(?=([\])};]|\b(else|then)\b))'
+            - match: '(?=([\])};]|(?<![\w''-])(else|then)(?![\w''-])))'
               pop: true
             - match: (?=\.)
               push:
-                - match: '(?=([\])};,]|\b(else|then)\b))'
+                - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                   pop: true
                 - include: attrset-definition-brace-opened
             - match: \s*(\,)
               captures:
                 1: keyword.operator.nix
               push:
-                - match: '(?=([\])};,]|\b(else|then)\b))'
+                - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                   pop: true
                 - include: function-definition-brace-opened
             - match: (?=\=)
               push:
-                - match: '(?=([\])};,]|\b(else|then)\b))'
+                - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                   pop: true
                 - include: attribute-bind-from-equals
                 - include: attrset-definition-brace-opened
             - match: (?=\?)
               push:
-                - match: '(?=([\])};,]|\b(else|then)\b))'
+                - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                   pop: true
                 - include: function-parameter-default
                 - match: \,
                   captures:
                     0: keyword.operator.nix
                   push:
-                    - match: '(?=([\])};,]|\b(else|then)\b))'
+                    - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                       pop: true
                     - include: function-definition-brace-opened
             - include: others
@@ -201,21 +201,21 @@ contexts:
       captures:
         0: constant.language.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
     - match: \b(scopedImport|import|isNull|abort|throw|baseNameOf|dirOf|removeAttrs|map|toString|derivationStrict|derivation)\b
       captures:
         0: support.function.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
     - match: '\b[0-9]+\b'
       captures:
         0: constant.numeric.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
   expression:
@@ -237,7 +237,7 @@ contexts:
   expression-cont:
     - match: (?=.?)
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: parens
         - include: list
@@ -246,7 +246,7 @@ contexts:
         - include: function-for-sure
         - include: attrset-for-sure
         - include: attrset-or-function
-        - match: '(\bor\b|\.|==|!=|!|\<\=|\<|\>\=|\>|&&|\|\||-\>|//|\?|\+\+|-|\*|/(?=([^*]|$))|\+)'
+        - match: '((?<![\w''-])or(?![\w''-])|\.|==|!=|!|\<\||\<\=|\<|\>\=|\>|&&|\|\||-\>|//|\?|\+\+|\|>|-|\*|/(?=([^*]|$))|\+)'
           scope: keyword.operator.nix
         - include: constants
         - include: bad-reserved
@@ -255,7 +255,7 @@ contexts:
   function-body:
     - match: '(@\s*([a-zA-Z\_][a-zA-Z0-9\_\''\-]*)\s*)?(\:)'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression
   function-body-from-colon:
@@ -263,7 +263,7 @@ contexts:
       captures:
         0: punctuation.definition.function.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression
   function-contents:
@@ -273,7 +273,7 @@ contexts:
   function-definition:
     - match: (?=.?)
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: function-body-from-colon
         - match: (?=.?)
@@ -302,7 +302,7 @@ contexts:
   function-definition-brace-opened:
     - match: (?=.?)
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: function-body-from-colon
         - match: (?=.?)
@@ -317,9 +317,9 @@ contexts:
                 - include: function-contents
         - include: others
   function-for-sure:
-    - match: '(?=(\b[a-zA-Z\_][a-zA-Z0-9\_\''\-]*\s*[:@]|\{[^}]*\}\s*:|\{[^#}"''/=]*[,\?]))'
+    - match: '(?=(\b[a-zA-Z\_][a-zA-Z0-9\_\''\-]*\s*[:@]|\{([^}"=/]|/\*.*?\*/)*\}\s*[:@]|\{([^#}"''/=]|(?<=\w)''+|/\*.*?\*/)*[,\?]))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: function-definition
   function-header-close-brace-no-arg:
@@ -402,37 +402,37 @@ contexts:
       captures:
         0: keyword.operator.nix
       push:
-        - match: "(?=[,}])"
+        - match: '(?=[,}])'
           pop: true
         - include: expression
   if:
-    - match: (?=\bif\b)
+    - match: '(?=(?<![\w''-])if(?![\w''-]))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
-        - match: \bif\b
+        - match: '(?<![\w''-])if(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
-            - match: \bth(?=en\b)
+            - match: '(?<![\w''-])th(?=en(?![\w''-]))'
               captures:
                 0: keyword.other.nix
               pop: true
             - include: expression
-        - match: (?<=th)en\b
+        - match: '(?<=th)en(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
-            - match: \bel(?=se\b)
+            - match: '(?<![\w''-])el(?=se(?![\w''-]))'
               captures:
                 0: keyword.other.nix
               pop: true
             - include: expression
-        - match: (?<=el)se\b
+        - match: '(?<=el)se(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
-            - match: '(?=([\])};,]|\b(else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
               captures:
                 0: keyword.other.nix
               pop: true
@@ -452,19 +452,19 @@ contexts:
           pop: true
         - include: expression
   let:
-    - match: (?=\blet\b)
+    - match: '(?=(?<![\w''-])let(?![\w''-]))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
-        - match: \blet\b
+        - match: '(?<![\w''-])let(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
-            - match: '(?=([\])};,]|\b(in|else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(in|else|then)(?![\w''-])))'
               pop: true
             - match: '(?=\{)'
               push:
-                - match: '(?=([\])};,]|\b(else|then)\b))'
+                - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                   pop: true
                 - match: '\{'
                   push:
@@ -473,17 +473,17 @@ contexts:
                     - include: attrset-contents
                 - match: '(^|(?<=\}))'
                   push:
-                    - match: '(?=([\])};,]|\b(else|then)\b))'
+                    - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
                       pop: true
                     - include: expression-cont
                 - include: others
             - include: attrset-contents
             - include: others
-        - match: \bin\b
+        - match: '(?<![\w''-])in(?![\w''-])'
           captures:
             0: keyword.other.nix
           push:
-            - match: '(?=([\])};,]|\b(else|then)\b))'
+            - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
               pop: true
             - include: expression
   list:
@@ -499,7 +499,7 @@ contexts:
   list-and-cont:
     - match: '(?=\[)'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: list
         - include: expression-cont
@@ -519,7 +519,7 @@ contexts:
       captures:
         0: variable.parameter.name.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
   parens:
@@ -535,14 +535,14 @@ contexts:
   parens-and-cont:
     - match: (?=\()
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: parens
         - include: expression-cont
   string:
     - match: (?=\'\')
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - match: \'\'
           captures:
@@ -559,29 +559,33 @@ contexts:
         - include: expression-cont
     - match: (?=\")
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: string-quoted
         - include: expression-cont
-    - match: '(~?[a-zA-Z0-9\.\_\-\+]*(\/[a-zA-Z0-9\.\_\-\+]+)+)'
-      captures:
-        0: string.unquoted.path.nix
+    - match: '(?=~?[a-zA-Z0-9\.\_\-\+]*\/([a-zA-Z0-9\.\_\-\+]|\$\{))'
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
+        - match: '~?[a-zA-Z0-9\.\_\-\+]*\/'
+          push:
+            - meta_scope: string.unquoted.path.nix
+            - match: '(?![a-zA-Z0-9\.\_\-\+\/]|\$\{)'
+              pop: true
+            - include: interpolation
         - include: expression-cont
     - match: '(\<[a-zA-Z0-9\.\_\-\+]+(\/[a-zA-Z0-9\.\_\-\+]+)*\>)'
       captures:
         0: string.unquoted.spath.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
     - match: '([a-zA-Z][a-zA-Z0-9\+\-\.]*\:[a-zA-Z0-9\%\/\?\:\@\&\=\+\$\,\-\_\.\!\~\*\'']+)'
       captures:
         0: string.unquoted.url.nix
       push:
-        - match: '(?=([\])};,]|\b(else|then)\b))'
+        - match: '(?=([\])};,]|(?<![\w''-])(else|then)(?![\w''-])))'
           pop: true
         - include: expression-cont
   string-quoted:

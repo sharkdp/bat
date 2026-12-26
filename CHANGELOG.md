@@ -67,6 +67,7 @@
 
 ## Syntaxes
 
+- Update Nix syntax highlighting from upstream for attribute sets, interpolated paths, pipe operators, and block comments, see #4354 (@ByteZ1337)
 - Map `C:\ProgramData\ssh\administrators_authorized_keys`, the OpenSSH for Windows key file for administrators, to Authorized Keys, see #4235 (@YuranStephan)
 
 ## Themes
