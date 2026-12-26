@@ -23,8 +23,7 @@ pub fn system_config_file() -> PathBuf {
 }
 
 pub fn config_file() -> PathBuf {
-    env::var("BAT_CONFIG_PATH")
-        .ok()
+    env::var_os("BAT_CONFIG_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|| PROJECT_DIRS.config_dir().join("config"))
 }
