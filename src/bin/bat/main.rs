@@ -222,6 +222,8 @@ pub fn list_themes(
     let mut style = HashSet::new();
     style.insert(StyleComponent::Plain);
     config.language = Some("Rust");
+    // The preview is a built-in sample, not a range or diff of an input file.
+    config.visible_lines = Default::default();
     config.style_components = StyleComponents(style);
 
     let default_theme_name = theme(theme_options).to_string();
