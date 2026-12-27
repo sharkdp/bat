@@ -477,6 +477,10 @@ impl LineRanges {
         line: usize,
         max_buffered_line_number: MaxBufferedLineNumber,
     ) -> RangeCheckResult {
+        if self.ranges.is_empty() {
+            return RangeCheckResult::AfterLastRange;
+        }
+
         if self
             .ranges
             .iter()
@@ -806,8 +810,12 @@ fn test_ranges_all() {
 fn test_ranges_none() {
     let ranges = LineRanges::none();
 
-    assert_ne!(
-        RangeCheckResult::InRange,
+    assert_eq!(
+        RangeCheckResult::AfterLastRange,
         ranges.check(1, MaxBufferedLineNumber::Tentative(1))
+    );
+    assert_eq!(
+        RangeCheckResult::AfterLastRange,
+        ranges.check(1, MaxBufferedLineNumber::Final(3))
     );
 }
