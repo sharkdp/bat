@@ -11,6 +11,7 @@
 
 ## Bugfixes
 
+- Reject custom syntax definitions that include their own scope, preventing unbounded memory use during highlighting, see #4366 (@kral)
 - Avoid printing a body separator or orphan grid footer for empty files when `--show-all` or `--binary=as-text` is used, see #4254 (@peakoshi)
 - Drop the whole whitespace run at a `--wrap=word` line break instead of leaving its first characters as trailing spaces on the wrapped line, see #4248 (@BlueX888)
 - Strip the longest matching ignored suffix, see #4237 (@passionworkeer)
