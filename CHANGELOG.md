@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Let `--force-colorization` and a configured `--color` or `--decorations` override each other instead of exiting with an error (@alex00010)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
