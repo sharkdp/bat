@@ -602,15 +602,24 @@ mod tests {
 
         let dir = tempfile::tempdir()?;
         let tmp_path = dir.path().join("preprocessed.txt");
+        let marker_path = dir.path().join("still_open");
         let mut f = File::create(&tmp_path)?;
         f.write_all(b"preprocessed\n")?;
         drop(f);
 
         let path_str = tmp_path.to_str().unwrap();
+        let marker_str = marker_path.to_str().unwrap();
+        let pid = std::process::id();
         let lessopen = format!("-echo '{path_str}' && echo %s >/dev/null");
-        let lessclose = "sh -c 'rm \"$2\"' _ %s %s";
+        let lessclose = if cfg!(target_os = "linux") {
+            format!(
+                "sh -c 'for fd in /proc/{pid}/fd/*; do [ \"$(readlink \"$fd\" 2>/dev/null)\" = \"$2\" ] && echo open > \"{marker_str}\"; done; rm \"$2\"' _ %s %s"
+            )
+        } else {
+            "sh -c 'rm \"$2\"' _ %s %s".to_string()
+        };
 
-        let preprocessor = LessOpenPreprocessor::mock_new(Some(&lessopen), Some(lessclose))?;
+        let preprocessor = LessOpenPreprocessor::mock_new(Some(&lessopen), Some(&lessclose))?;
         let opened = preprocessor.open(
             Input::stdin(),
             Cursor::new(b"original stdin\n".to_vec()),
@@ -625,6 +634,10 @@ mod tests {
         assert!(tmp_path.exists());
 
         drop(opened);
+        assert!(
+            !marker_path.exists(),
+            "temporary file descriptor was still open when $LESSCLOSE ran"
+        );
         assert!(!tmp_path.exists());
         Ok(())
     }
