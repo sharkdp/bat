@@ -5265,7 +5265,7 @@ fn ansi_passthrough_emit() {
             .write_stdin("\x1B[33mColor\nColor \x1B[m\nPlain\n")
             .assert()
             .success()
-            .stdout("\x1B[33m\x1B[33mColor\n\x1B[33mColor \x1B[m\nPlain\n")
+            .stdout("\x1B[33mColor\nColor \x1B[m\nPlain\n")
             .stderr("");
     }
 }
@@ -5286,7 +5286,7 @@ fn ansi_sgr_colon_form_survives_wrapping() {
         .assert()
         .success()
         .stdout(
-            "\x1B[1;31m\x1B[4:3m\x1B[31m\x1B[1m\x1B[4mBold red underline..\n\
+            "\x1B[1;31m\x1B[4:3mBold red underline..\n\
              \x1B[31m\x1B[1m\x1B[4m..wrap here.\n",
         )
         .stderr("");
@@ -5306,8 +5306,7 @@ fn ansi_sgr_emitted_when_wrapped() {
         .write_stdin("\x1B[33mColor...............Also color.\n")
         .assert()
         .success()
-        .stdout("\x1B[33m\x1B[33mColor...............\n\x1B[33mAlso color.\n")
-        // FIXME:              ~~~~~~~~ should not be emitted twice.
+        .stdout("\x1B[33mColor...............\n\x1B[33mAlso color.\n")
         .stderr("");
 }
 
@@ -5325,8 +5324,7 @@ fn ansi_hyperlink_emitted_when_wrapped() {
         .write_stdin("\x1B]8;;http://example.com/\x1B\\Hyperlinks..........Wrap across lines.\n")
         .assert()
         .success()
-        .stdout("\x1B]8;;http://example.com/\x1B\\\x1B]8;;http://example.com/\x1B\\Hyperlinks..........\x1B]8;;\x1B\\\n\x1B]8;;http://example.com/\x1B\\Wrap across lines.\n")
-        // FIXME:                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ should not be emitted twice.
+        .stdout("\x1B]8;;http://example.com/\x1B\\Hyperlinks..........\x1B]8;;\x1B\\\n\x1B]8;;http://example.com/\x1B\\Wrap across lines.\n")
         .stderr("");
 }
 
@@ -5334,18 +5332,17 @@ fn ansi_hyperlink_emitted_when_wrapped() {
 #[test]
 fn ansi_sgr_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[1mBold.........Also bold and color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[1m\x1B[33m\x1B[1mBold.........\n\x1B[33m\x1B[1mAlso bold and color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[1mBold.........Also bold and color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[1mBold.........\n\x1B[33m\x1B[1mAlso bold and color.\n")
+        .stderr("");
 }
 
 // Ensure that strikethrough (SGR 9) is tracked like the other attributes, so it is
@@ -5353,18 +5350,17 @@ fn ansi_sgr_joins_attributes_when_wrapped() {
 #[test]
 fn ansi_sgr_strike_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[9mStrike.......Struck+color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[9m\x1B[33m\x1B[9mStrike.......\n\x1B[33m\x1B[9mStruck+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[9mStrike.......Struck+color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[9mStrike.......\n\x1B[33m\x1B[9mStruck+color.\n")
+        .stderr("");
 }
 
 // Ensure that reverse video (SGR 7) is tracked like the other attributes, so it is
@@ -5372,18 +5368,17 @@ fn ansi_sgr_strike_joins_attributes_when_wrapped() {
 #[test]
 fn ansi_sgr_reverse_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[7mReverse......Reversed+color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[7m\x1B[33m\x1B[7mReverse......\n\x1B[33m\x1B[7mReversed+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[7mReverse......Reversed+color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[7mReverse......\n\x1B[33m\x1B[7mReversed+color.\n")
+        .stderr("");
 }
 
 // Ensure that blink (SGR 5) is tracked like the other attributes, so it is
@@ -5391,18 +5386,17 @@ fn ansi_sgr_reverse_joins_attributes_when_wrapped() {
 #[test]
 fn ansi_sgr_blink_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[5mBlink.......Blinked+color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[5m\x1B[33m\x1B[5mBlink.......B\n\x1B[33m\x1B[5mlinked+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[5mBlink.......Blinked+color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[5mBlink.......B\n\x1B[33m\x1B[5mlinked+color.\n")
+        .stderr("");
 }
 
 // Ensure that conceal (SGR 8) is tracked like the other attributes, so it is
@@ -5410,18 +5404,17 @@ fn ansi_sgr_blink_joins_attributes_when_wrapped() {
 #[test]
 fn ansi_sgr_conceal_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[8mConceal......Concealed+color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[8m\x1B[33m\x1B[8mConceal......\n\x1B[33m\x1B[8mConcealed+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[8mConceal......Concealed+color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[8mConceal......\n\x1B[33m\x1B[8mConcealed+color.\n")
+        .stderr("");
 }
 
 // Ensure that overline (SGR 53) is tracked like the other attributes, so it is
@@ -5429,18 +5422,17 @@ fn ansi_sgr_conceal_joins_attributes_when_wrapped() {
 #[test]
 fn ansi_sgr_overline_joins_attributes_when_wrapped() {
     bat()
-            .arg("--paging=never")
-            .arg("--color=never")
-            .arg("--terminal-width=20")
-            .arg("--wrap=character")
-            .arg("--decorations=always")
-            .arg("--style=plain")
-            .write_stdin("\x1B[33mColor. \x1B[53mOverline.....Overlined+color.\n")
-            .assert()
-            .success()
-            .stdout("\x1B[33m\x1B[33mColor. \x1B[53m\x1B[33m\x1B[53mOverline.....\n\x1B[33m\x1B[53mOverlined+color.\n")
-            // FIXME:              ~~~~~~~~       ~~~~~~~~~~~~~~~ should not be emitted twice.
-            .stderr("");
+        .arg("--paging=never")
+        .arg("--color=never")
+        .arg("--terminal-width=20")
+        .arg("--wrap=character")
+        .arg("--decorations=always")
+        .arg("--style=plain")
+        .write_stdin("\x1B[33mColor. \x1B[53mOverline.....Overlined+color.\n")
+        .assert()
+        .success()
+        .stdout("\x1B[33mColor. \x1B[53mOverline.....\n\x1B[33m\x1B[53mOverlined+color.\n")
+        .stderr("");
 }
 
 #[test]
