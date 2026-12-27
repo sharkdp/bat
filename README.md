@@ -50,7 +50,13 @@ If you intend to alias `cat` to `bat` in your shell configuration, you can use `
 #### File concatenation
 
 Even with a pager set, you can still use `bat` to concatenate files :wink:.
-Whenever `bat` detects a non-interactive terminal (i.e. when you pipe into another process or into a file), `bat` will act as a drop-in replacement for `cat` and fall back to printing the plain file contents, regardless of the `--pager` option's value.
+By default, `bat` prints plain file contents when its output is piped, redirected
+to a file, or captured by command substitution (`$(...)`).
+
+If your configuration file or `BAT_OPTS` sets `--color=always` or
+`--force-colorization`, captured output can still contain terminal formatting.
+Remove that option or replace it with `--color=auto` to keep colors in the
+terminal without adding escape sequences to captured output.
 
 ## How to use
 
