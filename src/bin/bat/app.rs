@@ -12,7 +12,7 @@ use bat::style::StyleComponentList;
 use bat::theme::{theme, ThemeName, ThemeOptions, ThemePreference};
 use bat::BinaryBehavior;
 use bat::StripAnsiMode;
-use clap::ArgMatches;
+use clap::{builder::Resettable, parser::ValueSource, ArgMatches};
 
 use console::Term;
 
@@ -97,13 +97,12 @@ impl App {
 
             let paging_mode = Self::paging_mode_from_matches(&matches, interactive_output, &[]);
 
-            let use_color = matches.get_flag("force-colorization")
-                || match matches.get_one::<String>("color").map(|s| s.as_str()) {
-                    Some("always") => true,
-                    Some("never") => false,
-                    // auto: use color if interactive, unless NO_COLOR is set
-                    _ => interactive_output && !env_no_color(),
-                };
+            let use_color = match Self::color_or_decorations(&matches, "color") {
+                "always" => true,
+                "never" => false,
+                // auto: use color if interactive, unless NO_COLOR is set
+                _ => interactive_output && !env_no_color(),
+            };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
             let theme_options = Self::theme_options_from_matches(&matches);
@@ -247,10 +246,16 @@ impl App {
         // .. and the rest at the end
         cli_args.for_each(|a| args.push(a));
 
+        // `cli_matches` has already rejected --force-colorization combined with --color
+        // or --decorations on the command line. Here, one of them can come from the
+        // config, and the last one takes precedence, see `color_or_decorations`.
+        let app = clap_app::build_app(interactive_output).mut_arg("force-colorization", |arg| {
+            arg.conflicts_with(Resettable::Reset)
+        });
+
         // For help, try parsing with config and env vars, and if clap fails
         // (e.g., an invalid argument in either), fall back to just the CLI args
         if help_requested {
-            let app = clap_app::build_app(interactive_output);
             match app.try_get_matches_from(args) {
                 Ok(matches) => Ok(matches),
                 Err(_) => {
@@ -259,8 +264,22 @@ impl App {
                 }
             }
         } else {
-            Ok(clap_app::build_app(interactive_output).get_matches_from(args))
+            Ok(app.get_matches_from(args))
         }
+    }
+
+    /// The value of `option` (--color or --decorations), which is "always" if
+    /// --force-colorization is given and not followed by `option` itself.
+    fn color_or_decorations<'a>(matches: &'a ArgMatches, option: &str) -> &'a str {
+        let given = matches.value_source(option) == Some(ValueSource::CommandLine);
+        if matches.get_flag("force-colorization")
+            && (!given || matches.index_of("force-colorization") > matches.index_of(option))
+        {
+            return "always";
+        }
+        matches
+            .get_one::<String>(option)
+            .expect("option has a default value")
     }
 
     fn paging_mode_from_matches(
@@ -362,6 +381,8 @@ impl App {
                 }
             });
 
+        let color = Self::color_or_decorations(&self.matches, "color");
+
         Ok(Config {
             true_color: is_truecolor_terminal(),
             language: self
@@ -419,23 +440,17 @@ impl App {
                     }
                 }
             },
-            colored_output: self.matches.get_flag("force-colorization")
-                || match self.matches.get_one::<String>("color").map(|s| s.as_str()) {
-                    Some("always") => true,
-                    Some("never") => false,
-                    Some("auto") => !env_no_color() && self.interactive_output,
-                    _ => unreachable!("other values for --color are not allowed"),
-                },
+            colored_output: match color {
+                "always" => true,
+                "never" => false,
+                "auto" => !env_no_color() && self.interactive_output,
+                _ => unreachable!("other values for --color are not allowed"),
+            },
             paging_mode,
             term_width: maybe_term_width.unwrap_or(Term::stdout().size().1 as usize),
             loop_through: !(self.interactive_output
-                || self.matches.get_one::<String>("color").map(|s| s.as_str()) == Some("always")
-                || self
-                    .matches
-                    .get_one::<String>("decorations")
-                    .map(|s| s.as_str())
-                    == Some("always")
-                || self.matches.get_flag("force-colorization")
+                || color == "always"
+                || Self::color_or_decorations(&self.matches, "decorations") == "always"
                 || self.number_from_cli
                 || self.number_nonblank_from_cli),
             tab_width: self
@@ -571,13 +586,10 @@ impl App {
     }
 
     fn forced_style_components(&self) -> Option<StyleComponents> {
+        let decorations = Self::color_or_decorations(&self.matches, "decorations");
+
         // No components if `--decorations=never``.
-        if self
-            .matches
-            .get_one::<String>("decorations")
-            .map(|s| s.as_str())
-            == Some("never")
-        {
+        if decorations == "never" {
             return Some(StyleComponents(HashSet::new()));
         }
 
@@ -598,14 +610,7 @@ impl App {
         // With `--decorations=auto` (the default), decorations may only be shown when
         // stdout is an interactive terminal. `-n`/`-b` above and `--decorations=always`
         // (including `--force-colorization`, which implies it) are explicit exceptions.
-        let decorations = self
-            .matches
-            .get_one::<String>("decorations")
-            .map(|s| s.as_str());
-        if !self.interactive_output
-            && decorations != Some("always")
-            && !self.matches.get_flag("force-colorization")
-        {
+        if !self.interactive_output && decorations != "always" {
             let mut components = HashSet::new();
             // When --diff is active, preserve change markers and snip separators
             // so that diff output remains visually useful.

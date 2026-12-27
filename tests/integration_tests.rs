@@ -5006,6 +5006,50 @@ fn no_strip_overstrike_for_plain_text() {
 }
 
 #[test]
+fn force_colorization_and_config_the_last_one_takes_precedence() {
+    // The last tuple element is the equivalent --color and --decorations.
+    for (config, args, expected) in [
+        ("--color=always", vec!["-f"], ["always", "always"]),
+        ("--color=never", vec!["-f"], ["always", "always"]),
+        ("--decorations=never", vec!["-f"], ["always", "always"]),
+        ("-f", vec!["--color=never"], ["never", "always"]),
+        ("-f", vec!["--decorations=never"], ["always", "never"]),
+        (
+            "-f",
+            vec!["--color=never", "--decorations=never"],
+            ["never", "never"],
+        ),
+    ] {
+        let expected = bat()
+            .arg(format!("--color={}", expected[0]))
+            .arg(format!("--decorations={}", expected[1]))
+            .args(["--style=numbers", "single-line.txt"])
+            .output()
+            .unwrap();
+
+        bat_with_config()
+            .env("BAT_OPTS", config)
+            .args(&args)
+            .args(["--style=numbers", "single-line.txt"])
+            .assert()
+            .success()
+            .stdout(expected.stdout)
+            .stderr("");
+    }
+}
+
+#[test]
+fn force_colorization_conflicts_with_color_and_decorations_on_the_command_line() {
+    for option in ["--color=never", "--decorations=never"] {
+        bat()
+            .args(["-f", option, "single-line.txt"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("cannot be used with"));
+    }
+}
+
+#[test]
 fn strip_overstrike_with_syntax_highlighting() {
     // Overstrike is stripped for certain syntax highlighting like command help.
     bat()
