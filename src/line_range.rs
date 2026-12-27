@@ -38,6 +38,14 @@ impl LineRange {
     }
 
     fn parse_range(range_raw: &str) -> Result<LineRange> {
+        // Parse plain decimal bounds; `usize::parse` would also accept a leading '+'.
+        let parse_unsigned = |value: &str| -> Result<usize> {
+            if value.starts_with('+') {
+                return Err("invalid digit found in string".into());
+            }
+            Ok(value.parse()?)
+        };
+
         let mut new_range = LineRange::default();
         let mut raw_range_iter = range_raw.bytes();
         let first_byte = raw_range_iter.next().ok_or("Empty line range")?;
@@ -45,20 +53,20 @@ impl LineRange {
         if first_byte == b':' {
             if raw_range_iter.next() == Some(b'-') {
                 // E.g. ':-3'
-                let value = range_raw[2..].parse()?;
+                let value = parse_unsigned(&range_raw[2..])?;
                 new_range.upper = RangeBound::OffsetFromEnd(value);
             } else {
-                let value = range_raw[1..].parse()?;
+                let value = parse_unsigned(&range_raw[1..])?;
                 new_range.upper = RangeBound::Absolute(value);
             }
             return Ok(new_range);
         } else if range_raw.bytes().last().ok_or("Empty line range")? == b':' {
             if first_byte == b'-' {
                 // E.g. '-3:'
-                let value = range_raw[1..range_raw.len() - 1].parse()?;
+                let value = parse_unsigned(&range_raw[1..range_raw.len() - 1])?;
                 new_range.lower = RangeBound::OffsetFromEnd(value);
             } else {
-                let value = range_raw[..range_raw.len() - 1].parse()?;
+                let value = parse_unsigned(&range_raw[..range_raw.len() - 1])?;
                 new_range.lower = RangeBound::Absolute(value);
             }
             return Ok(new_range);
@@ -67,46 +75,35 @@ impl LineRange {
         let line_numbers: Vec<&str> = range_raw.split(':').collect();
         match line_numbers.len() {
             1 => {
-                new_range.lower = RangeBound::Absolute(line_numbers[0].parse()?);
+                new_range.lower = RangeBound::Absolute(parse_unsigned(line_numbers[0])?);
                 new_range.upper = new_range.lower;
                 Ok(new_range)
             }
             2 => {
-                let mut lower_absolute_bound: usize = line_numbers[0].parse()?;
+                let mut lower_absolute_bound: usize = parse_unsigned(line_numbers[0])?;
                 let first_byte = line_numbers[1].bytes().next();
 
                 let upper_absolute_bound = if first_byte == Some(b'+') {
-                    let more_lines = &line_numbers[1][1..]
-                        .parse()
+                    let more_lines = parse_unsigned(&line_numbers[1][1..])
                         .map_err(|_| "Invalid character after +")?;
-                    lower_absolute_bound.saturating_add(*more_lines)
+                    lower_absolute_bound.saturating_add(more_lines)
                 } else if first_byte == Some(b'-') {
-                    // this will prevent values like "-+5" even though "+5" is valid integer
-                    if line_numbers[1][1..].bytes().next() == Some(b'+') {
-                        return Err("Invalid character after -".into());
-                    }
-                    let prior_lines = &line_numbers[1][1..]
-                        .parse()
+                    let prior_lines = parse_unsigned(&line_numbers[1][1..])
                         .map_err(|_| "Invalid character after -")?;
                     let prev_lower = lower_absolute_bound;
-                    lower_absolute_bound = lower_absolute_bound.saturating_sub(*prior_lines);
+                    lower_absolute_bound = lower_absolute_bound.saturating_sub(prior_lines);
                     prev_lower
                 } else {
-                    line_numbers[1].parse()?
+                    parse_unsigned(line_numbers[1])?
                 };
                 new_range.lower = RangeBound::Absolute(lower_absolute_bound);
                 new_range.upper = RangeBound::Absolute(upper_absolute_bound);
                 Ok(new_range)
             }
             3 => {
-                // Handle context syntax: N::C or N:M:C. These fields are plain
-                // decimal bounds; usize::parse would also accept a leading '+'.
+                // Handle context syntax: N::C or N:M:C.
                 let parse_bound = |value: &str, message: &'static str| -> Result<usize> {
-                    if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
-                        value.parse().map_err(|_| message.into())
-                    } else {
-                        Err(message.into())
-                    }
+                    parse_unsigned(value).map_err(|_| message.into())
                 };
                 if line_numbers[1].is_empty() {
                     // Format: N::C - single line with context
@@ -278,8 +275,20 @@ fn test_parse_plus_fail() {
     assert!(range.is_err());
     let range = LineRange::from("40:+-10");
     assert!(range.is_err());
+    let range = LineRange::from("40:++10");
+    assert!(range.is_err());
     let range = LineRange::from("40:+");
     assert!(range.is_err());
+}
+
+#[test]
+fn test_parse_rejects_leading_plus_bounds() {
+    for input in [":+5", ":-+5", "+5:", "-+5:", "+5", "+5:10"] {
+        assert!(
+            LineRange::from(input).is_err(),
+            "{input} should be rejected"
+        );
+    }
 }
 
 #[test]
