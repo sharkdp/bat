@@ -84,27 +84,13 @@ fn run_cache_subcommand(
     Ok(())
 }
 
-fn get_syntax_mapping_to_paths<'r, 't, I>(mappings: I) -> HashMap<&'t str, Vec<String>>
-where
-    I: IntoIterator<Item = (&'r str, &'r MappingTarget<'t>)>,
-    't: 'r, // target text outlives rule
-{
-    let mut map = HashMap::new();
-    for (pattern, target) in mappings {
-        if let MappingTarget::MapTo(s) = target {
-            let globs = map.entry(*s).or_insert_with(Vec::new);
-            globs.push(pattern.into());
-        }
-    }
-    map
-}
-
 pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Result<String> {
     let mut result: String = String::new();
 
     let assets = assets_from_cache_or_binary(config.use_custom_assets, config_dir, cache_dir)?;
-    let mut languages = assets
-        .get_syntaxes()?
+    let syntax_set = assets.get_syntax_set()?;
+    let mut languages = syntax_set
+        .syntaxes()
         .iter()
         .filter(|syntax| !syntax.hidden && !syntax.file_extensions.is_empty())
         .cloned()
@@ -131,8 +117,18 @@ pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Re
 
     languages.sort_by_key(|lang| lang.name.to_uppercase());
 
-    let configured_languages =
-        get_syntax_mapping_to_paths(config.syntax_mapping.all_mapping_patterns());
+    let mut configured_languages = HashMap::new();
+    for (pattern, target) in config.syntax_mapping.all_mapping_patterns() {
+        let MappingTarget::MapTo(token) = target else {
+            continue;
+        };
+        if let Some(syntax) = syntax_set.find_syntax_by_token(token) {
+            configured_languages
+                .entry(syntax.name.as_str())
+                .or_insert_with(Vec::new)
+                .push(pattern.to_owned());
+        }
+    }
 
     for lang in &mut languages {
         if let Some(additional_paths) = configured_languages.get(lang.name.as_str()) {

@@ -1366,6 +1366,30 @@ fn list_languages() {
 }
 
 #[test]
+fn list_languages_resolves_map_syntax_targets() {
+    for target in ["Rust", "rust", "rs"] {
+        let output = bat()
+            .args([
+                "--paging=never",
+                "--list-languages",
+                &format!("--map-syntax=*.oss-rs:{target}"),
+            ])
+            .assert()
+            .success()
+            .stderr("");
+        let rust_extensions = from_utf8(&output.get_output().stdout)
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("Rust:"))
+            .unwrap();
+        assert!(
+            rust_extensions.split(',').any(|ext| ext == "*.oss-rs"),
+            "mapping to {target} missing from Rust: {rust_extensions}"
+        );
+    }
+}
+
+#[test]
 #[serial]
 fn list_languages_respects_paging_always() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
