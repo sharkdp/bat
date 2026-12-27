@@ -362,6 +362,20 @@ impl App {
                 }
             });
 
+        let squeeze_lines = if self.matches.get_flag("squeeze-blank") {
+            Some(
+                self.matches
+                    .get_one::<usize>("squeeze-limit")
+                    .map(|limit| limit.to_owned())
+                    .unwrap_or(1),
+            )
+        } else {
+            if self.matches.get_one::<usize>("squeeze-limit").is_some() {
+                bat_warning!("--squeeze-limit has no effect without -s/--squeeze-blank");
+            }
+            None
+        };
+
         Ok(Config {
             true_color: is_truecolor_terminal(),
             language: self
@@ -511,16 +525,7 @@ impl App {
             #[cfg(feature = "lessopen")]
             use_lessopen: self.matches.get_flag("lessopen"),
             set_terminal_title: self.matches.get_flag("set-terminal-title"),
-            squeeze_lines: if self.matches.get_flag("squeeze-blank") {
-                Some(
-                    self.matches
-                        .get_one::<usize>("squeeze-limit")
-                        .map(|limit| limit.to_owned())
-                        .unwrap_or(1),
-                )
-            } else {
-                None
-            },
+            squeeze_lines,
         })
     }
 
