@@ -1309,6 +1309,18 @@ fn squeeze_limit_line_numbers() {
 }
 
 #[test]
+fn squeeze_limit_without_squeeze_blank_warns() {
+    bat()
+        .arg("empty_lines.txt")
+        .arg("--squeeze-limit=1")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "--squeeze-limit has no effect without -s/--squeeze-blank",
+        ));
+}
+
+#[test]
 fn list_themes_with_colors() {
     let default_theme_chunk = "Monokai Extended\x1B[0m (default)";
     let default_light_theme_chunk = "Monokai Extended Light\x1B[0m (default light)";
