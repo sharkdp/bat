@@ -106,7 +106,7 @@ use `bat`'s `--color=always` option to force colorized output. You can also use 
 option to restrict the load times for long files:
 
 ```bash
-fzf --preview "bat --color=always --number --line-range=:500 {}"
+fzf --preview "bat --color=always --number --line-range=:500 -- {}"
 ```
 
 For more information, see [`fzf`'s `README`](https://github.com/junegunn/fzf#preview-window).
@@ -159,7 +159,7 @@ You can combine `bat` with `git diff` to view lines around code changes with pro
 highlighting:
 ```bash
 batdiff() {
-    git diff --name-only --relative --diff-filter=d -z | xargs -0 bat --diff
+    git diff --name-only --relative --diff-filter=d -z | xargs -0 bat --diff --
 }
 ```
 If you prefer to use this as a separate tool, check out `batdiff` in [`bat-extras`](https://github.com/eth-p/bat-extras).
