@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Print the `File: ` prefix in the header for files added with `PrettyPrinter::input_files`, matching `input_file`, see #4279 (@letunovski)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
