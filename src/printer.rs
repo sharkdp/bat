@@ -922,34 +922,25 @@ impl Printer for InteractivePrinter<'_> {
                             let text = self.preprocess(text, &mut cursor_total);
                             let text_trimmed = text.trim_end_matches(['\r', '\n']);
 
-                            if self.ansi_style.is_empty() {
-                                write!(
-                                    handle,
-                                    "{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        text_trimmed,
-                                        true_color,
-                                        colored_output,
-                                        italics,
-                                        background_color
-                                    )
-                                )?;
-                            } else {
-                                write!(
-                                    handle,
-                                    "{}{}",
-                                    as_terminal_escaped(
-                                        style,
-                                        &format!("{}{text_trimmed}", self.ansi_style),
-                                        true_color,
-                                        colored_output,
-                                        italics,
-                                        background_color
-                                    ),
-                                    self.ansi_style.to_reset_sequence(),
-                                )?;
-                            }
+                            let rendered_text =
+                                if highlight_this_line && self.config.theme == "ansi" {
+                                    format!("{}{text_trimmed}", self.ansi_style)
+                                } else {
+                                    text_trimmed.to_owned()
+                                };
+                            write!(
+                                handle,
+                                "{}{}",
+                                as_terminal_escaped(
+                                    style,
+                                    &rendered_text,
+                                    true_color,
+                                    colored_output,
+                                    italics,
+                                    background_color
+                                ),
+                                self.ansi_style.to_reset_sequence(),
+                            )?;
 
                             // Pad the rest of the line.
                             if text.len() != text_trimmed.len() {
@@ -984,6 +975,7 @@ impl Printer for InteractivePrinter<'_> {
             }
         } else {
             let mut line_buf = String::new();
+            let mut reemit_ansi_style = highlight_this_line && self.config.theme == "ansi";
             let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word);
             // Word breaks are found over the whole line, because the whitespace to break
             // at can be in an earlier highlighted region or escape sequence chunk.
@@ -1018,7 +1010,7 @@ impl Printer for InteractivePrinter<'_> {
                             {
                                 grapheme_index += text.len();
                                 cursor += text.len();
-                                if self.ansi_style.is_empty() {
+                                if !reemit_ansi_style || self.ansi_style.is_empty() {
                                     write!(
                                         handle,
                                         "{}",
@@ -1045,6 +1037,7 @@ impl Printer for InteractivePrinter<'_> {
                                         )
                                     )?;
                                 }
+                                reemit_ansi_style = false;
                                 continue;
                             }
 
@@ -1098,10 +1091,10 @@ impl Printer for InteractivePrinter<'_> {
                                     let skip_empty_wrap =
                                         line_buf.is_empty() && cursor == 0 && cw > max_width;
                                     if !skip_empty_wrap {
-                                        if self.ansi_style.is_empty() {
+                                        if !reemit_ansi_style || self.ansi_style.is_empty() {
                                             write!(
                                                 handle,
-                                                "{}\n{}",
+                                                "{}{}\n{}",
                                                 as_terminal_escaped(
                                                     style,
                                                     &line_buf,
@@ -1110,8 +1103,10 @@ impl Printer for InteractivePrinter<'_> {
                                                     self.config.use_italic_text,
                                                     background_color
                                                 ),
+                                                self.ansi_style.to_reset_sequence(),
                                                 wrap_prefix
                                             )?;
+                                            reemit_ansi_style = !self.ansi_style.is_empty();
                                         } else {
                                             write!(
                                                 handle,
@@ -1127,6 +1122,7 @@ impl Printer for InteractivePrinter<'_> {
                                                 self.ansi_style.to_reset_sequence(),
                                                 wrap_prefix
                                             )?;
+                                            reemit_ansi_style = !self.ansi_style.is_empty();
                                         }
                                     }
 
@@ -1150,7 +1146,7 @@ impl Printer for InteractivePrinter<'_> {
 
                             // flush the buffer
                             cursor += current_width;
-                            if self.ansi_style.is_empty() {
+                            if !reemit_ansi_style || self.ansi_style.is_empty() {
                                 write!(
                                     handle,
                                     "{}",
@@ -1177,12 +1173,14 @@ impl Printer for InteractivePrinter<'_> {
                                     )
                                 )?;
                             }
+                            reemit_ansi_style = false;
                         }
 
                         // ANSI escape passthrough.
                         _ => {
                             write!(handle, "{}", chunk.raw())?;
                             self.ansi_style.update(chunk);
+                            reemit_ansi_style = false;
                         }
                     }
                 }
