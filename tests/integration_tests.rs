@@ -793,6 +793,19 @@ fn line_range_multiple() {
 }
 
 #[test]
+fn line_range_multiple_relative_and_absolute() {
+    for ranges in [[":-5", "8:10"], ["8:10", ":-5"]] {
+        bat()
+            .arg("multiline.txt")
+            .arg(format!("--line-range={}", ranges[0]))
+            .arg(format!("--line-range={}", ranges[1]))
+            .assert()
+            .success()
+            .stdout("line 1\nline 2\nline 3\nline 4\nline 5\nline 8\nline 9\nline 10\n");
+    }
+}
+
+#[test]
 fn snip_at_terminal_width_one_does_not_panic() {
     bat()
         .arg("multiline.txt")
