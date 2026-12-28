@@ -486,6 +486,13 @@ impl Iterator for OffsetCharIndices<'_> {
 /// Returns the byte index of the first sequence introducer at or after `from`,
 /// or the text length if there is none.
 fn find_sequence_introducer(text: &str, from: usize) -> usize {
+    // Only ESC can start a sequence in ASCII. For short chunks, a single
+    // scan is cheaper than checking for ASCII first. Restrict the check to
+    // the first search to avoid rescanning the suffix after each escape.
+    if from == 0 && text.len() >= 2 * size_of::<usize>() && text.is_ascii() {
+        return text.find('\x1B').unwrap_or(text.len());
+    }
+
     let bytes = text.as_bytes();
     let mut i = from;
     while let Some(off) = bytes[i..].iter().position(|&b| b == 0x1B || b == 0xC2) {
@@ -1256,6 +1263,20 @@ mod tests {
             final_byte: "m",
         });
         assert_eq!(attrs.strike, "");
+    }
+
+    #[test]
+    fn test_find_sequence_introducer_respects_offsets_and_c1() {
+        use crate::vscreen::find_sequence_introducer;
+
+        let text = "prefix: \x1B[31mred\x1B[0m";
+        assert_eq!(find_sequence_introducer(text, 0), 8);
+        assert_eq!(find_sequence_introducer(text, 13), 16);
+        assert_eq!(find_sequence_introducer(text, 17), text.len());
+        assert_eq!(
+            find_sequence_introducer("prefix: \u{9B}31mred\x1B[0m", 0),
+            8
+        );
     }
 
     #[test]
