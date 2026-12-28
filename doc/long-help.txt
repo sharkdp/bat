@@ -203,7 +203,7 @@ Options:
           Possible values:
           
             * default: enables recommended style components (default).
-            * full: enables all available components.
+            * full: enables all components except 'rule'.
             * auto: same as 'default', unless the output is piped.
             * plain: disables all available components.
             * changes: show Git modification markers.
@@ -212,7 +212,7 @@ Options:
             * header-filesize: show file sizes before the content.
             * grid: vertical/horizontal lines to separate side bar
                     and the header from the content.
-            * rule: horizontal lines to delimit files.
+            * rule: horizontal lines to delimit files when 'grid' is off.
             * numbers: show line numbers in the side bar.
             * snip: draw separation lines between distinct line ranges.
 

@@ -76,7 +76,7 @@ function __bat_style_opts
     set -l style_opts \
         "default,recommended components" \
         "auto,same as 'default' unless piped" \
-        "full,all components" \
+        "full,all components except 'rule'" \
         "plain,no components" \
         "changes,Git change markers" \
         "header,alias for header-filename" \
