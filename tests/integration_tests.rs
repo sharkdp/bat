@@ -1366,6 +1366,106 @@ fn list_languages() {
 }
 
 #[test]
+#[serial]
+fn list_languages_respects_paging_always() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        bat()
+            .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+            .arg("--list-languages")
+            .arg("--paging=always")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("pager-output\n").normalize());
+    });
+}
+
+#[test]
+fn list_languages_ignores_input_processing_options() {
+    let baseline = bat()
+        .args(["--list-languages", "--paging=never", "--color=always"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&baseline).unwrap().contains("\x1B[32mrs\x1B[0m"));
+
+    for extra_arg in [
+        "--sanitize=always",
+        "--strip-ansi=always",
+        "--fallback-syntax=Rust",
+        "--language=Rust",
+        "--show-all",
+        "--line-range=1:1",
+    ] {
+        bat()
+            .args([
+                "--list-languages",
+                "--paging=never",
+                "--color=always",
+                extra_arg,
+            ])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(baseline.clone());
+    }
+
+    let piped_baseline = bat()
+        .args(["--list-languages", "--paging=never"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&piped_baseline).unwrap().contains("Rust:"));
+
+    for extra_arg in ["--show-all", "--line-range=1:1"] {
+        bat()
+            .args(["--list-languages", "--paging=never", extra_arg])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(piped_baseline.clone());
+    }
+}
+
+#[test]
+#[cfg(feature = "git")]
+fn list_languages_works_with_diff_option() {
+    bat()
+        .args(["--list-languages", "--paging=never", "--diff"])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("Rust:"));
+
+    bat()
+        .args([
+            "--list-languages",
+            "--paging=never",
+            "--color=always",
+            "--diff",
+        ])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(
+            predicate::str::contains("Rust").and(predicate::str::contains("\x1B[32mrs\x1B[0m")),
+        );
+}
+
+#[test]
+fn list_languages_does_not_panic_on_closed_stdout() {
+    assert_quiet_exit_when_stdout_is_closed(
+        &mut bat_raw_command(),
+        &["--list-languages", "--paging=never"],
+    );
+}
+
+#[test]
 #[cfg_attr(
     any(not(feature = "git"), feature = "lessopen", target_os = "windows"),
     ignore
@@ -1694,6 +1794,16 @@ fn bat_error_to_stderr() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("[bat error]"));
+}
+
+#[test]
+fn directory_input_is_reported_as_directory() {
+    bat()
+        .arg("sub_directory")
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr("[bat error]: 'sub_directory' is a directory.\n");
 }
 
 #[cfg(unix)]

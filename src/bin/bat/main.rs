@@ -198,6 +198,15 @@ pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Re
     Ok(result)
 }
 
+pub fn list_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Result<()> {
+    let languages = get_languages(config, config_dir, cache_dir)?;
+    let mut output_type =
+        OutputType::from_mode(config.paging_mode, config.wrapping_mode, config.pager)?;
+    let mut writer = output_type.handle()?;
+    writer.write_fmt(format_args!("{languages}"))?;
+    Ok(())
+}
+
 fn theme_preview_file<'a>() -> Input<'a> {
     Input::from_reader(Box::new(BufReader::new(THEME_PREVIEW_DATA)))
 }
@@ -466,12 +475,8 @@ fn run() -> Result<bool> {
             let config = app.config(&inputs)?;
 
             if app.matches.get_flag("list-languages") {
-                let languages: String = get_languages(&config, config_dir, cache_dir)?;
-                let inputs: Vec<Input> = vec![Input::from_reader(Box::new(languages.as_bytes()))];
-                let mut plain_config = config.clone();
-                plain_config.style_components =
-                    StyleComponents::new(StyleComponent::Plain.components(false));
-                run_controller(inputs, &plain_config, config_dir, cache_dir)
+                list_languages(&config, config_dir, cache_dir)?;
+                Ok(true)
             } else if app.matches.get_flag("list-themes") {
                 list_themes(&config, config_dir, cache_dir, app.theme_options())?;
                 Ok(true)
