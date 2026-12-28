@@ -12,6 +12,7 @@
 
 ## Bugfixes
 
+- Reject an unknown explicit `--language` even when highlighting is disabled, see #4341 (@fuadsn)
 - Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
 - Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)
 - Don't pass `--no-lessopen` to BusyBox `less` in builds with the `lessopen` feature, so the file is shown instead of the usage text of `less`, see #4311 (@arturict)
