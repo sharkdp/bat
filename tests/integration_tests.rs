@@ -3235,6 +3235,23 @@ fn config_location_from_bat_config_dir_variable() {
 }
 
 #[test]
+fn empty_directory_env_vars_are_ignored() {
+    for (key, flag) in [
+        ("BAT_CONFIG_DIR", "--config-dir"),
+        ("BAT_CACHE_PATH", "--cache-dir"),
+    ] {
+        let default_dir = bat_with_config().arg(flag).output().unwrap().stdout;
+
+        bat_with_config()
+            .env(key, "")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(default_dir);
+    }
+}
+
+#[test]
 #[serial]
 fn config_read_arguments_from_file() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
