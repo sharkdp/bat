@@ -1,0 +1,4 @@
+# luacheck reads its configuration from `.luacheckrc`, which is a Lua script
+# https://luacheck.readthedocs.io/en/stable/config.html
+[mappings]
+"Lua" = [".luacheckrc"]

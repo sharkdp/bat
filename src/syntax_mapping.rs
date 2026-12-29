@@ -409,6 +409,16 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_luacheckrc_to_lua() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/path/to/project/.luacheckrc"),
+            Some(MappingTarget::MapTo("Lua"))
+        );
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
