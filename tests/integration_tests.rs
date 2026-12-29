@@ -6933,6 +6933,29 @@ fn word_wrap_with_line_numbers() {
 }
 
 #[test]
+fn wrapped_line_numbers_align_above_100000() {
+    let input = format!("{}abcdefghijklmnopqrstuvwxyz\n", "\n".repeat(99_999));
+    bat()
+        .arg("--line-range=100000:100000")
+        .arg("--wrap=character")
+        .arg("--terminal-width=20")
+        .arg("--style=numbers,grid")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .stdout(
+            "─────┬──────────────
+100000 │ abcdefghijk
+       │ lmnopqrstuv
+       │ wxyz
+─────┴──────────────
+",
+        );
+}
+
+#[test]
 fn word_wrap_short_line_no_wrap() {
     bat()
         .arg("--wrap=word")

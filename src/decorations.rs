@@ -61,7 +61,7 @@ impl Decoration for LineNumberDecoration {
 
         if continuation {
             if line_number >= self.cached_wrap_invalid_at {
-                let new_width = self.cached_wrap.width + 1;
+                let new_width = line_number.ilog10() as usize + 1;
                 return DecorationText {
                     text: self.color.paint(" ".repeat(new_width)).to_string(),
                     width: new_width,
