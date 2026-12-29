@@ -1,0 +1,5 @@
+# npm config files (`.npmrc` per project and user, `npmrc` for global and
+# builtin config) are an ini-formatted list of `key = value` parameters
+# https://docs.npmjs.com/cli/configuring-npm/npmrc
+[mappings]
+"INI" = [".npmrc", "npmrc"]
