@@ -6127,6 +6127,45 @@ fn do_not_use_lessopen_if_overridden() {
         .stdout("hello world\n");
 }
 
+#[cfg(feature = "lessopen")]
+#[test]
+fn repeated_lessopen_flags_are_accepted() {
+    for (flags, uses_lessopen) in [
+        (["--lessopen", "--lessopen"], true),
+        (["--no-lessopen", "--no-lessopen"], false),
+        (["--no-lessopen", "--lessopen"], true),
+    ] {
+        bat()
+            .env("LESSOPEN", "|echo File is %s")
+            .args(flags)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with(if uses_lessopen {
+                "File is"
+            } else {
+                "hello world"
+            }));
+    }
+}
+
+#[cfg(feature = "lessopen")]
+#[test]
+fn lessopen_flag_in_config_and_on_command_line() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let tmp_config_path = tmp_dir.path().join("config");
+    std::fs::write(&tmp_config_path, "--lessopen").expect("can write config file");
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", tmp_config_path.to_str().unwrap())
+        .env("LESSOPEN", "|echo File is %s")
+        .arg("--lessopen")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("File is"));
+}
+
 #[cfg(unix)]
 #[cfg(feature = "lessopen")]
 #[test]
