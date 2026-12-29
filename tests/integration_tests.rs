@@ -5571,6 +5571,44 @@ fn no_wrapping_with_chop_long_lines() {
     wrapping_test("--chop-long-lines", false);
 }
 
+#[cfg(all(unix, feature = "paging"))]
+#[test]
+fn external_pager_receives_each_line_before_stdin_closes() {
+    use std::io::{BufRead, BufReader};
+    use std::sync::mpsc;
+
+    let mut child = bat_raw_command()
+        .args([
+            "--paging=always",
+            "--pager=cat",
+            "--decorations=always",
+            "--style=numbers",
+            "--color=never",
+            "--language=txt",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let stdout = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            tx.send(line.unwrap()).unwrap();
+        }
+    });
+
+    // A producer might wait for output before sending the next line.
+    for (number, text) in [(1, "first"), (2, "second")] {
+        writeln!(child.stdin.as_mut().unwrap(), "{text}").unwrap();
+        let line = rx.recv_timeout(CHILD_WAIT_TIMEOUT).unwrap();
+        assert_eq!(line.trim_start(), format!("{number} {text}"));
+    }
+    assert!(child.wait().unwrap().success());
+    reader.join().unwrap();
+}
+
 #[test]
 #[serial]
 fn wrap_never_flag_respected_with_paging_always() {
