@@ -1,6 +1,36 @@
 use bat::PrettyPrinter;
 
 #[test]
+fn input_files_match_input_file_header() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/examples/single-line.txt"
+    );
+
+    let mut single_output = String::new();
+    PrettyPrinter::new()
+        .header(true)
+        .colored_output(false)
+        .input_file(path)
+        .print_with_writer(Some(&mut single_output))
+        .unwrap();
+
+    let mut multiple_output = String::new();
+    PrettyPrinter::new()
+        .header(true)
+        .colored_output(false)
+        .input_files([path])
+        .print_with_writer(Some(&mut multiple_output))
+        .unwrap();
+
+    assert!(
+        multiple_output.contains("File: "),
+        "output was: {multiple_output}"
+    );
+    assert_eq!(multiple_output, single_output);
+}
+
+#[test]
 fn syntaxes() {
     let printer = PrettyPrinter::new();
     let syntaxes: Vec<String> = printer.syntaxes().map(|s| s.name).collect();
