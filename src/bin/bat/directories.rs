@@ -11,22 +11,29 @@ pub struct BatProjectDirs {
     config_dir: PathBuf,
 }
 
+/// Reads a directory from an environment variable. An empty value is treated as unset, because an
+/// empty path would refer to the current directory.
+fn dir_from_env(key: &str) -> Option<PathBuf> {
+    env::var_os(key)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
 impl BatProjectDirs {
     fn new() -> Option<BatProjectDirs> {
         let basedirs = etcetera::choose_base_strategy().ok()?;
 
-        // Checks whether or not `$BAT_CACHE_PATH` exists. If it doesn't, set the cache dir to our
+        // Checks whether or not `$BAT_CACHE_PATH` is set. If it isn't, set the cache dir to our
         // system's default cache home.
-        let cache_dir = if let Some(cache_dir) = env::var_os("BAT_CACHE_PATH").map(PathBuf::from) {
+        let cache_dir = if let Some(cache_dir) = dir_from_env("BAT_CACHE_PATH") {
             cache_dir
         } else {
             basedirs.cache_dir().join("bat")
         };
 
-        // Checks whether or not `$BAT_CONFIG_DIR` exists. If it doesn't, set the config dir to our
+        // Checks whether or not `$BAT_CONFIG_DIR` is set. If it isn't, set the config dir to our
         // system's default configuration home.
-        let config_dir = if let Some(config_dir) = env::var_os("BAT_CONFIG_DIR").map(PathBuf::from)
-        {
+        let config_dir = if let Some(config_dir) = dir_from_env("BAT_CONFIG_DIR") {
             config_dir
         } else {
             basedirs.config_dir().join("bat")
