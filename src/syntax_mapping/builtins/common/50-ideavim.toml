@@ -1,0 +1,6 @@
+# IdeaVim (the Vim plugin for JetBrains IDEs) reads its Vim script
+# configuration from `~/.ideavimrc`, `~/_ideavimrc` or
+# `$XDG_CONFIG_HOME/ideavim/ideavimrc`
+# https://github.com/JetBrains/ideavim/blob/master/vim-engine/src/main/kotlin/com/maddyhome/idea/vim/vimscript/services/VimRcService.kt
+[mappings]
+"VimL" = [".ideavimrc", "_ideavimrc", "**/ideavim/ideavimrc"]

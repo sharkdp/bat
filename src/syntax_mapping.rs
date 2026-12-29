@@ -409,6 +409,23 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_ideavimrc_to_viml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/home/user/.ideavimrc",
+            "/home/user/_ideavimrc",
+            "/home/user/.config/ideavim/ideavimrc",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("VimL")),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
