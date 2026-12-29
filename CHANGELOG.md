@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add `changes-highlight` style for whole-line highlighting of Git changes, see #3946 (@Matei02355)
 
 - Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
