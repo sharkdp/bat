@@ -66,7 +66,20 @@ pub fn get_git_diff(filename: &Path) -> Option<LineChanges> {
         gix::path::into_bstr(filepath_absolute.strip_prefix(&repo_path_absolute).ok()?).ok()?,
     );
     let index = repository.index_or_load_from_head_or_empty().ok()?;
-    let index_entry = index.entry_by_path(filepath_relative_to_repo.as_ref())?;
+    let mut index_entry = index.entry_by_path(filepath_relative_to_repo.as_ref());
+    // Git sets `core.ignorecase` on case-insensitive file systems and then finds a file in
+    // the index even if the case of its path on disk differs, e.g. after renaming a folder.
+    if index_entry.is_none()
+        && repository.config_snapshot().boolean("core.ignorecase") == Some(true)
+    {
+        index_entry = index
+            .entries()
+            .iter()
+            .map(|entry| entry.path(&index))
+            .find(|path| path.eq_ignore_ascii_case(&filepath_relative_to_repo))
+            .and_then(|path| index.entry_by_path(path));
+    }
+    let index_entry = index_entry?;
     let mut cache = repository
         .diff_resource_cache(
             Mode::ToGit,
@@ -244,6 +257,24 @@ mod tests {
         git(repo.path(), &["sparse-checkout", "disable"]);
         let changes = get_git_diff(&file).expect("one change after sparse checkout");
         assert_eq!(changes.get(&1), Some(&LineChange::Modified));
+    }
+
+    #[test]
+    fn diff_is_calculated_when_only_the_case_of_the_path_differs() {
+        let repo = setup_repo();
+        git(repo.path(), &["config", "core.ignorecase", "true"]);
+        std::fs::create_dir(repo.path().join("dir")).expect("can create directory");
+        create_and_track_file(&repo, "dir/file.txt");
+        std::fs::rename(repo.path().join("dir"), repo.path().join("Dir")).expect("can rename");
+        let file = repo.path().join("Dir").join("File.txt");
+        std::fs::rename(repo.path().join("Dir").join("file.txt"), &file).expect("can rename");
+        std::fs::write(&file, "file\nline 2 added\n").expect("can write file");
+
+        let changes = get_git_diff(&file).expect("one change");
+        assert_eq!(changes.get(&2), Some(&LineChange::Added));
+
+        git(repo.path(), &["config", "core.ignorecase", "false"]);
+        assert_eq!(get_git_diff(&file), None);
     }
 
     #[cfg(unix)]
