@@ -1,0 +1,4 @@
+# APKBUILD is the shell script that abuild uses to build Alpine Linux packages.
+# https://wiki.alpinelinux.org/wiki/APKBUILD_Reference
+[mappings]
+"Bourne Again Shell (bash)" = ["APKBUILD"]
