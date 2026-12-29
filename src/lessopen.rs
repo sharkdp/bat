@@ -1,17 +1,18 @@
-use std::convert::TryFrom;
 use std::env;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 
-use clircle::{Clircle, Identifier};
+use clircle::Identifier;
 use execute::{shell, Execute};
 
 use crate::error::Result;
 use crate::{
     bat_warning,
-    input::{Input, InputKind, InputReader, OpenedInput, OpenedInputKind},
+    input::{
+        check_stdin_for_io_circle, Input, InputKind, InputReader, OpenedInput, OpenedInputKind,
+    },
 };
 
 /// Wrap `s` in POSIX single quotes. An embedded `'` is encoded as `'\''`
@@ -177,13 +178,7 @@ impl LessOpenPreprocessor {
             }
             InputKind::StdIn => {
                 if self.preprocess_stdin {
-                    if let Some(stdout) = stdout_identifier {
-                        let input_identifier = Identifier::try_from(clircle::Stdio::Stdin)
-                            .map_err(|e| format!("Stdin: Error identifying file: {e}"))?;
-                        if stdout.surely_conflicts_with(&input_identifier) {
-                            return Err("IO circle detected. The input from stdin is also an output. Aborting to avoid infinite loop.".into());
-                        }
-                    }
+                    check_stdin_for_io_circle(stdout_identifier)?;
 
                     // stdin isn't Clone or AsRef<[u8]>, so move it into a cloneable buffer
                     // so the data can be used multiple times if necessary
