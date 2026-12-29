@@ -194,7 +194,7 @@ impl<'a> PrettyPrinter<'a> {
 
     /// Whether to sanitize untrusted input for safe display (default: false)
     ///
-    /// Substitutes control bytes and bidi / zero-width codepoints with U+FFFD. Overrides `strip_ansi`.
+    /// Substitutes control bytes, bidi controls, common zero-width codepoints and line separators with U+FFFD. Overrides `strip_ansi`.
     pub fn sanitize(&mut self, yes: bool) -> &mut Self {
         self.config.sanitize = yes;
         self

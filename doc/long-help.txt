@@ -176,13 +176,14 @@ Options:
 
       --sanitize <when>
           Specify when to sanitize input bytes for safe terminal display. Substitutes
-          terminal-active control bytes (escape, cursor moves, charset switches, beep, etc.) and
-          Unicode bidi / zero-width formatting characters with the Unicode replacement character
-          (U+FFFD). Escape sequences are not removed, so they cannot hide text. Overrides
-          --strip-ansi. Tab, LF, FF, and CRLF pass through. Useful for displaying untrusted file
-          content (e.g. file-manager preview panes). The automatic mode only sanitizes if an
-          interactive terminal is detected. Use 'always' to also sanitize piped output. Possible
-          values: auto, always, *never*.
+          terminal-active control bytes (escape, cursor moves, charset switches, beep, etc.),
+          Unicode bidi controls, common zero-width characters and the line separators U+2028 and
+          U+2029 with the Unicode replacement character (U+FFFD). Escape sequences are not removed,
+          so they cannot hide text. It is only safe in a UTF-8 terminal. Overrides --strip-ansi.
+          Tab, LF, FF, and CRLF pass through. Useful for displaying untrusted file content (e.g.
+          file-manager preview panes). The automatic mode only sanitizes if an interactive terminal
+          is detected. Use 'always' to also sanitize piped output. Possible values: auto, always,
+          *never*.
 
       --style <components>
           Configure which elements (line numbers, file headers, grid borders, Git modifications, ..)
