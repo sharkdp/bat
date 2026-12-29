@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Preserve later absolute ranges when `--line-range` is combined with a range ending at an offset from the end of the file, see #4363 (@mapleray)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)

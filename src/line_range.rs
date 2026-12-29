@@ -1,5 +1,4 @@
 use crate::error::*;
-use itertools::{Itertools, MinMaxResult};
 
 #[derive(Debug, Copy, Clone)]
 pub struct LineRange {
@@ -424,8 +423,8 @@ pub struct LineRanges {
     ranges: Vec<LineRange>,
     // The largest absolute upper line number of all ranges
     largest_absolute_upper_bound: usize,
-    // The smallest relative offset from the end of all ranges
-    smallest_offset_from_end: usize,
+    // The smallest relative upper offset from the end of all ranges
+    smallest_upper_offset_from_end: Option<usize>,
     // The largest relative offset from the end of all ranges
     largest_offset_from_end: usize,
 }
@@ -447,27 +446,30 @@ impl LineRanges {
                 _ => None,
             })
             .max()
-            .unwrap_or(usize::MAX);
+            .unwrap_or_default();
 
-        let offsets_min_max = ranges
+        let smallest_upper_offset_from_end = ranges
+            .iter()
+            .filter_map(|r| match r.upper {
+                RangeBound::OffsetFromEnd(offset) => Some(offset),
+                _ => None,
+            })
+            .min();
+
+        let largest_offset_from_end = ranges
             .iter()
             .flat_map(|r| [r.lower, r.upper])
             .filter_map(|r| match r {
                 RangeBound::OffsetFromEnd(offset) => Some(offset),
                 _ => None,
             })
-            .minmax();
-
-        let (smallest_offset_from_end, largest_offset_from_end) = match offsets_min_max {
-            MinMaxResult::NoElements => (usize::MIN, usize::MIN),
-            MinMaxResult::OneElement(offset) => (offset, offset),
-            MinMaxResult::MinMax(min, max) => (min, max),
-        };
+            .max()
+            .unwrap_or_default();
 
         LineRanges {
             ranges,
             largest_absolute_upper_bound,
-            smallest_offset_from_end,
+            smallest_upper_offset_from_end,
             largest_offset_from_end,
         }
     }
@@ -483,10 +485,16 @@ impl LineRanges {
             .any(|r| r.is_inside(line, max_buffered_line_number))
         {
             RangeCheckResult::InRange
-        } else if matches!(max_buffered_line_number, MaxBufferedLineNumber::Final(final_line_number) if line > final_line_number.saturating_sub(self.smallest_offset_from_end))
+        } else if line < self.largest_absolute_upper_bound
+            || self.smallest_upper_offset_from_end.is_some_and(|offset| {
+                match max_buffered_line_number {
+                    MaxBufferedLineNumber::Tentative(_) => true,
+                    MaxBufferedLineNumber::Final(final_line_number) => {
+                        line < final_line_number.saturating_sub(offset)
+                    }
+                }
+            })
         {
-            RangeCheckResult::AfterLastRange
-        } else if line < self.largest_absolute_upper_bound {
             RangeCheckResult::BeforeOrBetweenRanges
         } else {
             RangeCheckResult::AfterLastRange
@@ -790,6 +798,26 @@ fn test_ranges_absolute_bound_and_offset() {
         RangeCheckResult::InRange,
         ranges.check(10, MaxBufferedLineNumber::Final(10))
     );
+}
+
+#[test]
+fn test_ranges_offset_from_end_with_later_absolute_range() {
+    for range_strings in [[":-5", "8:10"], ["8:10", ":-5"]] {
+        let ranges = ranges(&range_strings);
+        let eof = MaxBufferedLineNumber::Final(10);
+        assert_eq!(RangeCheckResult::InRange, ranges.check(5, eof));
+        assert_eq!(
+            RangeCheckResult::BeforeOrBetweenRanges,
+            ranges.check(6, eof)
+        );
+        assert_eq!(
+            RangeCheckResult::BeforeOrBetweenRanges,
+            ranges.check(7, eof)
+        );
+        assert_eq!(RangeCheckResult::InRange, ranges.check(8, eof));
+        assert_eq!(RangeCheckResult::InRange, ranges.check(10, eof));
+        assert_eq!(RangeCheckResult::AfterLastRange, ranges.check(11, eof));
+    }
 }
 
 #[test]
