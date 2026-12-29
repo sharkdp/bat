@@ -440,14 +440,18 @@ impl LineRanges {
     }
 
     pub fn from(ranges: Vec<LineRange>) -> LineRanges {
-        let largest_absolute_upper_bound = ranges
-            .iter()
-            .filter_map(|r| match r.upper {
-                RangeBound::Absolute(upper) => Some(upper),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(usize::MAX);
+        let largest_absolute_upper_bound = if ranges.is_empty() {
+            0
+        } else {
+            ranges
+                .iter()
+                .filter_map(|r| match r.upper {
+                    RangeBound::Absolute(upper) => Some(upper),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(usize::MAX)
+        };
 
         let offsets_min_max = ranges
             .iter()
@@ -806,8 +810,12 @@ fn test_ranges_all() {
 fn test_ranges_none() {
     let ranges = LineRanges::none();
 
-    assert_ne!(
-        RangeCheckResult::InRange,
+    assert_eq!(
+        RangeCheckResult::AfterLastRange,
         ranges.check(1, MaxBufferedLineNumber::Tentative(1))
+    );
+    assert_eq!(
+        RangeCheckResult::AfterLastRange,
+        ranges.check(1, MaxBufferedLineNumber::Final(1))
     );
 }
