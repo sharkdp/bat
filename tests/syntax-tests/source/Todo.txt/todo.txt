@@ -20,7 +20,7 @@ Rule 1.2: Creation date
 (A) Call Mom 2011-03-02
 
 
-Rule 1.3: Context and Projects 
+Rule 1.3: Context and Projects
 
 /// Contexts and projects can appear anywhere ///
 (A) Call Mom +Family +PeaceLoveAndHappiness @iphone @phone to celebrate!
@@ -49,7 +49,7 @@ Rule 2.2: Completion date
 /// Only completion date is valuable ///
 x Completion date is optional
 x 2022-10-21 But you can specify it
-x 2011-03-02 2011-03-01 
+x 2011-03-02 2011-03-01
 
 
 Additional definition

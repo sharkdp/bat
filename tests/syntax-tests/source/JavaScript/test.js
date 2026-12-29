@@ -69,30 +69,30 @@ class Forecast {
 			}
 		};
 	}
-	
+
 	async getLocalPrevisions() {
 		const rainZones = [this.station.surroundings.zoneA.isGonnaRain, this.station.surroundings.zoneB.isGonnaRain, this.station.surroundings.zoneC.isGonnaRain];
 		return await rainZones.filter(z => !!z).length > (rainZones.length / 2);
 	}
-	
+
 	communicatePrevisions(isGonnaRain=undefined) {
 		if (isGonnaRain) console.log("Take the umbrella.");
 	}
-	
+
 	destroy() {
 		delete this.station;
 	}
-	
+
 	static startHiring() {
 		console.log("We're looking for weather presenters.");
 		console.log("A lot of presenters came. Hiring stops.");
 	}
-	
+
 	/* This forecasting station is magic. It can generate rain, but this method is secret because it's a generator function - nobody uses them! */
 	* generateRainInZoneC(clouds=[1, 2, 3]) {
 		this.station.surroundings.zoneC.isGonnaRain = true;
 		const makeRain = () => { return "raining!"; };
-		
+
 		yield clouds; // first, keeps clouds
 		do {
 			console.log(makeRain());

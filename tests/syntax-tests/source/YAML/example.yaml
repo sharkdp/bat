@@ -1,4 +1,4 @@
---- 
+---
 # Simple example
 id: 3595
 name: Test User
@@ -9,7 +9,7 @@ octa: 021131
 lastseen: .NAN
 enabled: true
 locked: false
-groups: 
+groups:
   - administrators
   - engineering
   - sfa

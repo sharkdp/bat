@@ -1,4 +1,4 @@
-The `div_pipelined.v` file has been added from https://github.com/seldridge/verilog under the following license: 
+The `div_pipelined.v` file has been added from https://github.com/seldridge/verilog under the following license:
 
 ```text
                              Apache License
