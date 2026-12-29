@@ -283,12 +283,18 @@ impl Controller<'_> {
         // Buffers multiple line data and line number
         let mut buffered_lines: VecDeque<(Vec<u8>, usize)> =
             VecDeque::with_capacity(line_ranges.largest_offset_from_end() + 1);
-        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF.
         // Highlighted line ranges can also be relative to the end of the file, so they
-        // need the same look-ahead to know where the file ends (#4198).
+        // need the same look-ahead to know where the file ends (#4198). Without colors,
+        // lines are never highlighted, so they must not be held back.
+        let highlight_offset_from_end = if self.config.colored_output {
+            self.config.highlighted_lines.0.largest_offset_from_end()
+        } else {
+            0
+        };
+        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF.
         let buffer_size: usize = line_ranges
             .largest_offset_from_end()
-            .max(self.config.highlighted_lines.0.largest_offset_from_end())
+            .max(highlight_offset_from_end)
             .saturating_add(1);
 
         let mut reached_eof: bool = false;
@@ -366,5 +372,63 @@ impl Controller<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[test]
+fn uncolored_output_is_not_delayed_by_highlighted_lines() {
+    use crate::line_range::{HighlightedLineRanges, LineRange};
+    use std::cell::RefCell;
+    use std::io::Read;
+
+    struct Output<'a>(&'a RefCell<Vec<u8>>);
+
+    impl Write for Output<'_> {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.borrow_mut().write(buf)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // Follows the first line of the input, so it is only read once more input is needed.
+    impl Read for Output<'_> {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            assert_eq!(
+                String::from_utf8_lossy(&self.0.borrow()),
+                "first\n",
+                "the first line must be printed before more input is requested"
+            );
+            Ok(0)
+        }
+    }
+
+    let assets = HighlightingAssets::from_binary();
+    for range in ["-3:", ":-3"] {
+        for (loop_through, unbuffered) in
+            [(true, true), (true, false), (false, true), (false, false)]
+        {
+            let config = Config {
+                colored_output: false,
+                loop_through,
+                unbuffered,
+                highlighted_lines: HighlightedLineRanges(LineRanges::from(vec![LineRange::from(
+                    range,
+                )
+                .unwrap()])),
+                ..Default::default()
+            };
+            let output = RefCell::new(vec![]);
+            let input = Input::from_reader(Box::new(b"first\n".chain(Output(&output))));
+
+            Controller::new(&config, &assets)
+                .run(
+                    vec![input],
+                    Some(&mut OutputHandle::IoWrite(&mut Output(&output))),
+                )
+                .unwrap();
+        }
     }
 }
