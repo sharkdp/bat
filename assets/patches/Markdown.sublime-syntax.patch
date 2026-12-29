@@ -1,5 +1,5 @@
 diff --git syntaxes/01_Packages/Markdown/Markdown.sublime-syntax syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
-index 19dc685d..b333d559 100644
+index 19dc685d..9158bf30 100644
 --- syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
 +++ syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
 @@ -20,83 +20,74 @@ variables:
@@ -106,7 +106,42 @@ index 19dc685d..b333d559 100644
            (
              (`){3,}    #   3 or more backticks
              (?![^`]*`) #   not followed by any more backticks on the same line
-@@ -273,77 +264,48 @@ contexts:
+@@ -177,14 +168,34 @@ variables:
+     #     ^         # the beginning of the line
+     #     [ ]{0,3}  # up to 3 spaces
+     #     (\1)      # the backtick/tilde combination that opened the code fence
+     #     \s*$      # any amount of whitespace until EOL
+     #   )
+ contexts:
+   main:
++    # Only consider front matter on the first line, never at a later thematic break.
++    - match: '^---[ \t]*\r?$'
++      scope: meta.separator.thematic-break.markdown punctuation.definition.thematic-break.markdown
++      set: [markdown-body, front-matter]
++    - match: ''
++      set: markdown-body
++
++  front-matter:
++    # Require a mapping key after the opener so a leading rule can precede a heading.
++    - match: '^(?=[^\s#].*?:(?:\s|$))'
++      embed: scope:source.yaml
++      embed_scope: meta.frontmatter.markdown
++      escape: '^(?=(?:---|\.\.\.)[ \t]*\r?$)'
++    - match: '^(?:---|\.\.\.)[ \t]*\r?$'
++      scope: meta.separator.thematic-break.markdown punctuation.definition.thematic-break.markdown
++      pop: true
++    - match: '^'
++      pop: true
++
++  markdown-body:
+     - match: |-
+         (?x)^
+         (?=  {{block_quote}}
+         |    {{indented_code_block}}(?!$)
+         |    {{atx_heading}}
+         |    {{thematic_break}}
+         |    {{table_first_row}}
+@@ -273,77 +284,48 @@ contexts:
          4: punctuation.separator.key-value.markdown
          5: punctuation.definition.link.begin.markdown
          6: markup.underline.link.markdown
@@ -216,7 +251,7 @@ index 19dc685d..b333d559 100644
    ampersand:
      - match: (?!{{html_entity}})&
        comment: |
-@@ -426,32 +388,28 @@ contexts:
+@@ -426,32 +408,28 @@ contexts:
      - match: '(\*\*)(\*)(?=\S)(?!\*)'
        captures:
          1: punctuation.definition.bold.begin.markdown
@@ -249,7 +284,7 @@ index 19dc685d..b333d559 100644
                  |   ^\*\*           # emphasis can't be closed at the start of the line
              - match: \*
                scope: markup.italic.markdown punctuation.definition.italic.end.markdown
-@@ -459,16 +417,14 @@ contexts:
+@@ -459,16 +437,14 @@ contexts:
              - include: inline
              - include: bold
              - include: bold-italic-trailing
@@ -266,7 +301,7 @@ index 19dc685d..b333d559 100644
                  |   ^\*\*           # emphasis can't be closed at the start of the line
              - match: \*\*
                scope: markup.bold.markdown punctuation.definition.bold.end.markdown
-@@ -603,15 +559,15 @@ contexts:
+@@ -603,15 +579,15 @@ contexts:
          - meta_content_scope: entity.name.section.markdown
          - include: atx-heading-terminator
          - include: inline-bold-italic
@@ -283,7 +318,7 @@ index 19dc685d..b333d559 100644
           )
        captures:
          1: meta.image.inline.markdown punctuation.definition.image.begin.markdown
-@@ -662,15 +618,15 @@ contexts:
+@@ -662,15 +638,15 @@ contexts:
          - meta_scope: meta.image.inline.markdown
          - include: tag-attributes
      - include: immediately-pop
@@ -300,7 +335,7 @@ index 19dc685d..b333d559 100644
                  \]                           # ]
            )
          )
-@@ -723,16 +679,14 @@ contexts:
+@@ -723,16 +699,14 @@ contexts:
      - include: inline-bold-italic
      - include: hard-line-break
    italic:
@@ -317,7 +352,7 @@ index 19dc685d..b333d559 100644
                |   ^\*(?!\*)      # emphasis can't be closed at the start of the line
          - match: \*(?!\*[^*])
            scope: punctuation.definition.italic.end.markdown
-@@ -741,16 +695,14 @@ contexts:
+@@ -741,16 +715,14 @@ contexts:
          - include: bold
          - match: '\*+'
          - include: bold-italic-trailing
@@ -334,7 +369,7 @@ index 19dc685d..b333d559 100644
                |   ^_(?!_)       # emphasis can't be closed at the start of the line
          - match: _\b
            scope: punctuation.definition.italic.end.markdown
-@@ -769,16 +721,14 @@ contexts:
+@@ -769,16 +741,14 @@ contexts:
            pop: true
          - include: inline
          - include: bold
@@ -351,7 +386,7 @@ index 19dc685d..b333d559 100644
        pop: true
      - include: hard-line-break
    hard-line-break:
-@@ -823,15 +773,15 @@ contexts:
+@@ -823,15 +793,15 @@ contexts:
          - match: '[^?!.,:*_~\s<&()]+|\S'
            scope: markup.underline.link.markdown-gfm
    link-inline:
@@ -368,7 +403,7 @@ index 19dc685d..b333d559 100644
        captures:
          1: meta.link.inline.markdown punctuation.definition.link.begin.markdown
        push: [link-inline-attr, link-inline-after-text, link-inline-link-text]
-@@ -880,15 +830,15 @@ contexts:
+@@ -880,15 +850,15 @@ contexts:
      - match: \]
        scope: meta.link.inline.markdown punctuation.definition.link.end.markdown
        pop: true
@@ -385,7 +420,7 @@ index 19dc685d..b333d559 100644
                  \]                           # ]
            )
          )
-@@ -919,15 +869,15 @@ contexts:
+@@ -919,15 +889,15 @@ contexts:
          - include: tag-attributes
      - include: immediately-pop
    link-ref-literal:
@@ -402,7 +437,7 @@ index 19dc685d..b333d559 100644
            )
          )
        captures:
-@@ -1070,14 +1020,59 @@ contexts:
+@@ -1070,14 +1040,59 @@ contexts:
          5: constant.other.language-name.markdown
        embed: scope:source.python
        embed_scope: markup.raw.code-fence.python.markdown-gfm
@@ -462,7 +497,7 @@ index 19dc685d..b333d559 100644
            {{fenced_code_block_trailing_infostring_characters}}
        captures:
          0: meta.code-fence.definition.begin.graphviz.markdown-gfm
-@@ -1148,15 +1143,15 @@ contexts:
+@@ -1148,15 +1163,15 @@ contexts:
        escape: '{{code_fence_escape}}'
        escape_captures:
          0: meta.code-fence.definition.end.csharp.markdown-gfm
@@ -479,7 +514,7 @@ index 19dc685d..b333d559 100644
          5: constant.other.language-name.markdown
        embed: scope:source.rust
        embed_scope: markup.raw.code-fence.rust.markdown-gfm
-@@ -1227,7 +1207,7 @@ contexts:
+@@ -1227,7 +1242,7 @@ contexts:
      - match: |-
           (?x)
            {{fenced_code_block_start}}
