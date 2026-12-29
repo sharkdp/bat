@@ -1,25 +1,26 @@
+use assert_cmd::assert::OutputAssertExt;
 use predicates::boolean::PredicateBooleanExt;
 use predicates::{prelude::predicate, str::PredicateStrExt};
 use serial_test::serial;
-use std::path::Path;
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::str::from_utf8;
 use tempfile::tempdir;
 
 #[cfg(unix)]
 mod unix {
-    pub use std::fs::File;
-    pub use std::io::{self, Write};
-    pub use std::path::PathBuf;
-    pub use std::process::Stdio;
     pub use std::thread;
     pub use std::time::{Duration, Instant};
 
-    pub use assert_cmd::assert::OutputAssertExt;
     pub use nix::pty::{openpty, OpenptyResult};
     pub use wait_timeout::ChildExt;
 
     pub const SAFE_CHILD_PROCESS_CREATION_TIME: Duration = Duration::from_millis(100);
     pub const CHILD_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
+
+    use super::{io, File};
 
     /// Reads PTY output until it goes quiet, retrying on EINTR (seen on macOS CI).
     pub fn read_pty_output(master: &mut File) -> Vec<u8> {
@@ -1393,6 +1394,106 @@ fn list_languages() {
 }
 
 #[test]
+#[serial]
+fn list_languages_respects_paging_always() {
+    mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
+        bat()
+            .env("BAT_PAGER", mocked_pagers::from("echo pager-output"))
+            .arg("--list-languages")
+            .arg("--paging=always")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("pager-output\n").normalize());
+    });
+}
+
+#[test]
+fn list_languages_ignores_input_processing_options() {
+    let baseline = bat()
+        .args(["--list-languages", "--paging=never", "--color=always"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&baseline).unwrap().contains("\x1B[32mrs\x1B[0m"));
+
+    for extra_arg in [
+        "--sanitize=always",
+        "--strip-ansi=always",
+        "--fallback-syntax=Rust",
+        "--language=Rust",
+        "--show-all",
+        "--line-range=1:1",
+    ] {
+        bat()
+            .args([
+                "--list-languages",
+                "--paging=never",
+                "--color=always",
+                extra_arg,
+            ])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(baseline.clone());
+    }
+
+    let piped_baseline = bat()
+        .args(["--list-languages", "--paging=never"])
+        .assert()
+        .success()
+        .stderr("")
+        .get_output()
+        .stdout
+        .clone();
+    assert!(from_utf8(&piped_baseline).unwrap().contains("Rust:"));
+
+    for extra_arg in ["--show-all", "--line-range=1:1"] {
+        bat()
+            .args(["--list-languages", "--paging=never", extra_arg])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(piped_baseline.clone());
+    }
+}
+
+#[test]
+#[cfg(feature = "git")]
+fn list_languages_works_with_diff_option() {
+    bat()
+        .args(["--list-languages", "--paging=never", "--diff"])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("Rust:"));
+
+    bat()
+        .args([
+            "--list-languages",
+            "--paging=never",
+            "--color=always",
+            "--diff",
+        ])
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(
+            predicate::str::contains("Rust").and(predicate::str::contains("\x1B[32mrs\x1B[0m")),
+        );
+}
+
+#[test]
+fn list_languages_does_not_panic_on_closed_stdout() {
+    assert_quiet_exit_when_stdout_is_closed(
+        &mut bat_raw_command(),
+        &["--list-languages", "--paging=never"],
+    );
+}
+
+#[test]
 #[cfg_attr(
     any(not(feature = "git"), feature = "lessopen", target_os = "windows"),
     ignore
@@ -1474,6 +1575,18 @@ fn help_with_color_never() {
         .success()
         .stdout(predicate::str::contains("\x1B[").not())
         .stdout(predicate::str::contains("Usage:"));
+}
+
+#[test]
+fn help_with_force_colorization_when_piped() {
+    for help in ["-h", "--help"] {
+        bat()
+            .args([help, "--paging=never", "--force-colorization"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B["))
+            .stdout(predicate::str::contains("Usage:"));
+    }
 }
 
 #[test]
@@ -1628,7 +1741,6 @@ fn help_respects_no_color_on_terminal() {
     }
 }
 
-#[cfg(unix)]
 fn setup_temp_file(content: &[u8]) -> io::Result<(PathBuf, tempfile::TempDir)> {
     let dir = tempfile::tempdir().expect("Couldn't create tempdir");
     let path = dir.path().join("temp_file");
@@ -1636,7 +1748,6 @@ fn setup_temp_file(content: &[u8]) -> io::Result<(PathBuf, tempfile::TempDir)> {
     Ok((path, dir))
 }
 
-#[cfg(unix)]
 #[test]
 fn basic_io_cycle() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1652,7 +1763,6 @@ fn basic_io_cycle() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn first_file_cyclic_is_ok() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1668,7 +1778,6 @@ fn first_file_cyclic_is_ok() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn empty_file_cycle_is_ok() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1684,7 +1793,6 @@ fn empty_file_cycle_is_ok() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn stdin_to_stdout_cycle() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1701,6 +1809,28 @@ fn stdin_to_stdout_cycle() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn append_to_input_is_io_cycle() -> io::Result<()> {
+    for from_stdin in [false, true] {
+        let (filename, _dir) = setup_temp_file(b"I am not empty")?;
+
+        let mut command = bat_raw_command();
+        if from_stdin {
+            command.stdin(File::open(&filename)?);
+        } else {
+            command.arg(&filename);
+        }
+        command
+            .stdout(File::options().append(true).open(&filename)?)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("IO circle detected"));
+
+        assert_eq!(std::fs::read(&filename)?, b"I am not empty");
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn bat_error_to_stderr() {
@@ -1709,6 +1839,16 @@ fn bat_error_to_stderr() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("[bat error]"));
+}
+
+#[test]
+fn directory_input_is_reported_as_directory() {
+    bat()
+        .arg("sub_directory")
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr("[bat error]: 'sub_directory' is a directory.\n");
 }
 
 #[cfg(unix)]
@@ -2596,6 +2736,31 @@ fn env_var_bat_paging() {
 }
 
 #[test]
+fn empty_selection_env_vars_are_ignored() {
+    for key in ["BAT_STYLE", "BAT_TABS", "BAT_WIDTH", "BAT_PAGING"] {
+        bat()
+            .env(key, "")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[test]
+fn empty_bat_style_does_not_override_command_line_style() {
+    bat()
+        .env("BAT_STYLE", "")
+        .arg("--style=plain")
+        .arg("test.txt")
+        .assert()
+        .success()
+        .stdout("hello world\n")
+        .stderr("");
+}
+
+#[test]
 fn basic_set_terminal_title() {
     bat()
         .env("BAT_PAGER", "cat")
@@ -3112,6 +3277,23 @@ fn config_location_from_bat_config_dir_variable() {
         .assert()
         .success()
         .stdout(predicate::str::is_match("conf/config\n").unwrap());
+}
+
+#[test]
+fn empty_directory_env_vars_are_ignored() {
+    for (key, flag) in [
+        ("BAT_CONFIG_DIR", "--config-dir"),
+        ("BAT_CACHE_PATH", "--cache-dir"),
+    ] {
+        let default_dir = bat_with_config().arg(flag).output().unwrap().stdout;
+
+        bat_with_config()
+            .env(key, "")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(default_dir);
+    }
 }
 
 #[test]
@@ -5970,6 +6152,51 @@ fn do_not_use_lessopen_if_overridden() {
         .assert()
         .success()
         .stdout("hello world\n");
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn lessopen_feature_works_with_busybox_less() {
+    let less = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mocked-pagers/busybox/less");
+    let less = shell_words::quote(less.to_str().unwrap()).into_owned();
+
+    // Both with the arguments chosen by bat and with custom arguments
+    for pager in [less.clone(), format!("{less} -R")] {
+        bat()
+            .env("BAT_PAGER", pager)
+            .arg("--paging=always")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
+}
+
+#[cfg(unix)]
+#[cfg(feature = "lessopen")]
+#[test]
+fn no_warning_about_invalid_lessopen_if_preprocessor_is_disabled() {
+    for lessopen in ["", "|echo File is test.txt"] {
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+
+        bat()
+            .env("LESSOPEN", lessopen)
+            .arg("--lessopen")
+            .arg("--no-lessopen")
+            .arg("test.txt")
+            .assert()
+            .success()
+            .stdout("hello world\n")
+            .stderr("");
+    }
 }
 
 #[cfg(unix)]

@@ -41,11 +41,21 @@ pub(crate) enum PagerKind {
 
 impl PagerKind {
     fn from_bin(bin: &str) -> PagerKind {
+        use std::ffi::OsStr;
         use std::path::Path;
 
         if bin == "builtin" {
             return PagerKind::Builtin;
         }
+
+        // Windows executable names are case-insensitive (e.g. `MORE.COM`, `BAT.EXE`).
+        #[cfg(windows)]
+        let stems_eq = |a: &OsStr, b: &OsStr| {
+            a.to_string_lossy()
+                .eq_ignore_ascii_case(&b.to_string_lossy())
+        };
+        #[cfg(not(windows))]
+        let stems_eq = |a: &OsStr, b: &OsStr| a == b;
 
         // Set to `less` by default on most Linux distros.
         let pager_bin = Path::new(bin).file_stem();
@@ -55,14 +65,17 @@ impl PagerKind {
         let current_bin = env::args_os().next();
 
         // Check if the current running binary is set to be our pager.
-        let is_current_bin_pager = current_bin
-            .map(|s| Path::new(&s).file_stem() == pager_bin)
-            .unwrap_or(false);
+        let is_current_bin_pager = match (pager_bin, current_bin.as_deref()) {
+            (Some(pager), Some(current)) => Path::new(current)
+                .file_stem()
+                .is_some_and(|stem| stems_eq(stem, pager)),
+            _ => false,
+        };
 
-        match pager_bin.map(|s| s.to_string_lossy()).as_deref() {
-            Some("less") => PagerKind::Less,
-            Some("more") => PagerKind::More,
-            Some("most") => PagerKind::Most,
+        match pager_bin {
+            Some(s) if stems_eq(s, OsStr::new("less")) => PagerKind::Less,
+            Some(s) if stems_eq(s, OsStr::new("more")) => PagerKind::More,
+            Some(s) if stems_eq(s, OsStr::new("most")) => PagerKind::Most,
             _ if is_current_bin_pager => PagerKind::Bat,
             _ => PagerKind::Unknown,
         }
@@ -150,7 +163,8 @@ pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>, ParseError> {
 /// the path separator on Windows: `C:\tools\less.exe` must not become
 /// `C:toolsless.exe`. Single and double quotes still group words, but a `'`
 /// between two letters or digits is an apostrophe, as in
-/// `C:\Users\O'Neil\less.exe`, not the start of a quote.
+/// `C:\Users\O'Neil\less.exe`, not the start of a quote. A `#` at the start of
+/// a word starts a comment.
 fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -162,6 +176,7 @@ fn split_command_windows(cmd: &str) -> Result<Vec<String>, ParseError> {
         match quote {
             Some(q) if c == q => quote = None,
             Some(_) => word.push(c),
+            None if c == '#' && !in_word => break,
             None if c == '"' || (c == '\'' && !is_apostrophe(&chars, i)) => {
                 quote = Some(c);
                 in_word = true;
@@ -230,6 +245,10 @@ mod tests {
                 &[r"C:\Users\Dell's\O'Neil\less.exe"],
             ),
             ("", &[]),
+            ("--style=plain # don't decorate", &["--style=plain"]),
+            (r"--paging=never #C:\tools", &["--paging=never"]),
+            (r"C:\#tools\less.exe", &[r"C:\#tools\less.exe"]),
+            (r##""#a" ""#b '#'"##, &["#a", "#b", "#"]),
         ];
         for (cmd, expected) in cases {
             assert_eq!(split_command_windows(cmd).unwrap(), *expected, "{cmd}");
@@ -240,5 +259,33 @@ mod tests {
     fn split_command_windows_rejects_unclosed_quote() {
         assert!(split_command_windows(r#""C:\tools\less.exe"#).is_err());
         assert!(split_command_windows(r#""C:\Users\O'Neil\less.exe"#).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pager_kind_is_case_insensitive_on_windows() {
+        use super::PagerKind;
+
+        assert_eq!(PagerKind::from_bin("LESS.EXE"), PagerKind::Less);
+        assert_eq!(PagerKind::from_bin(r"C:\tools\Less.exe"), PagerKind::Less);
+        assert_eq!(PagerKind::from_bin("MORE.COM"), PagerKind::More);
+        assert_eq!(PagerKind::from_bin("MOST.EXE"), PagerKind::Most);
+
+        let current_upper = std::env::args_os()
+            .next()
+            .unwrap()
+            .to_string_lossy()
+            .to_ascii_uppercase();
+        assert_eq!(PagerKind::from_bin(&current_upper), PagerKind::Bat);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pager_kind_is_case_sensitive_on_non_windows() {
+        use super::PagerKind;
+
+        assert_eq!(PagerKind::from_bin("less"), PagerKind::Less);
+        assert_eq!(PagerKind::from_bin("LESS"), PagerKind::Unknown);
+        assert_eq!(PagerKind::from_bin("MORE"), PagerKind::Unknown);
     }
 }
