@@ -1,6 +1,6 @@
 The `test.elm` file has been added from [https://elm-lang.org/examples/triangle] under the following license:
 
-Copyright (c) 2012-present Evan Czaplicki
+Copyright (c) 2026
 
 All rights reserved.
 

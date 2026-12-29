@@ -190,7 +190,7 @@
 [35m[KREADME.md[m[K[36m[K:[m[K[32m[K738[m[K[36m[K:[m[Kwhen you depend on `[1;33m[Kbat[m[K` as a library.
 [35m[KREADME.md[m[K[36m[K:[m[K[32m[K753[m[K[36m[K:[m[KPlease contact [David Peter](https://david-peter.de/) via email if you want to report a vulnerability in `[1;33m[Kbat[m[K`.
 [35m[KREADME.md[m[K[36m[K:[m[K[32m[K757[m[K[36m[K:[m[K`[1;33m[Kbat[m[K` tries to achieve the following goals:
-[35m[KREADME.md[m[K[36m[K:[m[K[32m[K768[m[K[36m[K:[m[KCopyright (c) 2018-2021 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
+[35m[KREADME.md[m[K[36m[K:[m[K[32m[K768[m[K[36m[K:[m[KCopyright (c) 2018-2026 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
 [35m[KREADME.md[m[K[36m[K:[m[K[32m[K770[m[K[36m[K:[m[K`[1;33m[Kbat[m[K` is made available under the terms of either the MIT License or the Apache License 2.0, at your option.
 [35m[K.gitmodules[m[K[36m[K:[m[K[32m[K198[m[K[36m[K:[m[K	url = https://github.com/ArmandPhilippot/coldark-[1;33m[Kbat[m[K.git
 [35m[K.gitmodules[m[K[36m[K:[m[K[32m[K202[m[K[36m[K:[m[K	branch = [1;33m[Kbat[m[K-source
@@ -693,7 +693,7 @@
 [35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K615[m[K[36m[K:[m[Kcd [1;33m[Kbat[m[K
 [35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K624[m[K[36m[K:[m[K# Build a [1;33m[Kbat[m[K binary with modified syntaxes and themes
 [35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K636[m[K[36m[K:[m[K`[1;33m[Kbat[m[K` は以下の目標を達成しようと試みています:
-[35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K647[m[K[36m[K:[m[KCopyright (c) 2018-2021 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
+[35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K647[m[K[36m[K:[m[KCopyright (c) 2018-2026 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
 [35m[Kdoc/README-ja.md[m[K[36m[K:[m[K[32m[K649[m[K[36m[K:[m[K`[1;33m[Kbat[m[K` は MIT License 及び Apache License 2.0 の両方の条件の下で配布されています。
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K2[m[K[36m[K:[m[K  <img src="logo-header.svg" alt="[1;33m[Kbat[m[K - a cat clone with wings"><br>
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K3[m[K[36m[K:[m[K  <a href="https://github.com/sharkdp/[1;33m[Kbat[m[K/actions?query=workflow%3ACICD"><img src="https://github.com/sharkdp/[1;33m[Kbat[m[K/workflows/CICD/badge.svg" alt="Build Status"></a>
@@ -862,7 +862,7 @@
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K798[m[K[36m[K:[m[K참고로 `[1;33m[Kbat[m[K`에 라이브러리로써 의존한다면, `regex-onig`나 `regex-fancy`를
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K814[m[K[36m[K:[m[K만약 `[1;33m[Kbat[m[K`의 취약점을 발견하였다면, [David Peter](https://david-peter.de/)에게 메일로 연락주시기 바랍니다.
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K818[m[K[36m[K:[m[K`[1;33m[Kbat[m[K`은 다음과 같은 목표를 달성하려고 합니다:
-[35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K829[m[K[36m[K:[m[KCopyright (c) 2018-2021 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
+[35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K829[m[K[36m[K:[m[KCopyright (c) 2018-2026 [[1;33m[Kbat[m[K-developers](https://github.com/sharkdp/[1;33m[Kbat[m[K).
 [35m[Kdoc/README-ko.md[m[K[36m[K:[m[K[32m[K831[m[K[36m[K:[m[K`[1;33m[Kbat[m[K`는 여러분의 선택에 따라 MIT 라이센스 또는 Apache 라이센스 2.0의 조건에 따라
 [35m[Kdoc/alternatives.md[m[K[36m[K:[m[K[32m[K3[m[K[36m[K:[m[KThe following table tries to give an overview *from `[1;33m[Kbat[m[K`s perspective*, i.e. we only compare
 [35m[Kdoc/alternatives.md[m[K[36m[K:[m[K[32m[K4[m[K[36m[K:[m[Kcategories which are relevant for `[1;33m[Kbat[m[K`. Some of these projects have completely different goals and
@@ -1004,14 +1004,14 @@
 [35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K571[m[K[36m[K:[m[K# Компилирование исполняего файла [1;33m[Kbat[m[K с другим синтаксисом и темами
 [35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K583[m[K[36m[K:[m[KЦели проекта `[1;33m[Kbat[m[K`:
 [35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K590[m[K[36m[K:[m[KЕсть очень много альтернатив `[1;33m[Kbat[m[K`. Смотрите [этот документ](doc/alternatives.md) для сравнения.
-[35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K593[m[K[36m[K:[m[KCopyright (c) 2018-2021 [Разработчики [1;33m[Kbat[m[K](https://github.com/sharkdp/[1;33m[Kbat[m[K).
+[35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K593[m[K[36m[K:[m[KCopyright (c) 2018-2026 [Разработчики [1;33m[Kbat[m[K](https://github.com/sharkdp/[1;33m[Kbat[m[K).
 [35m[Kdoc/README-ru.md[m[K[36m[K:[m[K[32m[K595[m[K[36m[K:[m[K`[1;33m[Kbat[m[K` распостраняется под лицензями MIT License и Apache License 2.0 (на выбор пользователя).
 [35m[Kdoc/release-checklist.md[m[K[36m[K:[m[K[32m[K5[m[K[36m[K:[m[KSee this page for a good overview: https://deps.rs/repo/github/sharkdp/[1;33m[Kbat[m[K
 [35m[Kdoc/release-checklist.md[m[K[36m[K:[m[K[32m[K27[m[K[36m[K:[m[K      sure that it is available on the `PATH` (`[1;33m[Kbat[m[K --version` should show the
 [35m[Kdoc/release-checklist.md[m[K[36m[K:[m[K[32m[K41[m[K[36m[K:[m[K      this, install the latest `[1;33m[Kbat[m[K` version again (to include the new synaxes
 [35m[Kdoc/release-checklist.md[m[K[36m[K:[m[K[32m[K50[m[K[36m[K:[m[K- [ ] Go to https://github.com/sharkdp/[1;33m[Kbat[m[K/releases/new to create the new
 [35m[KCargo.lock[m[K[36m[K:[m[K[32m[K85[m[K[36m[K:[m[Kname = "[1;33m[Kbat[m[K"
-[35m[KLICENSE-MIT[m[K[36m[K:[m[K[32m[K1[m[K[36m[K:[m[KCopyright (c) 2018-2021 [1;33m[Kbat[m[K-developers (https://github.com/sharkdp/[1;33m[Kbat[m[K).
+[35m[KLICENSE-MIT[m[K[36m[K:[m[K[32m[K1[m[K[36m[K:[m[KCopyright (c) 2018-2026 [1;33m[Kbat[m[K-developers (https://github.com/sharkdp/[1;33m[Kbat[m[K).
 [35m[Kassets/themes/Coldark/README.md[m[K[36m[K:[m[K[32m[K5[m[K[36m[K:[m[K# Coldark - [1;33m[KBat[m[K
 [35m[Kassets/themes/Coldark/README.md[m[K[36m[K:[m[K[32m[K7[m[K[36m[K:[m[K![GitHub License](https://img.shields.io/github/license/ArmandPhilippot/coldark-[1;33m[Kbat[m[K?colorA=111b27&color=d0dae7&logo=Github&logoColor=e3eaf2&style=for-the-badge) ![GitHub package.json version](https://img.shields.io/github/package-json/v/ArmandPhilippot/coldark-[1;33m[Kbat[m[K?colorA=111b27&color=d0dae7&logo=Github&logoColor=e3eaf2&style=for-the-badge)
 [35m[Kassets/themes/Coldark/README.md[m[K[36m[K:[m[K[32m[K15[m[K[36m[K:[m[KThis Coldark version is designed for [[1;33m[Kbat[m[K](https://github.com/sharkdp/[1;33m[Kbat[m[K) command.

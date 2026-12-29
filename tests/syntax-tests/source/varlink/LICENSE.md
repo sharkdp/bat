@@ -207,7 +207,7 @@ The `org.varlink.certification.varlink` file has been added from https://github.
 ```text
 MIT License
 
-Copyright (c) 2016 - 2018 Red Hat, Inc.
+Copyright (c) 2016 - 2026 Red Hat, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

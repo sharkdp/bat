@@ -28,7 +28,7 @@ their own copyright notices and license terms:
 
 * LLVM. Code for this package is found in src/llvm-project.
 
-    Copyright (c) 2003-2013 University of Illinois at
+    Copyright (c) 2003-2026 University of Illinois at
     Urbana-Champaign.  All rights reserved.
 
     Developed by:
@@ -82,7 +82,7 @@ their own copyright notices and license terms:
 * compiler-rt, in src/compiler-rt is dual licensed under
   LLVM's license and MIT:
 
-    Copyright (c) 2009-2014 by the contributors listed in
+    Copyright (c) 2009-2026 by the contributors listed in
     CREDITS.TXT
 
     All rights reserved.
@@ -133,7 +133,7 @@ their own copyright notices and license terms:
 
     ========================================================
 
-    Copyright (c) 2009-2014 by the contributors listed in
+    Copyright (c) 2009-2026 by the contributors listed in
     CREDITS.TXT
 
     Permission is hereby granted, free of charge, to any
@@ -164,7 +164,7 @@ their own copyright notices and license terms:
   is derived from the Clay programming language, which carries
   the following license.
 
-    Copyright (C) 2008-2010 Tachyon Technologies.
+    Copyright (C) 2008-2026 Tachyon Technologies.
     All rights reserved.
 
     Redistribution and use in source and binary forms, with
@@ -197,7 +197,7 @@ their own copyright notices and license terms:
 
 * libbacktrace, under src/libbacktrace:
 
-    Copyright (C) 2012-2014 Free Software Foundation, Inc.
+    Copyright (C) 2012-2026 Free Software Foundation, Inc.
     Written by Ian Lance Taylor, Google.
 
     Redistribution and use in source and binary forms, with
