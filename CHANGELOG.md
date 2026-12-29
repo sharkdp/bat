@@ -10,6 +10,7 @@
 - Map `/etc/default/grub` to shell syntax highlighting, see #4223 (@NieZhuZhu)
 - Map `pylintrc`, `.bandit`, `.pydocstyle` and `.pydocstylerc` to INI syntax highlighting, see #4239 (@ChinesePrince07)
 - Map Lazarus program files (`*.lpr`) to Pascal syntax highlighting, see #4245 (@Catalyst-733)
+- Map Arduino sketches (`*.ino`), C++20 modules (`*.cppm`, `*.ixx`) and C++ template files (`*.tcc`, `*.tpp`, `*.txx`) to C++ syntax highlighting, see #4384 (@xcscxr)
 
 ## Bugfixes
 

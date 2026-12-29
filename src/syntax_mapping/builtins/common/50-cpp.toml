@@ -2,6 +2,15 @@
 "C++" = [
     # probably better than the default Objective C mapping #877
     "*.h",
+    # Arduino sketches
+    "*.ino",
+    # C++20 modules
+    "*.cppm",
+    "*.ixx",
+    # template implementations
+    "*.tcc",
+    "*.tpp",
+    "*.txx",
 ]
 "YAML" = [
     ".clang-format",
