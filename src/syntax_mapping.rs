@@ -434,6 +434,25 @@ mod tests {
         assert_eq!(map.get_syntax_for("/tmp/grub"), None);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn builtin_mappings_map_x11_session_scripts_to_bash() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/home/user/.xinitrc",
+            "/etc/X11/xinit/xinitrc",
+            "/home/user/.xprofile",
+            "/etc/xprofile",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Bourne Again Shell (bash)")),
+                "{path}"
+            );
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn builtin_mapping_for_openssh_administrators_authorized_keys() {
