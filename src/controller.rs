@@ -104,6 +104,8 @@ impl Controller<'_> {
             clircle::Identifier::stdout()
         };
 
+        let buffer_pager =
+            output_handle.is_none() && attached_to_pager && !self.config.loop_through;
         let mut writer = match (output_handle, &mut output_type_opt) {
             (Some(OutputHandle::FmtWrite(w)), _) => OutputHandle::FmtWrite(w),
             (Some(OutputHandle::IoWrite(w)), _) => OutputHandle::IoWrite(w),
@@ -122,10 +124,24 @@ impl Controller<'_> {
             let identifier = stdout_identifier.as_ref();
             let is_first = !printed_any;
             let result = if input.is_stdin() {
-                self.print_input(input, &mut writer, io::stdin().lock(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::stdin().lock(),
+                    identifier,
+                    is_first,
+                    buffer_pager,
+                )
             } else {
                 // Use dummy stdin since stdin is actually not used (#1902)
-                self.print_input(input, &mut writer, io::empty(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::empty(),
+                    identifier,
+                    is_first,
+                    buffer_pager,
+                )
             };
             if matches!(result, Ok(true)) {
                 printed_any = true;
@@ -157,6 +173,7 @@ impl Controller<'_> {
         stdin: R,
         stdout_identifier: Option<&Identifier>,
         is_first: bool,
+        buffer_pager: bool,
     ) -> Result<bool> {
         let mut opened_input = {
             #[cfg(feature = "lessopen")]
@@ -226,6 +243,7 @@ impl Controller<'_> {
             writer,
             &mut opened_input,
             !is_first,
+            buffer_pager,
             #[cfg(feature = "git")]
             &line_changes,
         )?;
@@ -239,6 +257,7 @@ impl Controller<'_> {
         writer: &mut OutputHandle,
         input: &mut OpenedInput,
         add_header_padding: bool,
+        buffer_pager: bool,
         #[cfg(feature = "git")] line_changes: &Option<LineChanges>,
     ) -> Result<()> {
         if !input.reader.first_line.is_empty() || self.config.style_components.header() {
@@ -264,7 +283,27 @@ impl Controller<'_> {
                 }
             };
 
-            self.print_file_ranges(printer, writer, &mut input.reader, &line_ranges)?;
+            // Batch writes made while highlighting a line for an external pager.
+            // Keep headers and footers outside the buffer.
+            match writer {
+                OutputHandle::IoWrite(pipe) if buffer_pager => {
+                    let mut buffer = io::BufWriter::new(pipe);
+                    self.print_file_ranges(
+                        printer,
+                        &mut OutputHandle::IoWrite(&mut buffer),
+                        &mut input.reader,
+                        &line_ranges,
+                        true,
+                    )?;
+                }
+                _ => self.print_file_ranges(
+                    printer,
+                    writer,
+                    &mut input.reader,
+                    &line_ranges,
+                    self.config.unbuffered,
+                )?,
+            }
         }
         printer.print_footer(writer, input)?;
 
@@ -277,6 +316,7 @@ impl Controller<'_> {
         writer: &mut OutputHandle,
         reader: &mut InputReader,
         line_ranges: &LineRanges,
+        flush_each_line: bool,
     ) -> Result<()> {
         let mut current_line_buffer: Vec<u8> = Vec::new();
         let mut current_line_number: usize = 1;
@@ -356,7 +396,8 @@ impl Controller<'_> {
                     }
 
                     printer.print_line(false, writer, line_nr, &line, max_buffered_line_number)?;
-                    if self.config.unbuffered {
+                    // Even a pipe can be interactive. Flush before reading more input.
+                    if flush_each_line {
                         writer.flush()?;
                     }
                 }
