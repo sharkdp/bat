@@ -164,10 +164,11 @@ Options:
           Display a list of supported themes for syntax highlighting.
 
   -s, --squeeze-blank
-          Squeeze consecutive empty lines into a single empty line.
+          Squeeze consecutive empty lines into a single empty line by default. Use --squeeze-limit
+          to change the limit.
 
       --squeeze-limit <squeeze-limit>
-          Set the maximum number of consecutive empty lines to be printed.
+          With --squeeze-blank, set the maximum number of consecutive empty lines to print.
 
       --strip-ansi <when>
           Specify when to strip ANSI escape sequences from the input. The automatic mode will remove
