@@ -98,7 +98,7 @@ impl Controller<'_> {
             (None, None) => false,
         };
 
-        let stdout_identifier = if cfg!(windows) || attached_to_pager {
+        let stdout_identifier = if attached_to_pager {
             None
         } else {
             clircle::Identifier::stdout()
