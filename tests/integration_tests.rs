@@ -147,6 +147,36 @@ fn completion_does_not_panic_on_closed_stdout() {
     }
 }
 
+// Theme and language names are completed in quotes, which the typed prefix may lack. A quote
+// alone must still complete file names, not the options.
+#[cfg(all(windows, feature = "application"))]
+#[test]
+fn powershell_completion_matches_the_prefix_of_a_quoted_name() {
+    let bat_dir = assert_cmd::cargo::cargo_bin!("bat").parent().unwrap();
+    let mut path = bat_dir.as_os_str().to_owned();
+    path.push(";");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let temp_dir = tempdir().expect("could not create a temporary directory");
+    let work_dir = tempdir().expect("could not create a temporary directory");
+    std::fs::write(work_dir.path().join("my file.txt"), "").unwrap();
+
+    let script = "Invoke-Expression ((bat --completion ps1) -join [char]10); \
+         foreach ($line in 'bat --language Rus', 'bat --language ''Rus', 'bat ''') { \
+         (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText }";
+
+    assert_cmd::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .current_dir(work_dir.path())
+        .env("PATH", path)
+        .env("BAT_CONFIG_DIR", temp_dir.path())
+        .env("BAT_CACHE_PATH", temp_dir.path())
+        .env_remove("BAT_CONFIG_PATH")
+        .env_remove("BAT_OPTS")
+        .assert()
+        .success()
+        .stdout("'Rust'\r\n'Rust'\r\n'.\\my file.txt'\r\n");
+}
+
 #[test]
 fn cache_help_does_not_panic_on_closed_stdout() {
     // `bat cache` without arguments prints the subcommand's help.

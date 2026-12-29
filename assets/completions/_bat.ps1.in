@@ -201,6 +201,8 @@ Register-ArgumentCompleter -Native -CommandName '{{PROJECT_EXECUTABLE}}' -Script
         }
     })
 
-    $completions.Where{ $_.CompletionText -like "$wordToComplete*" } |
+    # Theme and language names are completed in quotes, which the typed word may lack.
+    $quotedWord = "'" + $wordToComplete.Trim("'", '"')
+    $completions.Where{ $_.CompletionText -like "$wordToComplete*" -or $_.CompletionText -like "$quotedWord*" } |
         Sort-Object -Property CompletionText
 }
