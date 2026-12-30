@@ -137,6 +137,7 @@ pub struct SimplePrinter<'a> {
     config: &'a Config<'a>,
     content_type: Option<ContentType>,
     consecutive_empty_lines: usize,
+    continuing_line: bool,
 }
 
 impl<'a> SimplePrinter<'a> {
@@ -145,6 +146,7 @@ impl<'a> SimplePrinter<'a> {
             config,
             content_type: None,
             consecutive_empty_lines: 0,
+            continuing_line: false,
         }
     }
 }
@@ -178,16 +180,16 @@ impl Printer for SimplePrinter<'_> {
     ) -> Result<()> {
         // Skip squeezed lines.
         if let Some(squeeze_limit) = self.config.squeeze_lines {
-            if String::from_utf8_lossy(line_buffer)
-                .trim_end_matches(['\r', '\n'])
-                .is_empty()
-            {
-                self.consecutive_empty_lines += 1;
-                if self.consecutive_empty_lines > squeeze_limit {
-                    return Ok(());
-                }
-            } else {
+            // A newline arriving in a separate read ends the previous line.
+            // Keep its squeeze decision, including when CRLF is split.
+            if !line_buffer.iter().all(|&b| b == b'\r' || b == b'\n') {
                 self.consecutive_empty_lines = 0;
+            } else if !self.continuing_line {
+                self.consecutive_empty_lines += 1;
+            }
+            self.continuing_line = self.config.unbuffered && !line_buffer.ends_with(b"\n");
+            if self.consecutive_empty_lines > squeeze_limit {
+                return Ok(());
             }
         }
 
