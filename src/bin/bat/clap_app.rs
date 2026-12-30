@@ -242,7 +242,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                 .short('S')
                 .overrides_with("chop-long-lines")
                 .action(ArgAction::SetTrue)
-                .help("Truncate all lines longer than screen width. Alias for '--wrap=never'."),
+                .help("Disable line wrapping. Alias for '--wrap=never'."),
         )
         .arg(
             Arg::new("terminal-width")
