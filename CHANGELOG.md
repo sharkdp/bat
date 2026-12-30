@@ -13,6 +13,8 @@
 
 ## Bugfixes
 
+- Return `AfterLastRange` instead of `BeforeOrBetweenRanges` from `LineRanges::check()` for `LineRanges::none()`, see #4374 (@Gianlu1107)
+- Detect IO circles on Windows, so e.g. `bat a.txt >> a.txt` exits with an error instead of filling the disk, see #4376 (@prajithmalepati)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
@@ -51,6 +53,7 @@
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 - Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
+- Treat an empty `BAT_CONFIG_DIR` or `BAT_CACHE_PATH` as unset instead of as the current directory, so `bat` no longer reads `./config` as its config file and `bat cache` no longer writes or deletes files there, see #4383 (@harmless-bot)
 - Report an error when the last line of the output cannot be written (e.g. because the disk is full) and has no trailing newline, instead of losing it and exiting with 0, see #4355 (@TheOhZelly)
 
 ## Other
