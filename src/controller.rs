@@ -280,6 +280,7 @@ impl Controller<'_> {
     ) -> Result<()> {
         let mut current_line_buffer: Vec<u8> = Vec::new();
         let mut current_line_number: usize = 1;
+        let absolute_upper_bound = line_ranges.absolute_upper_bound();
         // Buffers multiple line data and line number
         let mut buffered_lines: VecDeque<(Vec<u8>, usize)> =
             VecDeque::with_capacity(line_ranges.largest_offset_from_end() + 1);
@@ -358,6 +359,10 @@ impl Controller<'_> {
                     printer.print_line(false, writer, line_nr, &line, max_buffered_line_number)?;
                     if self.config.unbuffered {
                         writer.flush()?;
+                    }
+                    // Avoid waiting for more input when no later line can match.
+                    if absolute_upper_bound == Some(line_nr) {
+                        break;
                     }
                 }
                 RangeCheckResult::AfterLastRange => {

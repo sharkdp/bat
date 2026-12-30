@@ -497,6 +497,14 @@ impl LineRanges {
         }
     }
 
+    /// Returns an upper bound only if every range ends at an absolute line number.
+    pub(crate) fn absolute_upper_bound(&self) -> Option<usize> {
+        self.ranges
+            .iter()
+            .all(|range| matches!(range.upper, RangeBound::Absolute(_)))
+            .then_some(self.largest_absolute_upper_bound)
+    }
+
     pub(crate) fn largest_offset_from_end(&self) -> usize {
         self.largest_offset_from_end
     }
