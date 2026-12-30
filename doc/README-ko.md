@@ -217,7 +217,7 @@ man 2 select
 [![Packaging status](https://repology.org/badge/vertical-allrepos/bat-cat.svg?columns=3&exclude_unsupported=1)](https://repology.org/project/bat-cat/versions)
 
 ### Ubuntu에서 (`apt` 사용)
-*... 그리고 다른 Debian 기반의 Linux 배포판들에서.*
+* ... 그리고 다른 Debian 기반의 Linux 배포판들에서.*
 
 `bat`은 [Ubuntu](https://packages.ubuntu.com/eoan/bat)와
 [Debian](https://packages.debian.org/sid/bat) 패키지 배포 과정에 도입되는 중이며,
@@ -230,7 +230,7 @@ Eoan 19.10 버전의 Ubuntu에서부터 제공됩니다.
 apt install bat
 ```
 
-**중요**: 만약 `bat`을 이와 같이 설치한다면, ([다른 패키지와의 이름
+* *중요**: 만약 `bat`을 이와 같이 설치한다면, ([다른 패키지와의 이름
 충돌](https://github.com/sharkdp/bat/issues/982)로 인하여) `bat` 대신에
 `batcat`이라는 이름의 실행 파일로 설치될 수 있음을 참고하세요.
 이에 따른 문제들과 다른 배포판들과의 일관성을 위하여 `bat -> batcat` symlink
@@ -241,7 +241,7 @@ ln -s /usr/bin/batcat ~/.local/bin/bat
 ```
 
 ### Ubuntu에서 (가장 최신 `.deb` 패키지들 사용)
-*... 그리고 다른 Debian 기반의 Linux 배포판들에서.*
+* ... 그리고 다른 Debian 기반의 Linux 배포판들에서.*
 
 만약 여러분이 설치한 Ubuntu/Debian에 패키지가 배포되지 않거나 가장 최신 릴리즈된
 `bat`을 원한다면, [릴리즈 페이지](https://github.com/sharkdp/bat/releases)에서
@@ -564,19 +564,19 @@ bat cache --build
 예시: "INI" 문법 강조를 `.conf` 파일 확장자의 모든 파일에 적용하려면, 다음을
 사용하세요:
 ```bash
---map-syntax='*.conf:INI'
+- -map-syntax='*.conf:INI'
 ```
 
 예시: `.ignore`(완전 일치)이라는 이름의 모든 파일을 "Git Ignore" 문법으로
 열려면, 다음을 사용하세요:
 ```bash
---map-syntax='.ignore:Git Ignore'
+- -map-syntax='.ignore:Git Ignore'
 ```
 
 예시: `/etc/apache2`의 하위 폴더들에 있는 모든 `.conf` 파일들을 "Apache Conf"
 문법으로 열려면, 다음을 사용하세요 (이 대응(mapping)은 이미 내장되어 있습니다):
 ```bash
---map-syntax='/etc/apache2/**/*.conf:Apache Conf'
+- -map-syntax='/etc/apache2/**/*.conf:Apache Conf'
 ```
 
 ### 다른 페이저 사용하기
@@ -596,7 +596,7 @@ export BAT_PAGER="less -RF"
 환경 변수를 사용하는 대신, `bat`의 [설정 파일](#설정-파일)로 페이저를 설정할
 수도 있습니다 (`--pager` 옵션).
 
-**참고**: 기본적으로, 페이저가 `less`로 설정되어 있다면 (그리고 커맨드 라인
+* *참고**: 기본적으로, 페이저가 `less`로 설정되어 있다면 (그리고 커맨드 라인
 옵션이 지정되어 있지 않다면), `bat`은 다음 옵션들을 페이저로 넘겨줍니다:
 `-R`/`--RAW-CONTROL-CHARS`, `-F`/`--quit-if-one-screen` 그리고 `-X`/`--no-init`.
 마지막 옵션(`-X`)은 530 이전 버전의 `less`에만 사용됩니다.
@@ -620,7 +620,7 @@ less 530과 이후 버전에서는 그대로 사용할 수 있습니다.
 이를 변경하려면 간단히 `--tabs` 인자에 표시되기를 원하는 스페이스 개수를
 추가하세요.
 
-**참고**: (`bat`의 `--pager` 인자 혹은 `less`의 `LESS` 환경 변수를 통해)
+* *참고**: (`bat`의 `--pager` 인자 혹은 `less`의 `LESS` 환경 변수를 통해)
 페이저의 탭 길이를 지정하는 것은 효과가 없을 것인데, 이는 페이저가 이미
 스페이스로 확장된 탭을 받기 때문입니다.
 이 기능은 사이드바에 의한 들여쓰기 문제를 회피하기 위해 추가되었습니다.
@@ -667,16 +667,16 @@ bat --generate-config-file
 설정 파일 예시:
 ```bash
 # "TwoDark" 테마 설정하기
---theme="TwoDark"
+- -theme="TwoDark"
 
 # 줄 번호, Git 변경 내용, 파일 헤더 보이기 (격자 없이)
---style="numbers,changes,header"
+- -style="numbers,changes,header"
 
 # 터미널에서 이탤릭체 쓰기 (일부 터미널에서 미지원)
---italic-text=always
+- -italic-text=always
 
 # Arduino .ino 파일에 C++ 문법 쓰기
---map-syntax "*.ino:C++"
+- -map-syntax "*.ino:C++"
 ```
 
 ## Windows에서 `bat` 사용하기
@@ -709,7 +709,7 @@ Windows 10은
 이전 버전의 Windows에서는, [ConEmu](https://conemu.github.io/)가 포함된
 [Cmder](http://cmder.net/)를 사용할 수 있습니다.
 
-**참고:** Git과 MSYS 버전의 `less`는 Windows에서 색상을 올바르게 해석하지
+* *참고:** Git과 MSYS 버전의 `less`는 Windows에서 색상을 올바르게 해석하지
 않습니다.
 다른 페이저가 설치되어 있지 않은 경우, `--paging=never`을 넘겨주거나
 `BAT_PAGER`을 빈 문자열로 설정하여 페이징을 완전히 비활성화 할 수 있습니다.
@@ -730,8 +730,8 @@ bat() {
     local args=("$@")
     for index in $(seq 0 ${#args[@]}) ; do
         case "${args[index]}" in
-        -*) continue;;
-        *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
+        - *) continue;;
+        * )  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
         esac
     done
     command bat "${args[@]}"

@@ -184,7 +184,7 @@ man 2 select
 [![Packaging status](https://repology.org/badge/vertical-allrepos/bat-cat.svg?columns=3&exclude_unsupported=1)](https://repology.org/project/bat-cat/versions)
 
 ###  On Ubuntu (`apt` を使用)
-*... や他のDebianベースのLinuxディストリビューション*
+* ... や他のDebianベースのLinuxディストリビューション*
 
 [20.04 ("Focal") 以降の Ubuntu](https://packages.ubuntu.com/search?keywords=bat&exact=1) または [2021 年 8 月以降の Debian (Debian 11 - "Bullseye")](https://packages.debian.org/bullseye/bat) では `bat` パッケージが利用できます。
 
@@ -200,7 +200,7 @@ ln -s /usr/bin/batcat ~/.local/bin/bat
 ```
 
 ### On Ubuntu (最新の `.deb` パッケージを使用)
-*... や他のDebianベースのLinuxディストリビューション
+* ... や他のDebianベースのLinuxディストリビューション
 
 batの最新リリースを実行する場合、または Ubuntu/Debian の古いバージョンを使用している場合は、[release page](https://github.com/sharkdp/bat/releases) から最新の `.deb` パッケージをダウンロードし、
 次の方法でインストールします:
@@ -340,7 +340,7 @@ ansible-galaxy install aeimer.install_bat
 ```
 
 ```yaml
----
+- --
 # Playbook to install bat
 - host: all
   roles:
@@ -471,7 +471,7 @@ export BAT_PAGER="less -RF"
 
 環境変数を利用する代わりに、 `bat` の [設定ファイル](#設定ファイル) を使用して設定も可能です（`--pager` オプション）
 
-**注意**: デフォルトにより、ページャーが `less` にセットされているならば
+* *注意**: デフォルトにより、ページャーが `less` にセットされているならば
 `bat` はページャーの以下のコマンドラインオプション を受け付けるでしょう:
 `-R`/`--RAW-CONTROL-CHARS`, `-F`/`--quit-if-one-screen` そして `-X`/`--no-init`。
 最後のオプション（-X）は、530 より古いバージョンにのみ使用されます。
@@ -517,19 +517,19 @@ export BAT_CONFIG_PATH="/path/to/bat.conf"
 設定ファイルの例:
 ```bash
 # Set the theme to "TwoDark"
---theme="TwoDark"
+- -theme="TwoDark"
 
 # Show line numbers, Git modifications and file header (but no grid)
---style="numbers,changes,header"
+- -style="numbers,changes,header"
 
 # Use italic text on the terminal (not supported on all terminals)
---italic-text=always
+- -italic-text=always
 
 # Use C++ syntax for Arduino .ino files
---map-syntax "*.ino:C++"
+- -map-syntax "*.ino:C++"
 
 # Use ".gitignore"-style highlighting for ".ignore" files
---map-syntax ".ignore:Git Ignore"
+- -map-syntax ".ignore:Git Ignore"
 ```
 
 ## Windows での `bat` の利用
@@ -550,7 +550,7 @@ Windows 10では、`conhost.exe` （コマンドプロンプト）と
 およびbashの新しいバージョンの色がネイティブにサポートされています。 以前のバージョンのWindowsでは、
 [ConEmu](https://conemu.github.io/) を含む [Cmder](http://cmder.net/) を使用できます。
 
-**注意:** Git と MSYS の `less` はWindows上で色を正しく解釈しません。
+* *注意:** Git と MSYS の `less` はWindows上で色を正しく解釈しません。
 もし、あなたが他のページャーをインストールしていないのであれば、 `--paging=never` オプションを付け加えるか
 `BAT_PAGER` に空文字を設定することでページングを完全に無効にできます。
 
@@ -566,8 +566,8 @@ bat() {
     local args=("$@")
     for index in $(seq 0 ${#args[@]}) ; do
         case "${args[index]}" in
-        -*) continue;;
-        *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
+        - *) continue;;
+        * )  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
         esac
     done
     command bat "${args[@]}"

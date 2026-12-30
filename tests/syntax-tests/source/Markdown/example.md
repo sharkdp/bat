@@ -5,7 +5,7 @@
 ##### H5
 ###### H6
 
-**bold** *italic* ~~strike~~ [~~***link***~~](https://guides.github.com/features/mastering-markdown/)
+* *bold** *italic* ~~strike~~ [~~***link***~~](https://guides.github.com/features/mastering-markdown/)
 __bold__ _italic_
 
 * Unordered
@@ -34,7 +34,7 @@ __bold__ _italic_
 - [] Another unfinished task
 
 First Header | Second Header
------------- | -------------
+- ----------- | -------------
 Content from cell 1 | Content from cell 2
 Content in the first column | Content in the second column
 

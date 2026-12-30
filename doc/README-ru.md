@@ -218,7 +218,7 @@ alias -g -- --help='--help 2>&1 | bat --language=help --style=plain'
 [![Packaging status](https://repology.org/badge/vertical-allrepos/bat-cat.svg?columns=3&exclude_unsupported=1)](https://repology.org/project/bat-cat/versions)
 
 ### Ubuntu (с помощью `apt`)
-*... и другие дистрибутивы основанные на Debian.*
+* ... и другие дистрибутивы основанные на Debian.*
 
 `bat` доступен на [Ubuntu since 20.04 ("Focal")](https://packages.ubuntu.com/search?keywords=bat&exact=1) и [Debian since August 2021 (Debian 11 - "Bullseye")](https://packages.debian.org/bullseye/bat).
 
@@ -236,7 +236,7 @@ ln -s /usr/bin/batcat ~/.local/bin/bat
 ```
 
 ### Ubuntu (С помощью самого нового `.deb` пакета)
-*... и другие дистрибутивы Linux основанные на Debian*
+* ... и другие дистрибутивы Linux основанные на Debian*
 
 Если пакет еще недоступен в вашем Ubuntu/Debian дистрибутиве или вы хотите установить самую последнюю версию `bat`, то вы можете скачать самый последний `deb`-пакет отсюда:
 [release page](https://github.com/sharkdp/bat/releases) и установить так:
@@ -485,7 +485,7 @@ export BAT_PAGER="less -RF"
 
 Так же вы можете использовать [файл конфигурации](https://github.com/sharkdp/bat#configuration-file) `bat` (флаг `--pager`).
 
-**Внимание**: По умолчанию пейджером является`less` (без каких-либо аргументов),
+* *Внимание**: По умолчанию пейджером является`less` (без каких-либо аргументов),
 `bat` задаст следующие флаги для пейджера:
  `-R`/`--RAW-CONTROL-CHARS`,
 `-F`/`--quit-if-one-screen` и `-X`/`--no-init`. Последний флаг(`-X`) используется только для `less`, чья версия раньше 530.
@@ -529,19 +529,19 @@ bat --generate-config-file
 Пример файла конфигурации:
 ```bash
 # Установить тему "TwoDark"
---theme="TwoDark"
+- -theme="TwoDark"
 
 # Показывать количество строк, изменений в Git и заголовок файла
---style="numbers,changes,header"
+- -style="numbers,changes,header"
 
 # Использовать курсив (поддерживается не всеми терминалами)
---italic-text=always
+- -italic-text=always
 
 # Использовать синтаксис C++ для всех Arduino .ino файлов
---map-syntax "*.ino:C++"
+- -map-syntax "*.ino:C++"
 
 # Использовать синтаксис Git Ignore для всех файлов .ignore
---map-syntax ".ignore:Git Ignore"
+- -map-syntax ".ignore:Git Ignore"
 ```
 
 ## Использование `bat` в Windows
@@ -558,7 +558,7 @@ Windows 10 поддерживает цвета и в `conhost.exe` (Command Prom
 [v1511](https://ru.wikipedia.org/wiki/Windows_10#Обновления и поддержка), так же как и в bash. На ранних версиях Windows вы можете использовать
 [Cmder](http://cmder.net/), в котором есть [ConEmu](https://conemu.github.io/).
 
-**Внимание:** Версия `less` в Git и MSYS2 воспроизводит цвета некорректно. Если у вас нет других пейджеров, мы можете отключить использование пейджеров с помощью флага `--paging=never`
+* *Внимание:** Версия `less` в Git и MSYS2 воспроизводит цвета некорректно. Если у вас нет других пейджеров, мы можете отключить использование пейджеров с помощью флага `--paging=never`
 или установить `BAT_PAGER` равным пустой строке.
 
 ### Cygwin
@@ -573,8 +573,8 @@ bat() {
     local args=("$@")
     for index in $(seq 0 ${#args[@]}) ; do
         case "${args[index]}" in
-        -*) continue;;
-        *)  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
+        - *) continue;;
+        * )  [ -e "${args[index]}" ] && args[index]="$(cygpath --windows "${args[index]}")";;
         esac
     done
     command bat "${args[@]}"
