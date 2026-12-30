@@ -351,6 +351,52 @@ Generates a default configuration file.
 \fB\-\-no\-config\fR
 .IP
 Do not use the configuration file.
+.SH "ENVIRONMENT"
+.HP
+\fBBAT_CONFIG_PATH\fR
+.IP
+Path to the configuration file. See the FILES section.
+.HP
+\fBBAT_CONFIG_DIR\fR
+.IP
+Directory used to locate the configuration file and custom syntax/theme assets. Defaults to the
+platform-specific configuration directory.
+.HP
+\fBBAT_CACHE_PATH\fR
+.IP
+Directory used to store the compiled syntax and theme cache. Defaults to the platform-specific
+cache directory.
+.HP
+\fBBAT_THEME\fR
+.IP
+Default theme, equivalent to '\-\-theme'. \fBBAT_THEME_DARK\fR and \fBBAT_THEME_LIGHT\fR set the
+themes selected by '\-\-theme=auto' for dark and light terminal backgrounds.
+.HP
+\fBBAT_STYLE\fR
+.IP
+Default style components, equivalent to '\-\-style'.
+.HP
+\fBBAT_PAGER\fR
+.IP
+Pager command, equivalent to '\-\-pager'. Set \fBBAT_PAGER\fR to an empty string to disable paging.
+.HP
+\fBBAT_PAGING\fR
+.IP
+Paging mode, equivalent to '\-\-paging'. Possible values: auto, never, always.
+.HP
+\fBBAT_TABS\fR
+.IP
+Tab width, equivalent to '\-\-tabs'.
+.HP
+\fBBAT_WIDTH\fR
+.IP
+Terminal width, equivalent to '\-\-terminal-width'.
+.HP
+\fBBAT_OPTS\fR
+.IP
+Additional command-line arguments. When set, these arguments replace the arguments read from the
+configuration file. They are applied before the other \fBBAT_*\fR variables and before explicit
+command-line arguments, so later sources take precedence.
 .SH "ADDING CUSTOM LANGUAGES"
 {{PROJECT_EXECUTABLE}} supports Sublime Text \fB.sublime-syntax\fR language files, and can be
 customized to add additional languages to your local installation. To do this, add the \fB.sublime-syntax\fR language
