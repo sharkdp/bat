@@ -903,7 +903,7 @@ impl Printer for InteractivePrinter<'_> {
 
             for deco in decorations {
                 write!(handle, "{} ", deco.text)?;
-                cursor_max -= deco.width + 1;
+                cursor_max = cursor_max.saturating_sub(deco.width + 1);
             }
         }
 
@@ -1252,6 +1252,79 @@ impl Colors {
             git_removed: Red.normal(),
             git_modified: Yellow.normal(),
             line_number: gutter_style,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{InputDescription, InputMetadata, InputReader, OpenedInputKind};
+    use crate::line_range::{HighlightedLineRanges, LineRange, LineRanges};
+    use crate::style::StyleComponents;
+
+    #[test]
+    fn wide_line_number_does_not_underflow_cursor_max() {
+        let assets = HighlightingAssets::from_binary();
+
+        for (colored_output, highlighted_lines) in [
+            (false, HighlightedLineRanges::default()),
+            (
+                true,
+                HighlightedLineRanges(LineRanges::from(vec![LineRange::new(
+                    1_000_000_000,
+                    1_000_000_000,
+                )])),
+            ),
+        ] {
+            for wrapping_mode in [
+                WrappingMode::Character,
+                WrappingMode::Word,
+                WrappingMode::NoWrapping(false),
+            ] {
+                let config = Config {
+                    colored_output,
+                    term_width: 10,
+                    wrapping_mode,
+                    highlighted_lines: highlighted_lines.clone(),
+                    style_components: StyleComponents::new(&[StyleComponent::LineNumbers]),
+                    ..Default::default()
+                };
+                let mut input = OpenedInput {
+                    kind: OpenedInputKind::CustomReader,
+                    metadata: InputMetadata::default(),
+                    reader: InputReader::new(&b"hello world\n"[..]),
+                    description: InputDescription::new("test"),
+                };
+                #[cfg(feature = "git")]
+                let line_changes = None;
+                let mut printer = InteractivePrinter::new(
+                    &config,
+                    &assets,
+                    &mut input,
+                    #[cfg(feature = "git")]
+                    &line_changes,
+                )
+                .unwrap();
+
+                let mut out = String::new();
+                let mut handle = OutputHandle::FmtWrite(&mut out);
+                printer
+                    .print_line(
+                        false,
+                        &mut handle,
+                        1_000_000_000,
+                        b"hello world\n",
+                        MaxBufferedLineNumber::Final(1_000_000_000),
+                    )
+                    .unwrap();
+                if !colored_output {
+                    assert!(out.starts_with("1000000000 "));
+                } else {
+                    assert!(out.contains("1000000000"));
+                }
+                assert!(out.contains('h'));
+            }
         }
     }
 }
