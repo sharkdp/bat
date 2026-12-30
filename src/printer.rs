@@ -238,6 +238,18 @@ impl<'a> HighlighterFromSet<'a> {
     }
 }
 
+// In unbuffered mode a read can end in the middle of a display row.
+// Save the position so the text itself can be flushed immediately.
+#[derive(Default)]
+struct PartialLine {
+    cursor: usize,
+    cursor_total: usize,
+    padding: Option<(Color, usize)>,
+    trailing_cr: bool,
+    has_content: bool,
+    trailing_whitespace: bool,
+}
+
 pub(crate) struct InteractivePrinter<'a> {
     colors: Colors,
     config: &'a Config<'a>,
@@ -252,6 +264,7 @@ pub(crate) struct InteractivePrinter<'a> {
     consecutive_empty_lines: usize,
     /// Number of non-blank lines seen so far, used for `--number-nonblank`
     nonblank_line_count: usize,
+    partial_line: Option<PartialLine>,
     strip_ansi: bool,
     sanitize: bool,
     strip_overstrike: bool,
@@ -378,6 +391,7 @@ impl<'a> InteractivePrinter<'a> {
             background_color_highlight,
             consecutive_empty_lines: 0,
             nonblank_line_count: 0,
+            partial_line: None,
             strip_ansi,
             sanitize,
             strip_overstrike,
@@ -523,19 +537,22 @@ impl<'a> InteractivePrinter<'a> {
         &self,
         regions: &[(syntect::highlighting::Style, &str)],
         max_width: usize,
+        state: &mut PartialLine,
     ) -> Vec<usize> {
         let mut breaks = Vec::new();
         let mut index = 0;
-        let mut cursor_total = 0;
-        let mut line_width = 0;
-        let mut last_whitespace = None;
+        let mut line_width = state.cursor;
+        let mut cursor_total = state.cursor_total;
+        // A space already flushed cannot be removed, but the next word
+        // can still wrap at the start of this chunk.
+        let mut last_whitespace = (state.has_content && state.trailing_whitespace).then_some(0);
         let mut width_after_whitespace = 0;
         let mut graphemes_after_whitespace = 0;
         let mut skip_whitespace = false;
-        let mut in_whitespace = false;
+        let mut in_whitespace = state.trailing_whitespace;
         // Whether a non-whitespace grapheme has been seen on the current visual line.
         // Whitespace before any content is indentation, not a break point.
-        let mut has_content = false;
+        let mut has_content = state.has_content;
 
         for &(_, region) in regions {
             for chunk in EscapeSequenceIterator::new(region) {
@@ -590,7 +607,31 @@ impl<'a> InteractivePrinter<'a> {
             }
         }
 
+        state.has_content = has_content;
+        state.trailing_whitespace = in_whitespace;
         breaks
+    }
+
+    fn finish_line(
+        &self,
+        handle: &mut OutputHandle,
+        padding: Option<(Color, usize)>,
+    ) -> Result<()> {
+        if let Some((color, width)) = padding {
+            let style = Style {
+                background: to_ansi_color(color, self.config.true_color),
+                ..Default::default()
+            };
+            write!(handle, "{}", style.paint(" ".repeat(width)))?;
+        }
+        writeln!(handle)
+    }
+
+    fn finish_partial_line(&mut self, handle: &mut OutputHandle) -> Result<()> {
+        if let Some(partial) = self.partial_line.take() {
+            self.finish_line(handle, partial.padding)?;
+        }
+        Ok(())
     }
 
     fn has_printable_content(&self) -> bool {
@@ -720,6 +761,7 @@ impl Printer for InteractivePrinter<'_> {
     }
 
     fn print_footer(&mut self, handle: &mut OutputHandle, _input: &OpenedInput) -> Result<()> {
+        self.finish_partial_line(handle)?;
         // If input is empty and quiet_empty is enabled, skip footer
         if self.content_type.is_none() && self.config.quiet_empty {
             return Ok(());
@@ -856,24 +898,35 @@ impl Printer for InteractivePrinter<'_> {
 
         let regions = self.highlight_regions_for_line(&line)?;
         if out_of_range {
-            return Ok(());
+            return self.finish_partial_line(handle);
         }
 
-        // Skip squeezed lines.
+        // Progress updates can start or end with CR. Keep them on separate
+        // rows, but let a CRLF terminator span two reads.
+        if self.partial_line.as_ref().is_some_and(|previous| {
+            (previous.trailing_cr && line != "\n")
+                || line.trim_end_matches(['\r', '\n']).contains('\r')
+        }) {
+            self.finish_partial_line(handle)?;
+        }
+
+        // Count a blank line once, even when CR and LF arrive separately.
         if let Some(squeeze_limit) = self.config.squeeze_lines {
-            if line.trim_end_matches(['\r', '\n']).is_empty() {
+            if !line.trim_end_matches(['\r', '\n']).is_empty() {
+                self.consecutive_empty_lines = 0;
+            } else if self.partial_line.is_none() {
                 self.consecutive_empty_lines += 1;
                 if self.consecutive_empty_lines > squeeze_limit {
                     return Ok(());
                 }
-            } else {
-                self.consecutive_empty_lines = 0;
             }
         }
 
-        let mut cursor: usize = 0;
+        let continuing = self.partial_line.is_some();
+        let mut state = self.partial_line.take().unwrap_or_default();
+        let mut cursor = state.cursor;
+        let mut cursor_total = state.cursor_total;
         let mut cursor_max: usize = self.config.term_width;
-        let mut cursor_total: usize = 0;
         let mut panel_wrap: Option<String> = None;
 
         // Line highlighting. It is done purely with escape sequences (background
@@ -902,13 +955,16 @@ impl Printer for InteractivePrinter<'_> {
                 .map(|d| d.generate(decoration_line_number(d.as_ref()), false, self));
 
             for deco in decorations {
-                write!(handle, "{} ", deco.text)?;
+                if !continuing {
+                    write!(handle, "{} ", deco.text)?;
+                }
                 cursor_max -= deco.width + 1;
             }
         }
 
         // Line contents.
-        if matches!(self.config.wrapping_mode, WrappingMode::NoWrapping(_)) {
+        let wrap = !matches!(self.config.wrapping_mode, WrappingMode::NoWrapping(_));
+        if !wrap {
             let true_color = self.config.true_color;
             let colored_output = self.config.colored_output;
             let italics = self.config.use_italic_text;
@@ -978,17 +1034,13 @@ impl Printer for InteractivePrinter<'_> {
                     }
                 }
             }
-
-            if !self.config.style_components.plain() && line.bytes().next_back() != Some(b'\n') {
-                writeln!(handle)?;
-            }
         } else {
             let mut line_buf = String::new();
             let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word);
             // Word breaks are found over the whole line, because the whitespace to break
             // at can be in an earlier highlighted region or escape sequence chunk.
             let mut word_breaks = if word_wrap {
-                self.word_wrap_breaks(&regions, cursor_max)
+                self.word_wrap_breaks(&regions, cursor_max, &mut state)
             } else {
                 Vec::new()
             }
@@ -1187,20 +1239,31 @@ impl Printer for InteractivePrinter<'_> {
                     }
                 }
             }
+        }
 
-            if let Some(background_color) = background_color {
-                let ansi_style = Style {
-                    background: to_ansi_color(background_color, self.config.true_color),
-                    ..Default::default()
-                };
-
-                write!(
-                    handle,
-                    "{}",
-                    ansi_style.paint(" ".repeat(cursor_max.saturating_sub(cursor)))
-                )?;
+        if wrap || (!self.config.style_components.plain() && !line.ends_with('\n')) {
+            let padding = background_color
+                .filter(|_| wrap)
+                .map(|color| (color, cursor_max.saturating_sub(cursor)));
+            // UTF-16 always uses the line reader, even with -u. Check the
+            // input before transformations like --show-all or --strip-ansi.
+            if self.config.unbuffered
+                && !matches!(
+                    self.content_type,
+                    Some(ContentType::UTF_16LE | ContentType::UTF_16BE)
+                )
+                && !line_buffer.ends_with(b"\n")
+            {
+                self.partial_line = Some(PartialLine {
+                    cursor,
+                    cursor_total,
+                    padding,
+                    trailing_cr: line.ends_with('\r'),
+                    ..state
+                });
+            } else {
+                self.finish_line(handle, padding)?;
             }
-            writeln!(handle)?;
         }
 
         if highlight_this_line && self.config.theme == "ansi" {
