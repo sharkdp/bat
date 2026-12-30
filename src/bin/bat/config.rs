@@ -109,7 +109,7 @@ pub fn get_args_from_config_file() -> Result<Vec<OsString>, shell_words::ParseEr
     let system_config = system_config_file();
     let user_config = config_file();
 
-    if let Ok(c) = fs::read_to_string(&system_config) {
+    if let Some(c) = read_config_file(&system_config) {
         config.push_str(&c);
         config.push('\n');
     }
@@ -117,7 +117,7 @@ pub fn get_args_from_config_file() -> Result<Vec<OsString>, shell_words::ParseEr
     // Skip the user config if it resolves to the same file as the system config,
     // which can happen when BAT_CONFIG_DIR is set to e.g. "/etc/bat". See #3589.
     if !same_file(&system_config, &user_config) {
-        if let Ok(c) = fs::read_to_string(&user_config) {
+        if let Some(c) = read_config_file(&user_config) {
             config.push_str(&c);
         }
     }
@@ -136,13 +136,31 @@ pub fn get_args_from_env_opts_var() -> Option<Result<Vec<OsString>, shell_words:
     env::var("BAT_OPTS").ok().map(|s| get_args_from_str(&s))
 }
 
+/// Reads a config file, honoring and removing a leading byte order mark. Windows PowerShell
+/// writes UTF-8 with a BOM for `Set-Content -Encoding UTF8`, and UTF-16LE with a BOM for `>`
+/// and `Out-File`. Without a BOM, the file must be UTF-8.
+fn read_config_file(path: &Path) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    // `for_bom` reads the UTF-32LE BOM (FF FE 00 00) as UTF-16LE. UTF-32 is not supported,
+    // so skip such a file instead of turning its NUL bytes into arguments.
+    if bytes.starts_with(b"\xFF\xFE\x00\x00") {
+        return None;
+    }
+    match encoding_rs::Encoding::for_bom(&bytes) {
+        Some((encoding, bom_length)) => encoding
+            .decode_without_bom_handling_and_without_replacement(&bytes[bom_length..])
+            .map(|content| content.into_owned()),
+        None => String::from_utf8(bytes).ok(),
+    }
+}
+
 fn get_args_from_str(content: &str) -> Result<Vec<OsString>, shell_words::ParseError> {
     let args_per_line = content
         .split('\n')
         .map(|line| line.trim())
         .filter(|line| !line.is_empty())
         .filter(|line| !line.starts_with('#'))
-        .map(shell_words::split)
+        .map(bat::config::split_arguments)
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(args_per_line
@@ -165,9 +183,14 @@ pub fn get_args_from_env_vars() -> Vec<OsString> {
     ]
     .iter()
     .filter_map(|(flag, key)| {
-        env::var(key)
-            .ok()
-            .map(|var| [flag.to_string(), var].join("="))
+        let value = env::var(key).ok()?;
+        // An empty value for these options is rejected by the argument parser, so treat it as unset.
+        // BAT_PAGER="" deliberately disables paging and is kept.
+        if value.is_empty() && matches!(*key, "BAT_TABS" | "BAT_WIDTH" | "BAT_PAGING" | "BAT_STYLE")
+        {
+            return None;
+        }
+        Some([flag.to_string(), value].join("="))
     })
     .map(|a| a.into())
     .collect()
@@ -197,6 +220,15 @@ fn quotes() {
     assert_eq!(
         vec!["--theme", "Sublime Snazzy"],
         get_args_from_str("--theme \"Sublime Snazzy\"").unwrap()
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_paths_keep_backslashes() {
+    assert_eq!(
+        vec![r"--pager=C:\tools\less.exe", "--paging=always"],
+        get_args_from_str(r"--pager=C:\tools\less.exe --paging=always").unwrap()
     );
 }
 

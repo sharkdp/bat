@@ -1,7 +1,10 @@
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
+use content_inspector::ContentType;
+use encoding_rs::{UTF_16BE, UTF_16LE};
 use once_cell::unsync::OnceCell;
 
 use syntect::highlighting::Theme;
@@ -34,7 +37,7 @@ pub struct HighlightingAssets {
     syntax_set_cell: OnceCell<SyntaxSet>,
     serialized_syntax_set: SerializedSyntaxSet,
 
-    theme_set: LazyThemeSet,
+    theme_set_cell: OnceCell<LazyThemeSet>,
     fallback_theme: Option<&'static str>,
 }
 
@@ -61,26 +64,31 @@ pub(crate) const COMPRESS_LAZY_THEMES: bool = true;
 pub(crate) const COMPRESS_ACKNOWLEDGEMENTS: bool = true;
 
 impl HighlightingAssets {
-    fn new(serialized_syntax_set: SerializedSyntaxSet, theme_set: LazyThemeSet) -> Self {
+    fn new(
+        serialized_syntax_set: SerializedSyntaxSet,
+        theme_set_cell: OnceCell<LazyThemeSet>,
+    ) -> Self {
         HighlightingAssets {
             syntax_set_cell: OnceCell::new(),
             serialized_syntax_set,
-            theme_set,
+            theme_set_cell,
             fallback_theme: None,
         }
     }
 
     pub fn from_cache(cache_path: &Path) -> Result<Self> {
+        let theme_set =
+            asset_from_cache(&cache_path.join("themes.bin"), "theme set", COMPRESS_THEMES)?;
         Ok(HighlightingAssets::new(
             SerializedSyntaxSet::FromFile(cache_path.join("syntaxes.bin")),
-            asset_from_cache(&cache_path.join("themes.bin"), "theme set", COMPRESS_THEMES)?,
+            OnceCell::with_value(theme_set),
         ))
     }
 
     pub fn from_binary() -> Self {
         HighlightingAssets::new(
             SerializedSyntaxSet::FromBinary(get_serialized_integrated_syntaxset()),
-            get_integrated_themeset(),
+            OnceCell::new(),
         )
     }
 
@@ -107,7 +115,7 @@ impl HighlightingAssets {
     }
 
     fn get_theme_set(&self) -> &LazyThemeSet {
-        &self.theme_set
+        self.theme_set_cell.get_or_init(get_integrated_themeset)
     }
 
     pub fn themes(&self) -> impl Iterator<Item = &str> {
@@ -201,7 +209,10 @@ impl HighlightingAssets {
                     return self.get_theme("ansi");
                 }
                 if !theme.is_empty() {
-                    bat_warning!("Unknown theme '{theme}', using default.")
+                    bat_warning!(
+                        "Unknown theme '{}', using default.",
+                        crate::preprocessor::sanitize_for_terminal(theme)
+                    )
                 }
                 self.get_theme_set()
                     .get(
@@ -363,13 +374,17 @@ impl HighlightingAssets {
         reader: &mut InputReader,
     ) -> Result<Option<SyntaxReferenceInSet<'_>>> {
         let syntax_set = self.get_syntax_set()?;
-        Ok(std::str::from_utf8(&reader.first_line)
-            .ok()
-            .and_then(|l| {
+        let line: Cow<'_, str> = match reader.content_type {
+            Some(ContentType::UTF_16LE) => UTF_16LE.decode_with_bom_removal(&reader.first_line).0,
+            Some(ContentType::UTF_16BE) => UTF_16BE.decode_with_bom_removal(&reader.first_line).0,
+            _ => match std::str::from_utf8(&reader.first_line) {
                 // Strip UTF-8 BOM if present
-                let line = l.strip_prefix('\u{feff}').unwrap_or(l);
-                syntax_set.find_syntax_by_first_line(line)
-            })
+                Ok(l) => Cow::Borrowed(l.strip_prefix('\u{feff}').unwrap_or(l)),
+                Err(_) => return Ok(None),
+            },
+        };
+        Ok(syntax_set
+            .find_syntax_by_first_line(&line)
             .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set }))
     }
 }
@@ -640,6 +655,33 @@ mod tests {
     }
 
     #[test]
+    fn syntax_detection_first_line_utf16() {
+        let test = SyntaxDetectionTest::new();
+
+        for (content, expected) in [
+            ("#!/bin/bash\n", "Bourne Again Shell (bash)"),
+            ("<?xml version=\"1.0\" encoding=\"utf-16\"?>\n", "XML"),
+        ] {
+            let mut le = vec![0xFF, 0xFE];
+            let mut be = vec![0xFE, 0xFF];
+            for unit in content.encode_utf16() {
+                le.extend_from_slice(&unit.to_le_bytes());
+                be.extend_from_slice(&unit.to_be_bytes());
+            }
+            assert_eq!(
+                test.syntax_for_stdin_with_content("unknown_file", &le),
+                expected,
+                "UTF-16LE"
+            );
+            assert_eq!(
+                test.syntax_for_stdin_with_content("unknown_file", &be),
+                expected,
+                "UTF-16BE"
+            );
+        }
+    }
+
+    #[test]
     fn syntax_detection_with_custom_mapping() {
         let mut test = SyntaxDetectionTest::new();
 
@@ -792,6 +834,7 @@ contexts:
             false,
             cache_dir.path(),
             env!("CARGO_PKG_VERSION"),
+            &mut std::io::sink(),
         )
         .expect("custom assets can be built");
 

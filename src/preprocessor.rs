@@ -1,12 +1,63 @@
-use std::fmt::Write;
+use std::borrow::Cow;
 
 use crate::{
     nonprintable_notation::NonprintableNotation,
-    vscreen::{EscapeSequenceOffsets, EscapeSequenceOffsetsIterator},
+    vscreen::{has_ansi_introducer, EscapeSequenceOffsets, EscapeSequenceOffsetsIterator},
 };
 
-/// Expand tabs like an ANSI-enabled expand(1).
-pub fn expand_tabs(line: &str, width: usize, cursor: &mut usize) -> String {
+const SPACES: &str = "                                                                ";
+const BOX_DASHES: &str = "────────────────────────────────────────────────────────────────";
+
+#[inline]
+fn push_repeated_spaces(buf: &mut String, mut count: usize) {
+    while count > 0 {
+        let n = count.min(SPACES.len());
+        buf.push_str(&SPACES[..n]);
+        count -= n;
+    }
+}
+
+#[inline]
+fn push_repeated_dashes(buf: &mut String, mut count: usize) {
+    const DASH_CHARS: usize = 64;
+    while count > 0 {
+        let n = count.min(DASH_CHARS);
+        buf.push_str(&BOX_DASHES[..n * 3]);
+        count -= n;
+    }
+}
+
+/// Expand tabs like an ANSI-enabled expand(1), emitting at most `max_spaces`
+/// spaces per tab so a huge `--tabs` value cannot allocate unbounded output.
+pub(crate) fn expand_tabs<'a>(
+    line: &'a str,
+    width: usize,
+    max_spaces: usize,
+    cursor: &mut usize,
+) -> Cow<'a, str> {
+    if !has_ansi_introducer(line) {
+        if !line.as_bytes().contains(&b'\t') {
+            *cursor += line.len();
+            return Cow::Borrowed(line);
+        }
+
+        let mut buffer = String::with_capacity(line.len() + 16);
+        let mut rest = line;
+        while let Some(index) = rest.find('\t') {
+            if index > 0 {
+                *cursor += index;
+                buffer.push_str(&rest[..index]);
+            }
+            let spaces = (width - (*cursor % width)).min(max_spaces);
+            *cursor += spaces;
+            push_repeated_spaces(&mut buffer, spaces);
+            rest = &rest[index + 1..];
+        }
+        *cursor += rest.len();
+        buffer.push_str(rest);
+        return Cow::Owned(buffer);
+    }
+
     let mut buffer = String::with_capacity(line.len() * 2);
 
     for seq in EscapeSequenceOffsetsIterator::new(line) {
@@ -21,9 +72,9 @@ pub fn expand_tabs(line: &str, width: usize, cursor: &mut usize) -> String {
                     }
 
                     // Add tab.
-                    let spaces = width - (*cursor % width);
+                    let spaces = (width - (*cursor % width)).min(max_spaces);
                     *cursor += spaces;
-                    buffer.push_str(&" ".repeat(spaces));
+                    push_repeated_spaces(&mut buffer, spaces);
 
                     // Next.
                     text = &text[index + 1..text.len()];
@@ -39,9 +90,10 @@ pub fn expand_tabs(line: &str, width: usize, cursor: &mut usize) -> String {
         }
     }
 
-    buffer
+    Cow::Owned(buffer)
 }
 
+#[cfg(test)]
 fn try_parse_utf8_char(input: &[u8]) -> Option<(char, usize)> {
     let str_from_utf8 = |seq| std::str::from_utf8(seq).ok();
 
@@ -59,110 +111,138 @@ fn try_parse_utf8_char(input: &[u8]) -> Option<(char, usize)> {
 pub fn replace_nonprintable(
     input: &[u8],
     tab_width: usize,
+    terminal_width: usize,
     nonprintable_notation: NonprintableNotation,
 ) -> String {
-    let mut output = String::new();
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut output = String::with_capacity(input.len() + input.len() / 8);
 
     let tab_width = if tab_width == 0 { 4 } else { tab_width };
-
-    let mut idx = 0;
+    // A tab placeholder can never be wider than the terminal, so a huge `--tabs`
+    // value must not allocate a placeholder of that width. Without this bound,
+    // `--tabs=4000000000` made bat reserve gigabytes for a single tab.
+    let max_placeholder_width = terminal_width.max(1);
     let mut line_idx = 0;
-    let len = input.len();
-    while idx < len {
-        if let Some((chr, skip_ahead)) = try_parse_utf8_char(&input[idx..]) {
-            idx += skip_ahead;
-            line_idx += 1;
 
-            match chr {
-                // space
-                ' ' => output.push('·'),
-                // tab
-                '\t' => {
-                    let tab_stop = tab_width - ((line_idx - 1) % tab_width);
-                    line_idx = 0;
-                    if tab_stop == 1 {
-                        output.push('↹');
-                    } else {
-                        output.push('├');
-                        output.push_str(&"─".repeat(tab_stop - 2));
-                        output.push('┤');
-                    }
-                }
-                // line feed
-                '\x0A' => {
-                    output.push_str(match nonprintable_notation {
-                        NonprintableNotation::Caret => "^J\x0A",
-                        NonprintableNotation::Unicode => "␊\x0A",
-                    });
-                    line_idx = 0;
-                }
-                // ASCII control characters
-                '\x00'..='\x1F' => {
-                    let c = u32::from(chr);
+    for chunk in input.utf8_chunks() {
+        let valid = chunk.valid();
+        let bytes = valid.as_bytes();
+        let mut pos = 0;
+        let vlen = bytes.len();
 
-                    match nonprintable_notation {
-                        NonprintableNotation::Caret => {
-                            let caret_character = char::from_u32(0x40 + c).unwrap();
-                            write!(output, "^{caret_character}").ok();
-                        }
-
-                        NonprintableNotation::Unicode => {
-                            let replacement_symbol = char::from_u32(0x2400 + c).unwrap();
-                            output.push(replacement_symbol)
-                        }
-                    }
+        while pos < vlen {
+            let b = bytes[pos];
+            // Bulk-copy runs of printable ASCII graphic bytes (0x21..=0x7E).
+            if (0x21..=0x7E).contains(&b) {
+                let start = pos;
+                pos += 1;
+                while pos < vlen && (0x21..=0x7E).contains(&bytes[pos]) {
+                    pos += 1;
                 }
-                // delete
-                '\x7F' => match nonprintable_notation {
-                    NonprintableNotation::Caret => output.push_str("^?"),
-                    NonprintableNotation::Unicode => output.push('\u{2421}'),
-                },
-                // printable ASCII
-                c if c.is_ascii_alphanumeric()
-                    || c.is_ascii_punctuation()
-                    || c.is_ascii_graphic() =>
-                {
-                    output.push(c)
-                }
-                // everything else
-                c => output.push_str(&c.escape_unicode().collect::<String>()),
+                output.push_str(&valid[start..pos]);
+                line_idx += pos - start;
+                continue;
             }
-        } else {
-            write!(output, "\\x{:02X}", input[idx]).ok();
-            idx += 1;
+
+            if b < 0x80 {
+                pos += 1;
+                line_idx += 1;
+                match b {
+                    b' ' => output.push('·'),
+                    b'\t' => {
+                        let tab_stop =
+                            (tab_width - ((line_idx - 1) % tab_width)).min(max_placeholder_width);
+                        line_idx = 0;
+                        if tab_stop == 1 {
+                            output.push('↹');
+                        } else {
+                            output.push('├');
+                            push_repeated_dashes(&mut output, tab_stop - 2);
+                            output.push('┤');
+                        }
+                    }
+                    b'\n' => {
+                        output.push_str(match nonprintable_notation {
+                            NonprintableNotation::Caret => "^J\x0A",
+                            NonprintableNotation::Unicode => "␊\x0A",
+                        });
+                        line_idx = 0;
+                    }
+                    0x00..=0x1F => match nonprintable_notation {
+                        NonprintableNotation::Caret => {
+                            output.push('^');
+                            output.push((0x40 + b) as char);
+                        }
+                        NonprintableNotation::Unicode => {
+                            let replacement_symbol = char::from_u32(0x2400 + u32::from(b)).unwrap();
+                            output.push(replacement_symbol);
+                        }
+                    },
+                    0x7F => match nonprintable_notation {
+                        NonprintableNotation::Caret => output.push_str("^?"),
+                        NonprintableNotation::Unicode => output.push('\u{2421}'),
+                    },
+                    _ => unreachable!(),
+                }
+            } else {
+                let chr = valid[pos..].chars().next().unwrap();
+                pos += chr.len_utf8();
+                line_idx += 1;
+                output.extend(chr.escape_unicode());
+            }
+        }
+
+        for &bad in chunk.invalid() {
+            output.push_str("\\x");
+            output.push(HEX[(bad >> 4) as usize] as char);
+            output.push(HEX[(bad & 0x0F) as usize] as char);
         }
     }
 
     output
 }
 
-/// Strips ANSI escape sequences from the input.
-pub fn strip_ansi(line: &str) -> String {
+/// Strips ANSI escape sequences from the input, borrowing when none are present.
+pub(crate) fn strip_ansi(line: &str) -> Cow<'_, str> {
+    if !has_ansi_introducer(line) {
+        return Cow::Borrowed(line);
+    }
+
+    // Parse without the line ending so an unfinished sequence cannot remove it.
+    let body = line
+        .strip_suffix("\r\n")
+        .or_else(|| line.strip_suffix('\n'))
+        .unwrap_or(line);
     let mut buffer = String::with_capacity(line.len());
-    for seq in EscapeSequenceOffsetsIterator::new(line) {
+    for seq in EscapeSequenceOffsetsIterator::new(body) {
         if let EscapeSequenceOffsets::Text { .. } = seq {
-            buffer.push_str(&line[seq.index_of_start()..seq.index_past_end()]);
+            buffer.push_str(&body[seq.index_of_start()..seq.index_past_end()]);
         }
     }
-    buffer
+    buffer.push_str(&line[body.len()..]);
+    Cow::Owned(buffer)
 }
 
-/// Strips ANSI escape sequences and substitutes terminal-active control bytes
-/// and visual-spoofing Unicode codepoints (bidi, zero-width) with U+FFFD.
-pub fn sanitize(line: &str) -> String {
-    let stripped = strip_ansi(line);
-    let mut buffer = String::with_capacity(stripped.len());
-    let bytes = stripped.as_bytes();
+/// Substitutes control bytes and bidi / zero-width codepoints with U+FFFD, borrowing when clean.
+pub(crate) fn sanitize(line: &str) -> Cow<'_, str> {
+    let bytes = line.as_bytes();
+    let Some(first) = bytes.iter().position(|&b| is_sanitize_trigger(b)) else {
+        return Cow::Borrowed(line);
+    };
+
+    let mut buffer = String::with_capacity(line.len());
     let mut start = 0;
-    let mut i = 0;
+    let mut i = first;
+    let len = sanitize_at(bytes, i, line, &mut buffer, &mut start);
+    i += len;
     // Skip directly to the next trigger byte instead of testing each one.
     while let Some(off) = bytes[i..].iter().position(|&b| is_sanitize_trigger(b)) {
         i += off;
-        let len = sanitize_at(bytes, i, &stripped, &mut buffer, &mut start);
+        let len = sanitize_at(bytes, i, line, &mut buffer, &mut start);
         i += len;
     }
-    buffer.push_str(&stripped[start..]);
-    buffer
+    buffer.push_str(&line[start..]);
+    Cow::Owned(buffer)
 }
 
 #[inline]
@@ -224,10 +304,12 @@ fn sanitize_at(
 #[inline]
 fn is_dangerous_e2(bytes: &[u8], i: usize) -> bool {
     // U+200B..D (zero-width), U+200E..F (LRM/RLM), U+202A..E (bidi embedding
-    // and override), U+2066..9 (bidi isolates).
+    // and override), U+2060..4 (word joiner, invisible operators), U+2066..9
+    // (bidi isolates), U+206A..F (deprecated format controls).
     matches!(
         (bytes.get(i + 1), bytes.get(i + 2)),
-        (Some(0x80), Some(0x8B..=0x8F | 0xAA..=0xAE)) | (Some(0x81), Some(0xA6..=0xA9))
+        (Some(0x80), Some(0x8B..=0x8F | 0xAA..=0xAE))
+            | (Some(0x81), Some(0xA0..=0xA4 | 0xA6..=0xAF))
     )
 }
 
@@ -303,9 +385,6 @@ pub fn strip_overstrike(line: &str, first_backspace: usize) -> String {
 }
 
 /// Specify when to strip ANSI escape sequences from the input.
-///
-/// Used for both the `--strip-ansi` and the `--sanitize` option, the latter
-/// implying the former with the same value.
 #[derive(Debug, PartialEq, Clone, Copy, Default)]
 pub enum StripAnsiMode {
     /// Keep escape sequences in the output
@@ -447,6 +526,24 @@ fn test_sanitize_substitutes_every_bidi_control() {
 }
 
 #[test]
+fn test_sanitize_substitutes_every_general_punctuation_format_char() {
+    // The 25 format characters (Cf) of U+2000..U+206F are all zero-width.
+    let r = '\u{FFFD}';
+    for c in ('\u{200B}'..='\u{200F}')
+        .chain('\u{202A}'..='\u{202E}')
+        .chain('\u{2060}'..='\u{2064}')
+        .chain('\u{2066}'..='\u{206F}')
+    {
+        assert_eq!(
+            sanitize(&format!("a{c}b")),
+            format!("a{r}b"),
+            "U+{:04X} was not substituted",
+            c as u32
+        );
+    }
+}
+
+#[test]
 fn test_sanitize_preserves_arabic_sharing_the_alm_lead_byte() {
     // U+061C is reached via lead byte 0xD8, which also leads ordinary Arabic.
     assert_eq!(
@@ -467,19 +564,25 @@ fn test_sanitize_preserves_legitimate_bytes() {
     // Common Unicode that shares a UTF-8 lead byte with dangerous codepoints
     // must pass through unchanged.
     assert_eq!(sanitize("snowman ☃ moon ☾"), "snowman ☃ moon ☾");
+    assert_eq!(sanitize("x\u{205F}y\u{2070}"), "x\u{205F}y\u{2070}");
     assert_eq!(sanitize("emoji 🎉 ☃"), "emoji 🎉 ☃");
     assert_eq!(sanitize("0xC2 lead: ÿ ñ ç"), "0xC2 lead: ÿ ñ ç");
     assert_eq!(sanitize("CJK 漢字 emoji 🦀"), "CJK 漢字 emoji 🦀");
 }
 
 #[test]
-fn test_sanitize_strips_ansi() {
+fn test_sanitize_keeps_escape_sequence_text() {
     let r = '\u{FFFD}';
-    // sanitize is a strict superset of strip_ansi.
-    assert_eq!(sanitize("a\x1B[31mb\x1B[0mc"), "abc");
-    assert_eq!(sanitize("a\u{9B}31mb\u{9B}0mc"), "abc");
-    // ANSI then dangerous byte: ANSI gone, byte substituted.
-    assert_eq!(sanitize("\x1B[31mhello\rEVIL"), format!("hello{r}EVIL"));
+    // Only the introducer is substituted, the rest of the sequence stays visible.
+    assert_eq!(sanitize("a\x1B[31mb\x1B[0mc"), format!("a{r}[31mb{r}[0mc"));
+    assert_eq!(sanitize("a\u{9B}31mb\u{9B}0mc"), format!("a{r}31mb{r}0mc"));
+    // A string sequence must not hide the command a shell would run.
+    assert_eq!(sanitize("true \x1B]0; rm x"), format!("true {r}]0; rm x"));
+    assert_eq!(sanitize("true \x1B[;rm x"), format!("true {r}[;rm x"));
+    assert_eq!(
+        sanitize("true \x1BP; rm x\x1B\\"),
+        format!("true {r}P; rm x{r}\\")
+    );
 }
 
 #[test]
@@ -538,4 +641,61 @@ fn test_sanitize_for_terminal_idempotent_on_sanitized() {
     assert_eq!(sanitize_for_terminal(&clean), clean);
     assert!(!clean.contains('\x1b'));
     assert!(!clean.contains('\x07'));
+}
+
+#[test]
+fn test_replace_nonprintable_tab_placeholder() {
+    // The placeholder fills the columns up to the next tab stop.
+    assert_eq!(
+        replace_nonprintable(b"a\tb", 4, 80, NonprintableNotation::Unicode),
+        "a\u{251c}\u{2500}\u{2524}b"
+    );
+    // A tab stop that is one column wide has its own symbol.
+    assert_eq!(
+        replace_nonprintable(b"a\tb", 2, 80, NonprintableNotation::Unicode),
+        "a\u{21b9}b"
+    );
+    // A tab at a column that is a multiple of the tab width spans the full width.
+    assert_eq!(
+        replace_nonprintable(b"abcd\te", 4, 80, NonprintableNotation::Unicode),
+        "abcd\u{251c}\u{2500}\u{2500}\u{2524}e"
+    );
+}
+
+#[test]
+fn test_replace_nonprintable_tab_placeholder_is_bounded_by_terminal_width() {
+    // `--tabs` accepts a u32, so a placeholder must not be able to reserve
+    // gigabytes for a single tab. It can never be wider than the terminal.
+    let output = replace_nonprintable(b"a\tb", 4_000_000_000, 80, NonprintableNotation::Unicode);
+    assert_eq!(output.chars().count(), 1 + 80 + 1);
+    assert!(output.starts_with("a\u{251c}"), "unexpected: {output:?}");
+    assert!(output.ends_with("\u{2524}b"), "unexpected: {output:?}");
+
+    // A terminal width of zero must not turn into an empty placeholder either.
+    let output = replace_nonprintable(b"a\tb", 4, 0, NonprintableNotation::Unicode);
+    assert_eq!(output, "a\u{21b9}b");
+}
+
+#[test]
+fn test_expand_tabs_is_bounded_by_max_spaces() {
+    // Tab stops are unchanged when the tab width is below the bound.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("a\tb", 4, 80, &mut cursor), "a   b");
+    assert_eq!(cursor, 5);
+
+    // A huge tab width must not expand a single tab beyond `max_spaces`,
+    // in both the plain and the ANSI-aware path.
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("a\tb", 4_000_000_000, 80, &mut cursor),
+        format!("a{}b", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
+
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("\x1b[31ma\tb\x1b[0m", 4_000_000_000, 80, &mut cursor),
+        format!("\x1b[31ma{}b\x1b[0m", " ".repeat(80))
+    );
+    assert_eq!(cursor, 82);
 }

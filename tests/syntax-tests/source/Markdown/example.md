@@ -37,3 +37,17 @@ First Header | Second Header
 ------------ | -------------
 Content from cell 1 | Content from cell 2
 Content in the first column | Content in the second column
+
+| [ref1][] | [ref1][]
+| [*italic*cell][] | [__bold__ cell][]
+| table | followed by
+paragraph
+
+| [no|cell][] | [not|cell][]
+
+| Style | Description | Another Column |
+|-------|-------------|----------------|
+| `default` | Enables the recommended style components listed above. | *Test* |
+| `full` | Enables all available components. | __Foo__ |
+| `auto` | Same as `default`, unless the output is piped. | `bat | cat` |
+| `plain` | Disables all available components. | |

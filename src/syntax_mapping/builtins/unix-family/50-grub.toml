@@ -1,0 +1,2 @@
+[mappings]
+"Bourne Again Shell (bash)" = [{ glob = "/etc/default/grub", case_sensitive = true }]

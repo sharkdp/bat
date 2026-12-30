@@ -1,0 +1,3 @@
+# Deno writes its lockfile as JSON
+[mappings]
+"JSON" = ["deno.lock"]

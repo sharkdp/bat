@@ -1,15 +1,49 @@
 use std::convert::TryFrom;
 use std::fs;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 
-use clircle::{Clircle, Identifier};
+use clircle::Identifier;
 use content_inspector::{self, ContentType};
 
 use crate::error::*;
 
 const CONTENT_INSPECTION_LIMIT: usize = 1024;
+
+/// Whether `input` is the file that stdout writes to and has content left to read. Reading it
+/// would then also read back the output, without end. This is the same check that `cat` does.
+///
+/// Pipes, terminals and devices such as `NUL` are never a circle.
+fn is_io_circle(stdout: &Identifier, input: io::Result<File>) -> bool {
+    let has_content_left = |file: &mut File| -> io::Result<bool> {
+        let metadata = file.metadata()?;
+        Ok(metadata.is_file() && file.stream_position()? < metadata.len())
+    };
+    input.is_ok_and(|mut file| {
+        has_content_left(&mut file).unwrap_or(false)
+            && Identifier::try_from(file).is_ok_and(|input| input == *stdout)
+    })
+}
+
+/// Returns an error if reading stdin would also read back what is written to stdout.
+pub(crate) fn check_stdin_for_io_circle(stdout: Option<&Identifier>) -> Result<()> {
+    #[cfg(unix)]
+    use std::os::fd::AsFd;
+    #[cfg(windows)]
+    use std::os::windows::io::AsHandle;
+
+    let Some(stdout) = stdout else { return Ok(()) };
+    #[cfg(unix)]
+    let stdin = io::stdin().as_fd().try_clone_to_owned();
+    #[cfg(windows)]
+    let stdin = io::stdin().as_handle().try_clone_to_owned();
+
+    if is_io_circle(stdout, stdin.map(File::from)) {
+        return Err("IO circle detected. The input from stdin is also an output. Aborting to avoid infinite loop.".into());
+    }
+    Ok(())
+}
 
 /// A description of an Input source.
 /// This tells bat how to refer to the input.
@@ -197,13 +231,7 @@ impl<'a> Input<'a> {
         let description = self.description().clone();
         match self.kind {
             InputKind::StdIn => {
-                if let Some(stdout) = stdout_identifier {
-                    let input_identifier = Identifier::try_from(clircle::Stdio::Stdin)
-                        .map_err(|e| format!("Stdin: Error identifying file: {e}"))?;
-                    if stdout.surely_conflicts_with(&input_identifier) {
-                        return Err("IO circle detected. The input from stdin is also an output. Aborting to avoid infinite loop.".into());
-                    }
-                }
+                check_stdin_for_io_circle(stdout_identifier)?;
 
                 Ok(OpenedInput {
                     kind: OpenedInputKind::StdIn,
@@ -220,22 +248,26 @@ impl<'a> Input<'a> {
                 reader: {
                     let path_display =
                         crate::preprocessor::sanitize_for_terminal(&path.to_string_lossy());
-                    let mut file =
-                        File::open(&path).map_err(|e| format!("'{path_display}': {e}"))?;
+                    let is_directory_error = || format!("'{path_display}' is a directory.");
+                    let file = File::open(&path).map_err(|e| {
+                        // On Windows, opening a directory already fails with "Access is denied".
+                        if cfg!(windows) && path.is_dir() {
+                            is_directory_error()
+                        } else {
+                            format!("'{path_display}': {e}")
+                        }
+                    })?;
                     if file.metadata()?.is_dir() {
-                        return Err(format!("'{path_display}' is a directory.").into());
+                        return Err(is_directory_error().into());
                     }
 
-                    if let Some(stdout) = stdout_identifier {
-                        let input_identifier = Identifier::try_from(file)
-                            .map_err(|e| format!("{path_display}: Error identifying file: {e}"))?;
-                        if stdout.surely_conflicts_with(&input_identifier) {
-                            return Err(format!(
-                                "IO circle detected. The input from '{path_display}' is also an output. Aborting to avoid infinite loop.",
-                            )
-                            .into());
-                        }
-                        file = input_identifier.into_inner().expect("The file was lost in the clircle::Identifier, this should not have happened...");
+                    if stdout_identifier
+                        .is_some_and(|stdout| is_io_circle(stdout, file.try_clone()))
+                    {
+                        return Err(format!(
+                            "IO circle detected. The input from '{path_display}' is also an output. Aborting to avoid infinite loop.",
+                        )
+                        .into());
                     }
 
                     InputReader::try_new(BufReader::new(file))?
@@ -265,29 +297,26 @@ impl<'a> InputReader<'a> {
     }
 
     pub(crate) fn try_new<R: BufRead + 'a>(mut reader: R) -> io::Result<InputReader<'a>> {
-        // content_inspector scans at most 1024 bytes. Capture the already-buffered
-        // prefix before splitting out the first line so an early newline in binary
-        // data does not shorten the inspected content. This does not consume input
-        // or perform an additional read beyond the one read_until needs anyway.
-        let mut inspection_prefix = {
+        // Inspect the buffered prefix before splitting out the first line so an
+        // early newline in binary data does not shorten the inspected content.
+        let (buffered_prefix_len, content_type) = {
             let buffered = reader.fill_buf()?;
-            buffered[..buffered.len().min(CONTENT_INSPECTION_LIMIT)].to_vec()
+            let prefix = &buffered[..buffered.len().min(CONTENT_INSPECTION_LIMIT)];
+            (prefix.len(), inspect_content_type(prefix))
         };
 
         let mut first_line = vec![];
-        if !inspection_prefix.is_empty() {
+        if buffered_prefix_len > 0 {
             reader.read_until(b'\n', &mut first_line)?;
         }
 
-        // A custom BufRead implementation may expose less than 1024 bytes at a
-        // time. Keep the old behavior for long first lines in that case.
+        // A small buffer may expose fewer bytes than the first line provides.
         let first_line_prefix_len = first_line.len().min(CONTENT_INSPECTION_LIMIT);
-        if first_line_prefix_len > inspection_prefix.len() {
-            inspection_prefix.clear();
-            inspection_prefix.extend_from_slice(&first_line[..first_line_prefix_len]);
-        }
-
-        let content_type = inspect_content_type(&inspection_prefix);
+        let content_type = if first_line_prefix_len > buffered_prefix_len {
+            inspect_content_type(&first_line[..first_line_prefix_len])
+        } else {
+            content_type
+        };
 
         if content_type == Some(ContentType::UTF_16LE) {
             read_utf16_line(&mut reader, &mut first_line, 0x00, 0x0A)?;
@@ -380,6 +409,7 @@ fn read_utf16_line<R: BufRead>(
         }
         buf.extend_from_slice(&temp);
         if buf.len() >= 2
+            && buf.len().is_multiple_of(2)
             && buf[buf.len() - 2] == preceded_by_char
             && buf[buf.len() - 1] == read_until_char
         {
@@ -456,6 +486,18 @@ fn binary_detection_scans_beyond_first_line_and_preserves_input() {
 
     let reader = InputReader::new(&content[..]);
     assert_eq!(Some(ContentType::UTF_8), reader.content_type);
+}
+
+#[test]
+fn input_detection_inspects_the_first_line_when_the_buffer_is_small() {
+    let content = b"text\0binary\nnext line";
+    let reader = BufReader::with_capacity(4, &content[..]);
+    let mut reader = InputReader::new(reader);
+
+    assert_eq!(Some(ContentType::BINARY), reader.content_type);
+    let mut replayed = Vec::new();
+    while reader.read_line(&mut replayed).unwrap() {}
+    assert_eq!(content, &replayed[..]);
 }
 
 #[test]
@@ -614,6 +656,39 @@ fn unbuffered_eof_handling() {
     assert!(res.is_ok());
     assert!(!res.unwrap());
     assert!(buffer.is_empty());
+}
+
+#[test]
+fn utf16_newlines_are_code_unit_aligned() {
+    let cases: &[&[&[u8]]] = &[
+        &[b"\xFF\xFE\x85\x0A\x00\x25\x0A\x00", b"\x7A\x00"],
+        &[
+            b"\xFF\xFE\x73\x00\x0A\x00",
+            b"\x85\x0A\x00\x25\x0A\x00",
+            b"\x7A\x00",
+        ],
+        &[
+            b"\xFE\xFF\x4E\x0A\x00\x0A",
+            b"\x25\x00\x0A\x85\x00\x0A",
+            b"\x00\x7A",
+        ],
+    ];
+
+    for &lines in cases {
+        let content = lines.concat();
+        let mut reader = InputReader::new(&content[..]);
+        assert_eq!(lines[0], &reader.first_line[..]);
+
+        for &line in lines {
+            let mut buffer = vec![];
+            assert!(reader.read_line(&mut buffer).unwrap());
+            assert_eq!(line, &buffer[..]);
+        }
+
+        let mut buffer = vec![];
+        assert!(!reader.read_line(&mut buffer).unwrap());
+        assert!(buffer.is_empty());
+    }
 }
 
 #[test]
