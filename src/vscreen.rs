@@ -68,7 +68,7 @@ struct Attributes {
     /// OFF: ^[22m
     dim: String,
 
-    /// ON:  ^[4m
+    /// ON:  ^[4m, or ^[4:{STYLE}m (e.g. ^[4:3m for a curly underline)
     /// OFF: ^[24m
     underline: String,
 
@@ -214,10 +214,16 @@ impl Attributes {
             }
             match code {
                 4 => {
-                    // Underline style: 4:0 means no underline, any other
-                    // style still underlines (re-emitted as plain SGR 4).
+                    // Underline style: 4:0 means no underline. Any other style
+                    // is kept, since a plain SGR 4 would make it straight.
                     let style = sub[0].parse::<u16>().unwrap_or(1);
-                    tokens.push(if style == 0 { 24 } else { 4 });
+                    if style == 0 {
+                        tokens.push(24);
+                    } else {
+                        // Parameters apply in order, so handle the previous ones first.
+                        self.update_with_sgr_tokens(std::mem::take(&mut tokens));
+                        self.underline = format!("\x1B[4:{style}m");
+                    }
                 }
                 38 | 48 | 58 => {
                     // Colon-form color: mode 5 takes one palette index,
@@ -261,6 +267,11 @@ impl Attributes {
             }
         }
 
+        self.update_with_sgr_tokens(tokens);
+        true
+    }
+
+    fn update_with_sgr_tokens(&mut self, tokens: Vec<u16>) {
         let mut iter = tokens.into_iter();
 
         self.has_sgr_sequences = true;
@@ -298,8 +309,6 @@ impl Attributes {
                 }
             }
         }
-
-        true
     }
 
     fn update_with_unsupported(&mut self, sequence: &str) -> bool {
@@ -1419,7 +1428,7 @@ mod tests {
         });
         assert_eq!(attrs.bold, "\x1B[1m");
         assert_eq!(attrs.foreground, "\x1B[31m");
-        assert_eq!(attrs.underline, "\x1B[4m");
+        assert_eq!(attrs.underline, "\x1B[4:3m");
     }
 
     #[test]
@@ -1467,6 +1476,31 @@ mod tests {
     }
 
     #[test]
+    fn test_sgr_underline_style_is_kept() {
+        for (input, expected) in [
+            // Double, curly, dotted and dashed.
+            ("\x1B[4:2m", "\x1B[4:2m"),
+            ("\x1B[4:3m", "\x1B[4:3m"),
+            ("\x1B[4:4m", "\x1B[4:4m"),
+            ("\x1B[4:5m", "\x1B[4:5m"),
+            // Parameters apply in order.
+            ("\x1B[0;4:3m", "\x1B[4:3m"),
+            ("\x1B[4:3;38;5;4m", "\x1B[38;5;4m\x1B[4:3m"),
+            ("\x1B[4:3;0m", ""),
+            // A later underline sequence replaces the style.
+            ("\x1B[4:3m\x1B[4m", "\x1B[4m"),
+            ("\x1B[4:3m\x1B[4:0m", ""),
+            ("\x1B[4:3m\x1B[24m", ""),
+        ] {
+            let mut style = crate::vscreen::AnsiStyle::new();
+            for seq in EscapeSequenceIterator::new(input) {
+                style.update(seq);
+            }
+            assert_eq!(style.to_string(), expected, "after {input:?}");
+        }
+    }
+
+    #[test]
     fn test_sgr_colon_form_unknown_code_is_ignored() {
         let mut attrs = crate::vscreen::Attributes::new();
 
@@ -1496,7 +1530,7 @@ mod tests {
         for seq in EscapeSequenceIterator::new("\x1B[1;31m\x1B[4:3m") {
             style.update(seq);
         }
-        assert_eq!(style.to_string(), "\x1B[31m\x1B[1m\x1B[4m");
+        assert_eq!(style.to_string(), "\x1B[31m\x1B[1m\x1B[4:3m");
     }
 
     #[test]

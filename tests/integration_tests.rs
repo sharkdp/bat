@@ -5307,7 +5307,8 @@ fn ansi_passthrough_emit() {
 
 // Ensure that a colon-form SGR sequence (curly underline) does not reset the
 // tracked attributes when the line is wrapped: the continuation line must
-// re-emit the bold red underline, not lose it.
+// re-emit the bold red underline, not lose it. The underline has to stay curly:
+// a plain SGR 4 after it would make it straight.
 #[test]
 fn ansi_sgr_colon_form_survives_wrapping() {
     bat()
@@ -5321,8 +5322,8 @@ fn ansi_sgr_colon_form_survives_wrapping() {
         .assert()
         .success()
         .stdout(
-            "\x1B[1;31m\x1B[4:3m\x1B[31m\x1B[1m\x1B[4mBold red underline..\n\
-             \x1B[31m\x1B[1m\x1B[4m..wrap here.\n",
+            "\x1B[1;31m\x1B[4:3m\x1B[31m\x1B[1m\x1B[4:3mBold red underline..\n\
+             \x1B[31m\x1B[1m\x1B[4:3m..wrap here.\n",
         )
         .stderr("");
 }
