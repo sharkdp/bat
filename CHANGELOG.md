@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- Add a `highlight-indicator` style component for text markers beside highlighted lines, see #3940 (@Matei02355)
 
 - Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
