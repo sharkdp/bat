@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Align the `-A` tab placeholder after caret notation, `\xNN` invalid bytes, and `\u{...}` escapes, which are wider than the single column previously counted, see #PR (@baimocn)
 - Return `AfterLastRange` instead of `BeforeOrBetweenRanges` from `LineRanges::check()` for `LineRanges::none()`, see #4374 (@Gianlu1107)
 - Detect IO circles on Windows, so e.g. `bat a.txt >> a.txt` exits with an error instead of filling the disk, see #4376 (@prajithmalepati)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)

@@ -170,6 +170,8 @@ pub fn replace_nonprintable(
                     }
                     0x00..=0x1F => match nonprintable_notation {
                         NonprintableNotation::Caret => {
+                            // Caret notation occupies two columns.
+                            line_idx += 1;
                             output.push('^');
                             output.push((0x40 + b) as char);
                         }
@@ -179,7 +181,10 @@ pub fn replace_nonprintable(
                         }
                     },
                     0x7F => match nonprintable_notation {
-                        NonprintableNotation::Caret => output.push_str("^?"),
+                        NonprintableNotation::Caret => {
+                            line_idx += 1;
+                            output.push_str("^?");
+                        }
                         NonprintableNotation::Unicode => output.push('\u{2421}'),
                     },
                     _ => unreachable!(),
@@ -187,12 +192,15 @@ pub fn replace_nonprintable(
             } else {
                 let chr = valid[pos..].chars().next().unwrap();
                 pos += chr.len_utf8();
-                line_idx += 1;
-                output.extend(chr.escape_unicode());
+                let escaped = chr.escape_unicode().to_string();
+                line_idx += escaped.len();
+                output.push_str(&escaped);
             }
         }
 
         for &bad in chunk.invalid() {
+            // Each invalid byte is shown as the four columns of `\xNN`.
+            line_idx += 4;
             output.push_str("\\x");
             output.push(HEX[(bad >> 4) as usize] as char);
             output.push(HEX[(bad & 0x0F) as usize] as char);
@@ -659,6 +667,25 @@ fn test_replace_nonprintable_tab_placeholder() {
     assert_eq!(
         replace_nonprintable(b"abcd\te", 4, 80, NonprintableNotation::Unicode),
         "abcd\u{251c}\u{2500}\u{2500}\u{2524}e"
+    );
+}
+
+#[test]
+fn test_replace_nonprintable_tab_after_wide_replacements() {
+    // Caret notation is two columns wide, so the tab only fills two more.
+    assert_eq!(
+        replace_nonprintable(b"\x07\tb", 4, 80, NonprintableNotation::Caret),
+        "^G\u{251c}\u{2524}b"
+    );
+    // An invalid byte is shown as the four columns of `\xFF`.
+    assert_eq!(
+        replace_nonprintable(b"\xffa\tb", 8, 80, NonprintableNotation::Unicode),
+        "\\xFFa\u{251c}\u{2500}\u{2524}b"
+    );
+    // A non-ASCII char is shown as its six-column `\u{e4}` escape.
+    assert_eq!(
+        replace_nonprintable("ä\tb".as_bytes(), 4, 80, NonprintableNotation::Unicode),
+        "\\u{e4}\u{251c}\u{2524}b"
     );
 }
 
