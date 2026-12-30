@@ -3,7 +3,6 @@
 Thank you for considering to contribute to `bat`!
 
 
-
 ## Add an entry to the changelog
 
 Keeping the [`CHANGELOG.md`](CHANGELOG.md) file up-to-date makes the release

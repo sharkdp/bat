@@ -1,6 +1,7 @@
 # unreleased
 
 ## Features
+- pr_farmer: fix_blank_lines, see #4210 (@Abyandzk)
 
 - Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
@@ -714,7 +715,6 @@
 ## New themes
 
 - Dark+ VS Code theme, see #1588 and #1598 (@PatriotRossii)
-
 
 
 # v0.18.0
