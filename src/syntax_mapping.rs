@@ -409,6 +409,24 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_sql_dialects_to_sql() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/query.pgsql",
+            "/path/to/proc.plsql",
+            "/path/to/schema.mysql",
+            "/path/to/schema.cql",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("SQL")),
+                "{path} should map to SQL"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 

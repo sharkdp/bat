@@ -1,0 +1,8 @@
+# Common SQL dialect extensions
+[mappings]
+"SQL" = [
+    "*.pgsql",
+    "*.plsql",
+    "*.mysql",
+    "*.cql",
+]
