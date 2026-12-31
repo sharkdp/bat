@@ -12,10 +12,29 @@ contexts:
       match: \#.*
       comment: comment
 
+    - scope: comment.line.semicolon
+      match: ^\s*;.*
+      comment: comment
+
+    - comment: resolver options
+      match: ^\s*(options)(?=\s|$)
+      captures:
+        1: keyword.control
+      push: options
+
     - comment: configuration
-      match: "(nameserver|domain|search|sortlist|options)"
-      scope: keyword.control
+      match: ^\s*(nameserver|domain|search|sortlist)(?=\s|$)
+      captures:
+        1: keyword.control
+
+  options:
+    - match: $
+      pop: true
+
+    - scope: comment.line.number-sign
+      match: \#.*
+      comment: comment
 
     - comment: options
-      match: "(debug|ndots|timeout|attempts|rotate|no-check-names|inet6|ip6-bytestring|ip6-dotint|no-ip6-dotint|edns0|single-request|single-request-reopen|no-tld-query|use-vc|no-reload)"
+      match: '(?<=\s)(debug|ndots|timeout|attempts|rotate|no-check-names|inet6|ip6-bytestring|ip6-dotint|no-ip6-dotint|edns0|single-request-reopen|single-request|no-tld-query|use-vc|no-reload|trust-ad|no-aaaa)(?=[\s:]|$)'
       scope: entity.name
