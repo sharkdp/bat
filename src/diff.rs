@@ -1,11 +1,17 @@
 #![cfg(feature = "git")]
 
+use gix::bstr::BStr;
 use gix::diff::blob::pipeline::{Mode, WorktreeRoots};
-use gix::diff::blob::{Algorithm, HunkIter, Platform, ResourceKind};
+use gix::diff::blob::platform::resource::ByteLinesWithoutTerminator;
+use gix::diff::blob::{Algorithm, HunkIter, InternedInput, Platform, ResourceKind};
+use gix::filter::plumbing::driver::apply::Delay;
+use gix::filter::plumbing::driver::shutdown::Mode::WaitForProcesses;
+use gix::filter::plumbing::pipeline::convert::to_worktree;
 use gix::object::tree::EntryKind;
 use gix::worktree::IndexPersistedOrInMemory;
 use path_abs::PathInfo;
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -46,6 +52,59 @@ fn is_not_repository_config(meta: &gix::config::file::Metadata) -> bool {
     meta.source.kind() != gix::config::source::Kind::Repository
 }
 
+/// If a filter command such as Git LFS applies to the file, replace `changes` with a diff against
+/// the version Git would check out. What Git stores need not have the same lines as the file.
+fn changes_with_filter(
+    changes: LineChanges,
+    repository: &gix::Repository,
+    cache: &mut Platform,
+    id: gix::ObjectId,
+    relative_path: &BStr,
+    file: &Path,
+) -> Option<LineChanges> {
+    let mut matches = cache.attr_stack.selected_attribute_matches(["filter"]);
+    let attributes = cache
+        .attr_stack
+        .at_entry(relative_path, None, &repository.objects)
+        .ok()?;
+    attributes.matching_attributes(&mut matches);
+    let filter = &mut cache.filter.worktree_filter;
+    let drivers = &filter.options_mut().drivers;
+    let has_filter = matches.iter_selected().any(|attribute| {
+        let name = attribute.assignment.state.as_bstr();
+        name.is_some_and(|name| drivers.iter().any(|driver| driver.name == name))
+    });
+    if !has_filter {
+        return Some(changes);
+    }
+
+    let stored = repository.find_object(id).ok()?;
+    let mut old = Vec::new();
+    filter
+        .convert_to_worktree(
+            &stored.data,
+            relative_path,
+            &mut |_, matches| {
+                attributes.matching_attributes(matches);
+            },
+            to_worktree::Options {
+                can_delay: Delay::Forbid,
+                unknown_encoding: to_worktree::UnknownEncoding::Fail,
+            },
+        )
+        .ok()?
+        .read_to_end(&mut old)
+        .ok()?;
+    let new = std::fs::read(file).ok()?;
+    let input = InternedInput::new(
+        ByteLinesWithoutTerminator::new(&old),
+        ByteLinesWithoutTerminator::new(&new),
+    );
+    let diff = gix::diff::blob::diff_with_slider_heuristics(Algorithm::Histogram, &input);
+
+    collect_changes_from_hunks(diff.hunks())
+}
+
 /// Computes the Git changes of files. The repository of the last file is kept open, because reading
 /// the index of a large repository takes much longer than comparing a file with it.
 #[derive(Default)]
@@ -77,6 +136,11 @@ impl GitDiff {
             _ => OpenRepository::new(directory, location)?,
         };
         let changes = repository.diff(&filepath_absolute);
+        if changes.is_none() {
+            // Do not reuse a filter process that may have failed for this file.
+            let filter = &mut repository.cache.filter.worktree_filter;
+            let _ = filter.driver_state_mut().shutdown(WaitForProcesses);
+        }
         // Drop the contents of the file, but keep the index.
         repository.cache.clear_resource_cache();
         self.last_repository = Some(repository);
@@ -158,7 +222,19 @@ impl OpenRepository {
             &self.cache.prepare_diff().ok()?.interned_input(),
         );
 
-        collect_changes_from_hunks(diff.hunks())
+        let changes = collect_changes_from_hunks(diff.hunks())?;
+        if changes.is_empty() {
+            return Some(changes);
+        }
+
+        changes_with_filter(
+            changes,
+            &self.repository,
+            &mut self.cache,
+            index_entry.id,
+            filepath_relative_to_repo.as_ref(),
+            filepath_absolute,
+        )
     }
 }
 
