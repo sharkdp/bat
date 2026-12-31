@@ -1,15 +1,49 @@
 use std::convert::TryFrom;
 use std::fs;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 
-use clircle::{Clircle, Identifier};
+use clircle::Identifier;
 use content_inspector::{self, ContentType};
 
 use crate::error::*;
 
 const CONTENT_INSPECTION_LIMIT: usize = 1024;
+
+/// Whether `input` is the file that stdout writes to and has content left to read. Reading it
+/// would then also read back the output, without end. This is the same check that `cat` does.
+///
+/// Pipes, terminals and devices such as `NUL` are never a circle.
+fn is_io_circle(stdout: &Identifier, input: io::Result<File>) -> bool {
+    let has_content_left = |file: &mut File| -> io::Result<bool> {
+        let metadata = file.metadata()?;
+        Ok(metadata.is_file() && file.stream_position()? < metadata.len())
+    };
+    input.is_ok_and(|mut file| {
+        has_content_left(&mut file).unwrap_or(false)
+            && Identifier::try_from(file).is_ok_and(|input| input == *stdout)
+    })
+}
+
+/// Returns an error if reading stdin would also read back what is written to stdout.
+pub(crate) fn check_stdin_for_io_circle(stdout: Option<&Identifier>) -> Result<()> {
+    #[cfg(unix)]
+    use std::os::fd::AsFd;
+    #[cfg(windows)]
+    use std::os::windows::io::AsHandle;
+
+    let Some(stdout) = stdout else { return Ok(()) };
+    #[cfg(unix)]
+    let stdin = io::stdin().as_fd().try_clone_to_owned();
+    #[cfg(windows)]
+    let stdin = io::stdin().as_handle().try_clone_to_owned();
+
+    if is_io_circle(stdout, stdin.map(File::from)) {
+        return Err("IO circle detected. The input from stdin is also an output. Aborting to avoid infinite loop.".into());
+    }
+    Ok(())
+}
 
 /// A description of an Input source.
 /// This tells bat how to refer to the input.
@@ -197,13 +231,7 @@ impl<'a> Input<'a> {
         let description = self.description().clone();
         match self.kind {
             InputKind::StdIn => {
-                if let Some(stdout) = stdout_identifier {
-                    let input_identifier = Identifier::try_from(clircle::Stdio::Stdin)
-                        .map_err(|e| format!("Stdin: Error identifying file: {e}"))?;
-                    if stdout.surely_conflicts_with(&input_identifier) {
-                        return Err("IO circle detected. The input from stdin is also an output. Aborting to avoid infinite loop.".into());
-                    }
-                }
+                check_stdin_for_io_circle(stdout_identifier)?;
 
                 Ok(OpenedInput {
                     kind: OpenedInputKind::StdIn,
@@ -221,7 +249,7 @@ impl<'a> Input<'a> {
                     let path_display =
                         crate::preprocessor::sanitize_for_terminal(&path.to_string_lossy());
                     let is_directory_error = || format!("'{path_display}' is a directory.");
-                    let mut file = File::open(&path).map_err(|e| {
+                    let file = File::open(&path).map_err(|e| {
                         // On Windows, opening a directory already fails with "Access is denied".
                         if cfg!(windows) && path.is_dir() {
                             is_directory_error()
@@ -233,16 +261,13 @@ impl<'a> Input<'a> {
                         return Err(is_directory_error().into());
                     }
 
-                    if let Some(stdout) = stdout_identifier {
-                        let input_identifier = Identifier::try_from(file)
-                            .map_err(|e| format!("{path_display}: Error identifying file: {e}"))?;
-                        if stdout.surely_conflicts_with(&input_identifier) {
-                            return Err(format!(
-                                "IO circle detected. The input from '{path_display}' is also an output. Aborting to avoid infinite loop.",
-                            )
-                            .into());
-                        }
-                        file = input_identifier.into_inner().expect("The file was lost in the clircle::Identifier, this should not have happened...");
+                    if stdout_identifier
+                        .is_some_and(|stdout| is_io_circle(stdout, file.try_clone()))
+                    {
+                        return Err(format!(
+                            "IO circle detected. The input from '{path_display}' is also an output. Aborting to avoid infinite loop.",
+                        )
+                        .into());
                     }
 
                     InputReader::try_new(BufReader::new(file))?
