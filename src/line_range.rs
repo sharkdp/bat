@@ -1,5 +1,4 @@
 use crate::error::*;
-use itertools::{Itertools, MinMaxResult};
 
 #[derive(Debug, Copy, Clone)]
 pub struct LineRange {
@@ -421,7 +420,10 @@ pub(crate) enum MaxBufferedLineNumber {
 
 #[derive(Debug, Clone)]
 pub struct LineRanges {
-    ranges: Vec<LineRange>,
+    // Disjoint, sorted closed [lower, upper] intervals from Absolute..=Absolute ranges.
+    absolute_ranges: Vec<(usize, usize)>,
+    // Ranges with at least one OffsetFromEnd bound, evaluated against MaxBufferedLineNumber.
+    relative_ranges: Vec<LineRange>,
     // The largest absolute upper line number of all ranges
     largest_absolute_upper_bound: usize,
     // The smallest relative offset from the end of all ranges
@@ -440,39 +442,79 @@ impl LineRanges {
     }
 
     pub fn from(ranges: Vec<LineRange>) -> LineRanges {
-        let largest_absolute_upper_bound = if ranges.is_empty() {
+        let is_empty = ranges.is_empty();
+        let mut absolute_ranges = Vec::new();
+        let mut relative_ranges = Vec::new();
+        let mut largest_absolute_upper_bound: Option<usize> = None;
+        let mut offset_bounds: Option<(usize, usize)> = None;
+
+        for r in ranges {
+            if let RangeBound::Absolute(upper) = r.upper {
+                largest_absolute_upper_bound = Some(match largest_absolute_upper_bound {
+                    Some(max) => max.max(upper),
+                    None => upper,
+                });
+            }
+            for bound in [r.lower, r.upper] {
+                if let RangeBound::OffsetFromEnd(offset) = bound {
+                    offset_bounds = Some(match offset_bounds {
+                        Some((min, max)) => (min.min(offset), max.max(offset)),
+                        None => (offset, offset),
+                    });
+                }
+            }
+            match (r.lower, r.upper) {
+                (RangeBound::Absolute(lower), RangeBound::Absolute(upper)) => {
+                    if lower <= upper {
+                        absolute_ranges.push((lower, upper));
+                    }
+                }
+                _ => relative_ranges.push(r),
+            }
+        }
+
+        if absolute_ranges.len() > 1 {
+            absolute_ranges.sort_unstable_by_key(|&(lower, _)| lower);
+            let mut merged_len = 1;
+            for i in 1..absolute_ranges.len() {
+                let (lower, upper) = absolute_ranges[i];
+                if lower <= absolute_ranges[merged_len - 1].1.saturating_add(1) {
+                    absolute_ranges[merged_len - 1].1 =
+                        absolute_ranges[merged_len - 1].1.max(upper);
+                } else {
+                    absolute_ranges[merged_len] = (lower, upper);
+                    merged_len += 1;
+                }
+            }
+            absolute_ranges.truncate(merged_len);
+        }
+
+        let largest_absolute_upper_bound = if is_empty {
             0
         } else {
-            ranges
-                .iter()
-                .filter_map(|r| match r.upper {
-                    RangeBound::Absolute(upper) => Some(upper),
-                    _ => None,
-                })
-                .max()
-                .unwrap_or(usize::MAX)
+            largest_absolute_upper_bound.unwrap_or(usize::MAX)
         };
-
-        let offsets_min_max = ranges
-            .iter()
-            .flat_map(|r| [r.lower, r.upper])
-            .filter_map(|r| match r {
-                RangeBound::OffsetFromEnd(offset) => Some(offset),
-                _ => None,
-            })
-            .minmax();
-
-        let (smallest_offset_from_end, largest_offset_from_end) = match offsets_min_max {
-            MinMaxResult::NoElements => (usize::MIN, usize::MIN),
-            MinMaxResult::OneElement(offset) => (offset, offset),
-            MinMaxResult::MinMax(min, max) => (min, max),
-        };
+        let (smallest_offset_from_end, largest_offset_from_end) =
+            offset_bounds.unwrap_or((usize::MIN, usize::MIN));
 
         LineRanges {
-            ranges,
+            absolute_ranges,
+            relative_ranges,
             largest_absolute_upper_bound,
             smallest_offset_from_end,
             largest_offset_from_end,
+        }
+    }
+
+    #[inline]
+    fn contains_absolute(&self, line: usize) -> bool {
+        match self.absolute_ranges.as_slice() {
+            [] => false,
+            &[(lower, upper)] => lower <= line && line <= upper,
+            intervals => {
+                let idx = intervals.partition_point(|&(lower, _)| lower <= line);
+                idx > 0 && line <= intervals[idx - 1].1
+            }
         }
     }
 
@@ -481,10 +523,12 @@ impl LineRanges {
         line: usize,
         max_buffered_line_number: MaxBufferedLineNumber,
     ) -> RangeCheckResult {
-        if self
-            .ranges
-            .iter()
-            .any(|r| r.is_inside(line, max_buffered_line_number))
+        if self.contains_absolute(line)
+            || (!self.relative_ranges.is_empty()
+                && self
+                    .relative_ranges
+                    .iter()
+                    .any(|r| r.is_inside(line, max_buffered_line_number)))
         {
             RangeCheckResult::InRange
         } else if matches!(max_buffered_line_number, MaxBufferedLineNumber::Final(final_line_number) if line > final_line_number.saturating_sub(self.smallest_offset_from_end))
@@ -817,5 +861,148 @@ fn test_ranges_none() {
     assert_eq!(
         RangeCheckResult::AfterLastRange,
         ranges.check(1, MaxBufferedLineNumber::Final(1))
+    );
+}
+
+#[test]
+fn test_ranges_merged_matches_linear_scan() {
+    fn naive_check(
+        raw: &[LineRange],
+        line: usize,
+        max_buffered: MaxBufferedLineNumber,
+    ) -> RangeCheckResult {
+        let largest_abs_upper = if raw.is_empty() {
+            0
+        } else {
+            raw.iter()
+                .filter_map(|r| match r.upper {
+                    RangeBound::Absolute(u) => Some(u),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(usize::MAX)
+        };
+        let smallest_off = raw
+            .iter()
+            .flat_map(|r| [r.lower, r.upper])
+            .filter_map(|b| match b {
+                RangeBound::OffsetFromEnd(o) => Some(o),
+                _ => None,
+            })
+            .min()
+            .unwrap_or(0);
+        if raw.iter().any(|r| r.is_inside(line, max_buffered)) {
+            RangeCheckResult::InRange
+        } else if matches!(max_buffered, MaxBufferedLineNumber::Final(n) if line > n.saturating_sub(smallest_off))
+        {
+            RangeCheckResult::AfterLastRange
+        } else if line < largest_abs_upper {
+            RangeCheckResult::BeforeOrBetweenRanges
+        } else {
+            RangeCheckResult::AfterLastRange
+        }
+    }
+
+    let cases: Vec<Vec<LineRange>> = vec![
+        vec![],
+        vec![LineRange::new(10, 5)],
+        vec![LineRange::new(1, 5), LineRange::new(6, 10)],
+        vec![
+            LineRange::new(20, 25),
+            LineRange::new(1, 3),
+            LineRange::new(3, 7),
+            LineRange::new(2, 5),
+            LineRange::new(10, 12),
+            LineRange::new(15, 14),
+            LineRange::new(13, 13),
+            LineRange::new(20, 25),
+            LineRange::new(0, 0),
+        ],
+        vec![
+            LineRange::new(usize::MAX - 2, usize::MAX - 1),
+            LineRange::new(usize::MAX, usize::MAX),
+            LineRange::new(0, 1),
+        ],
+        vec![
+            LineRange::new(0, usize::MAX),
+            LineRange::new(usize::MAX, usize::MAX),
+        ],
+        vec![
+            LineRange::new(8, 12),
+            LineRange::new(2, 4),
+            LineRange::from(":-3").unwrap(),
+            LineRange::from("-2:").unwrap(),
+            LineRange::new(5, 7),
+        ],
+        vec![LineRange::new(10, 20), LineRange::new(1, 5)],
+    ];
+
+    let lines = [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        19,
+        20,
+        25,
+        26,
+        usize::MAX - 3,
+        usize::MAX - 2,
+        usize::MAX - 1,
+        usize::MAX,
+    ];
+    let max_states = [
+        MaxBufferedLineNumber::Tentative(0),
+        MaxBufferedLineNumber::Tentative(10),
+        MaxBufferedLineNumber::Tentative(30),
+        MaxBufferedLineNumber::Final(0),
+        MaxBufferedLineNumber::Final(10),
+        MaxBufferedLineNumber::Final(15),
+        MaxBufferedLineNumber::Final(30),
+    ];
+
+    for raw in cases {
+        let lr = LineRanges::from(raw.clone());
+        for w in lr.absolute_ranges.windows(2) {
+            assert!(w[0].0 <= w[0].1);
+            assert!(w[1].0 <= w[1].1);
+            assert!(w[0].1 < usize::MAX);
+            assert!(w[0].1 + 1 < w[1].0);
+        }
+        for &max_buffered in &max_states {
+            for &line in &lines {
+                assert_eq!(
+                    lr.check(line, max_buffered),
+                    naive_check(&raw, line, max_buffered)
+                );
+            }
+        }
+    }
+
+    let merged_adj = LineRanges::from(vec![
+        LineRange::new(6, 10),
+        LineRange::new(1, 5),
+        LineRange::new(3, 4),
+    ]);
+    assert_eq!(merged_adj.absolute_ranges, vec![(1, 10)]);
+    let merged_max = LineRanges::from(vec![
+        LineRange::new(usize::MAX - 1, usize::MAX - 1),
+        LineRange::new(usize::MAX, usize::MAX),
+    ]);
+    assert_eq!(
+        merged_max.absolute_ranges,
+        vec![(usize::MAX - 1, usize::MAX)]
     );
 }
