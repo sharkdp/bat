@@ -1,3 +1,16 @@
-# JSON Lines is a simple variation of JSON #2535
+# JSON-based formats and variations (e.g. JSON Lines #2535)
 [mappings]
-"JSON" = ["*.jsonl", "*.jsonc", "*.jsonld", "*.geojson", "*.ndjson", "*.code-workspace"]
+"JSON" = [
+    "*.jsonl",
+    "*.jsonc",
+    "*.jsonld",
+    "*.geojson",
+    "*.topojson",
+    "*.ndjson",
+    "*.webmanifest",
+    "*.har",
+    "*.avsc",
+    "*.gltf",
+    "*.code-workspace",
+    "*.code-snippets",
+]

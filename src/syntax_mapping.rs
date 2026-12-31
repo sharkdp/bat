@@ -390,6 +390,28 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_json_formats_to_json() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/manifest.webmanifest",
+            "/path/to/world.topojson",
+            "/path/to/session.har",
+            "/path/to/schema.avsc",
+            "/path/to/scene.gltf",
+            "/path/to/rust.code-snippets",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("JSON")),
+                "{path} should map to JSON"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/scene.glb"), None);
+        assert_eq!(map.get_syntax_for("/path/to/app.manifest"), None);
+    }
+
+    #[test]
     fn builtin_mappings_map_msbuild_projects_to_xml() {
         let map = SyntaxMapping::new();
 
