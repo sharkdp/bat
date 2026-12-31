@@ -390,6 +390,31 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_xml_documents_to_xml() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/robot.urdf",
+            "/path/to/robot.xacro",
+            "/path/to/eq.mathml",
+            "/path/to/subs.ttml",
+            "/path/to/pres.smil",
+            "/path/to/score.musicxml",
+            "/path/to/report.jrxml",
+            "/path/to/diagram.drawio",
+            "/path/to/model.dae",
+            "/path/to/ride.tcx",
+            "/path/to/area.osm",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("XML")),
+                "{path} should map to XML"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_msbuild_projects_to_xml() {
         let map = SyntaxMapping::new();
 

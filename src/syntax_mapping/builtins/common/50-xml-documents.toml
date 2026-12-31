@@ -1,0 +1,15 @@
+# Scientific, media, robotics, and diagram XML formats
+[mappings]
+"XML" = [
+    "*.urdf",
+    "*.xacro",
+    "*.mathml",
+    "*.ttml",
+    "*.smil",
+    "*.musicxml",
+    "*.jrxml",
+    "*.drawio",
+    "*.dae",
+    "*.tcx",
+    "*.osm",
+]
