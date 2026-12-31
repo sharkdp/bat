@@ -422,6 +422,20 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn builtin_mappings_map_direnv_to_bash() {
+        let map = SyntaxMapping::new();
+
+        for path in ["/path/to/.envrc", "/home/user/.config/direnv/.direnvrc"] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Bourne Again Shell (bash)")),
+                "{path} should map to Bourne Again Shell (bash)"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn builtin_mapping_for_grub_defaults() {
         let map = SyntaxMapping::new();
 
