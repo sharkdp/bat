@@ -20,3 +20,32 @@ index fdff5bf..8cfc888 100644
  		    <key>settings</key>
  		    <dict>
  			<key>foreground</key>
+@@ -601,6 +601,28 @@ SOFTWARE.
+ 			<string>#CC00FF</string>
+ 		    </dict>
+ 		</dict>
++		<dict>
++			<key>name</key>
++			<string>Markdown: Bold</string>
++			<key>scope</key>
++			<string>markup.bold, punctuation.definition.bold</string>
++			<key>settings</key>
++			<dict>
++				<key>fontStyle</key>
++				<string>bold</string>
++			</dict>
++		</dict>
++		<dict>
++			<key>name</key>
++			<string>Markdown: Italic</string>
++			<key>scope</key>
++			<string>markup.italic, punctuation.definition.italic</string>
++			<key>settings</key>
++			<dict>
++				<key>fontStyle</key>
++				<string>italic</string>
++			</dict>
++		</dict>
+ 	</array>
+ 	<key>uuid</key>
+ 	<string>233F0694-0B9C-43E3-A44A-ECECF7DF6C73</string>
