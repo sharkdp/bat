@@ -7161,6 +7161,87 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
     dir
 }
 
+#[cfg(feature = "git")]
+#[test]
+fn diff_uses_the_lines_of_the_file_with_a_git_filter() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir(&repo).expect("can create repo directory");
+
+    // Like Git LFS, store something with other lines than the file: all lines joined into one.
+    let git_config = dir.path().join("gitconfig");
+    std::fs::write(
+        &git_config,
+        r#"[user]
+    name = Test
+    email = test@test.test
+[filter "join"]
+    clean = tr '\\n' ' '
+    smudge = tr ' ' '\\n'
+"#,
+    )
+    .expect("can write git config");
+    // `GIT_CONFIG_GLOBAL` needs Git 2.32.
+    let include = format!("include.path={}", git_config.display());
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", &include])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .expect("git command can run");
+        assert!(output.status.success(), "git {args:?} failed: {output:?}");
+        output.stdout
+    };
+    git(&["init"]);
+    std::fs::write(repo.join(".gitattributes"), "*.txt filter=join -text\n")
+        .expect("can write attributes");
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nthree\nfour\n").expect("can write file");
+    // Two folders with attributes of their own: one without the filter, one with it for more files.
+    for (folder, file, attributes) in [
+        ("plain", "plain.txt", "*.txt -filter\n"),
+        ("docs", "docs.md", "*.md filter=join -text\n"),
+    ] {
+        let folder = repo.join(folder);
+        std::fs::create_dir(&folder).expect("can create directory");
+        std::fs::write(folder.join(".gitattributes"), attributes).expect("can write attributes");
+        std::fs::write(folder.join(file), "one\ntwo\nthree\nfour\n").expect("can write file");
+    }
+    git(&["add", "."]);
+    git(&["commit", "-m", "initial"]);
+    assert_eq!(git(&["show", ":test.txt"]), b"one two three four ");
+    assert_eq!(
+        git(&["show", ":plain/plain.txt"]),
+        b"one\ntwo\nthree\nfour\n"
+    );
+    assert_eq!(git(&["show", ":docs/docs.md"]), b"one two three four ");
+
+    let bat_diff = |files: &[&str]| {
+        bat()
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", &git_config)
+            .args(["--diff", "--diff-context=0", "--color=never"])
+            .args(["--decorations=always", "--style=numbers,changes"])
+            .args(files)
+            .assert()
+            .success()
+            .stderr("")
+    };
+    bat_diff(&["test.txt"]).stdout("");
+
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nTHREE\nfour\n").expect("can write file");
+    bat_diff(&["test.txt"]).stdout("   3 ~ THREE\n");
+
+    // Nothing may carry over from one file to the next
+    std::fs::write(repo.join("plain/plain.txt"), "one\ntwo\nthree\nFOUR\n")
+        .expect("can write file");
+    std::fs::write(repo.join("docs/docs.md"), "one\nTWO\nthree\nfour\n").expect("can write file");
+    bat_diff(&["test.txt", "plain/plain.txt", "docs/docs.md", "test.txt"])
+        .stdout("   3 ~ THREE\n   4 ~ FOUR\n   2 ~ TWO\n   3 ~ THREE\n");
+}
+
 #[cfg(unix)]
 #[cfg(feature = "git")]
 #[test]
