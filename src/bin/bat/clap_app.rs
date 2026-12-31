@@ -656,6 +656,7 @@ pub fn build_app(interactive_output: bool) -> Command {
             .arg(
                 Arg::new("lessopen")
                     .long("lessopen")
+                    .overrides_with("lessopen")
                     .action(ArgAction::SetTrue)
                     .help("Enable the $LESSOPEN preprocessor"),
             )
@@ -663,6 +664,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                 Arg::new("no-lessopen")
                     .long("no-lessopen")
                     .action(ArgAction::SetTrue)
+                    .overrides_with("no-lessopen")
                     .overrides_with("lessopen")
                     .hide(true)
                     .help("Disable the $LESSOPEN preprocessor if enabled (overrides --lessopen)"),
