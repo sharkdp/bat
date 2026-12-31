@@ -563,7 +563,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                         changes, grid, header-filename, numbers, snip\n\n\
                      Possible values:\n\n  \
                      * default: enables recommended style components (default).\n  \
-                     * full: enables all available components.\n  \
+                     * full: enables all components except 'rule'.\n  \
                      * auto: same as 'default', unless the output is piped.\n  \
                      * plain: disables all available components.\n  \
                      * changes: show Git modification markers.\n  \
@@ -572,7 +572,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                      * header-filesize: show file sizes before the content.\n  \
                      * grid: vertical/horizontal lines to separate side bar\n          \
                        and the header from the content.\n  \
-                     * rule: horizontal lines to delimit files.\n  \
+                     * rule: horizontal lines to delimit files when 'grid' is off.\n  \
                      * numbers: show line numbers in the side bar.\n  \
                      * snip: draw separation lines between distinct line ranges.",
                 ),

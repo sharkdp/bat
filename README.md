@@ -521,7 +521,7 @@ The available pre-defined styles are:
 | Style | Description |
 |-------|-------------|
 | `default` | Enables the recommended style components listed above. |
-| `full` | Enables all available components. |
+| `full` | Enables all components except `rule`, since `grid` already separates files. |
 | `auto` | Same as `default`, unless the output is piped. |
 | `plain` | Disables all available components. |
 
@@ -534,9 +534,12 @@ The available individual components are:
 | `header-filename` | Show filenames before the content. |
 | `header-filesize` | Show file sizes before the content. |
 | `grid` | Vertical/horizontal lines to separate the side bar and header from the content. |
-| `rule` | Horizontal lines to delimit files. |
+| `rule` | Horizontal lines to delimit files when `grid` is off. |
 | `numbers` | Show line numbers in the side bar. |
 | `snip` | Draw separation lines between distinct line ranges. |
+
+To keep a horizontal line between files without the rest of the grid, use
+`--style=full,-grid,+rule`.
 
 >[!tip]
 > If you specify a default style in `bat`'s config file, you can change which components
