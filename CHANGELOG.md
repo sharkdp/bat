@@ -74,6 +74,8 @@
 
 ## Themes
 
+- Add italic and bold font styles for Markdown emphasis in the 1337, OneHalfDark, OneHalfLight, Sublime Snazzy, and TwoDark themes, see #4404 (@whyarealltheuserstaken)
+
 ## `bat` as a library
 
 # v0.27.0
