@@ -1,25 +1,26 @@
+use assert_cmd::assert::OutputAssertExt;
 use predicates::boolean::PredicateBooleanExt;
 use predicates::{prelude::predicate, str::PredicateStrExt};
 use serial_test::serial;
-use std::path::Path;
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::str::from_utf8;
 use tempfile::tempdir;
 
 #[cfg(unix)]
 mod unix {
-    pub use std::fs::File;
-    pub use std::io::{self, Write};
-    pub use std::path::PathBuf;
-    pub use std::process::Stdio;
     pub use std::thread;
     pub use std::time::{Duration, Instant};
 
-    pub use assert_cmd::assert::OutputAssertExt;
     pub use nix::pty::{openpty, OpenptyResult};
     pub use wait_timeout::ChildExt;
 
     pub const SAFE_CHILD_PROCESS_CREATION_TIME: Duration = Duration::from_millis(100);
     pub const CHILD_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
+
+    use super::{io, File};
 
     /// Reads PTY output until it goes quiet, retrying on EINTR (seen on macOS CI).
     pub fn read_pty_output(master: &mut File) -> Vec<u8> {
@@ -1713,7 +1714,6 @@ fn help_respects_no_color_on_terminal() {
     }
 }
 
-#[cfg(unix)]
 fn setup_temp_file(content: &[u8]) -> io::Result<(PathBuf, tempfile::TempDir)> {
     let dir = tempfile::tempdir().expect("Couldn't create tempdir");
     let path = dir.path().join("temp_file");
@@ -1721,7 +1721,6 @@ fn setup_temp_file(content: &[u8]) -> io::Result<(PathBuf, tempfile::TempDir)> {
     Ok((path, dir))
 }
 
-#[cfg(unix)]
 #[test]
 fn basic_io_cycle() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1737,7 +1736,6 @@ fn basic_io_cycle() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn first_file_cyclic_is_ok() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1753,7 +1751,6 @@ fn first_file_cyclic_is_ok() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn empty_file_cycle_is_ok() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1769,7 +1766,6 @@ fn empty_file_cycle_is_ok() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn stdin_to_stdout_cycle() -> io::Result<()> {
     let (filename, dir) = setup_temp_file(b"I am not empty")?;
@@ -1783,6 +1779,28 @@ fn stdin_to_stdout_cycle() -> io::Result<()> {
         .assert();
     drop(dir);
     res.failure();
+    Ok(())
+}
+
+#[test]
+fn append_to_input_is_io_cycle() -> io::Result<()> {
+    for from_stdin in [false, true] {
+        let (filename, _dir) = setup_temp_file(b"I am not empty")?;
+
+        let mut command = bat_raw_command();
+        if from_stdin {
+            command.stdin(File::open(&filename)?);
+        } else {
+            command.arg(&filename);
+        }
+        command
+            .stdout(File::options().append(true).open(&filename)?)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("IO circle detected"));
+
+        assert_eq!(std::fs::read(&filename)?, b"I am not empty");
+    }
     Ok(())
 }
 
@@ -3232,6 +3250,23 @@ fn config_location_from_bat_config_dir_variable() {
         .assert()
         .success()
         .stdout(predicate::str::is_match("conf/config\n").unwrap());
+}
+
+#[test]
+fn empty_directory_env_vars_are_ignored() {
+    for (key, flag) in [
+        ("BAT_CONFIG_DIR", "--config-dir"),
+        ("BAT_CACHE_PATH", "--cache-dir"),
+    ] {
+        let default_dir = bat_with_config().arg(flag).output().unwrap().stdout;
+
+        bat_with_config()
+            .env(key, "")
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(default_dir);
+    }
 }
 
 #[test]
@@ -7124,6 +7159,87 @@ fn setup_diff_test_repo() -> tempfile::TempDir {
     .expect("can write modified test file");
 
     dir
+}
+
+#[cfg(feature = "git")]
+#[test]
+fn diff_uses_the_lines_of_the_file_with_a_git_filter() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("can create temporary directory");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir(&repo).expect("can create repo directory");
+
+    // Like Git LFS, store something with other lines than the file: all lines joined into one.
+    let git_config = dir.path().join("gitconfig");
+    std::fs::write(
+        &git_config,
+        r#"[user]
+    name = Test
+    email = test@test.test
+[filter "join"]
+    clean = tr '\\n' ' '
+    smudge = tr ' ' '\\n'
+"#,
+    )
+    .expect("can write git config");
+    // `GIT_CONFIG_GLOBAL` needs Git 2.32.
+    let include = format!("include.path={}", git_config.display());
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", &include])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .expect("git command can run");
+        assert!(output.status.success(), "git {args:?} failed: {output:?}");
+        output.stdout
+    };
+    git(&["init"]);
+    std::fs::write(repo.join(".gitattributes"), "*.txt filter=join -text\n")
+        .expect("can write attributes");
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nthree\nfour\n").expect("can write file");
+    // Two folders with attributes of their own: one without the filter, one with it for more files.
+    for (folder, file, attributes) in [
+        ("plain", "plain.txt", "*.txt -filter\n"),
+        ("docs", "docs.md", "*.md filter=join -text\n"),
+    ] {
+        let folder = repo.join(folder);
+        std::fs::create_dir(&folder).expect("can create directory");
+        std::fs::write(folder.join(".gitattributes"), attributes).expect("can write attributes");
+        std::fs::write(folder.join(file), "one\ntwo\nthree\nfour\n").expect("can write file");
+    }
+    git(&["add", "."]);
+    git(&["commit", "-m", "initial"]);
+    assert_eq!(git(&["show", ":test.txt"]), b"one two three four ");
+    assert_eq!(
+        git(&["show", ":plain/plain.txt"]),
+        b"one\ntwo\nthree\nfour\n"
+    );
+    assert_eq!(git(&["show", ":docs/docs.md"]), b"one two three four ");
+
+    let bat_diff = |files: &[&str]| {
+        bat()
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", &git_config)
+            .args(["--diff", "--diff-context=0", "--color=never"])
+            .args(["--decorations=always", "--style=numbers,changes"])
+            .args(files)
+            .assert()
+            .success()
+            .stderr("")
+    };
+    bat_diff(&["test.txt"]).stdout("");
+
+    std::fs::write(repo.join("test.txt"), "one\ntwo\nTHREE\nfour\n").expect("can write file");
+    bat_diff(&["test.txt"]).stdout("   3 ~ THREE\n");
+
+    // Nothing may carry over from one file to the next
+    std::fs::write(repo.join("plain/plain.txt"), "one\ntwo\nthree\nFOUR\n")
+        .expect("can write file");
+    std::fs::write(repo.join("docs/docs.md"), "one\nTWO\nthree\nfour\n").expect("can write file");
+    bat_diff(&["test.txt", "plain/plain.txt", "docs/docs.md", "test.txt"])
+        .stdout("   3 ~ THREE\n   4 ~ FOUR\n   2 ~ TWO\n   3 ~ THREE\n");
 }
 
 #[cfg(unix)]
