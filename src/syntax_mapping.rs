@@ -409,6 +409,26 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_arduino_module_and_template_files_to_cpp() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/Blink.ino",
+            "/path/to/module.cppm",
+            "/path/to/module.ixx",
+            "/path/to/vector.tcc",
+            "/path/to/vector.tpp",
+            "/path/to/vector.txx",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("C++")),
+                "{path} should map to C++"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
