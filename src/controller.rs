@@ -1,7 +1,7 @@
 use crate::assets::HighlightingAssets;
 use crate::config::{Config, VisibleLines};
 #[cfg(feature = "git")]
-use crate::diff::{get_git_diff, LineChanges};
+use crate::diff::{GitDiff, LineChanges};
 use crate::error::*;
 use crate::input::{Input, InputReader, OpenedInput};
 #[cfg(feature = "lessopen")]
@@ -118,14 +118,39 @@ impl Controller<'_> {
         // next one.
         let mut printed_any = false;
 
-        for input in inputs {
+        #[cfg(feature = "git")]
+        let mut git_diff = GitDiff::default();
+
+        let mut inputs = inputs.into_iter();
+        while let Some(input) = inputs.next() {
+            #[cfg(feature = "git")]
+            {
+                git_diff.keep_repository = inputs.as_slice().iter().any(|input| !input.is_stdin());
+            }
+
             let identifier = stdout_identifier.as_ref();
             let is_first = !printed_any;
             let result = if input.is_stdin() {
-                self.print_input(input, &mut writer, io::stdin().lock(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::stdin().lock(),
+                    identifier,
+                    is_first,
+                    #[cfg(feature = "git")]
+                    &mut git_diff,
+                )
             } else {
                 // Use dummy stdin since stdin is actually not used (#1902)
-                self.print_input(input, &mut writer, io::empty(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::empty(),
+                    identifier,
+                    is_first,
+                    #[cfg(feature = "git")]
+                    &mut git_diff,
+                )
             };
             if matches!(result, Ok(true)) {
                 printed_any = true;
@@ -157,6 +182,7 @@ impl Controller<'_> {
         stdin: R,
         stdout_identifier: Option<&Identifier>,
         is_first: bool,
+        #[cfg(feature = "git")] git_diff: &mut GitDiff,
     ) -> Result<bool> {
         let mut opened_input = {
             #[cfg(feature = "lessopen")]
@@ -175,7 +201,7 @@ impl Controller<'_> {
         {
             match opened_input.kind {
                 crate::input::OpenedInputKind::OrdinaryFile(ref path) => {
-                    let diff = get_git_diff(path);
+                    let diff = git_diff.get(path);
 
                     // Skip files without Git modifications, and files for which
                     // there is no Git information (untracked, outside a repository)
