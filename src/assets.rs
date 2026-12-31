@@ -172,9 +172,7 @@ impl HighlightingAssets {
         }
 
         if let Some(MappingTarget::MapTo(syntax_name)) = syntax_match {
-            return self
-                .find_syntax_by_token(syntax_name)?
-                .ok_or_else(|| Error::UnknownSyntax(syntax_name.to_owned()));
+            return self.get_syntax_by_token(syntax_name);
         }
 
         let file_name = path.file_name().unwrap_or_default();
@@ -224,21 +222,12 @@ impl HighlightingAssets {
         }
     }
 
-    pub(crate) fn get_syntax(
+    pub(crate) fn detect_syntax(
         &self,
-        language: Option<&str>,
         fallback_syntax: Option<&str>,
         input: &mut OpenedInput,
         mapping: &SyntaxMapping,
     ) -> Result<SyntaxReferenceInSet<'_>> {
-        if let Some(language) = language {
-            let syntax_set = self.get_syntax_set()?;
-            return syntax_set
-                .find_syntax_by_token(language)
-                .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set })
-                .ok_or_else(|| Error::UnknownSyntax(language.to_owned()));
-        }
-
         let path = input.path();
         let absolute_path = path.and_then(|p| {
             PathAbs::new(p)
@@ -278,8 +267,7 @@ impl HighlightingAssets {
                 if let Some(syntax_in_set) = self.get_first_line_syntax(&mut input.reader)? {
                     Ok(syntax_in_set)
                 } else if let Some(language) = fallback_syntax {
-                    self.find_syntax_by_token(language)?
-                        .ok_or_else(|| Error::UnknownSyntax(language.to_owned()))
+                    self.get_syntax_by_token(language)
                 } else {
                     Err(Error::UndetectedSyntax(path))
                 }
@@ -327,11 +315,12 @@ impl HighlightingAssets {
         self.find_syntax_by_extension(Some(OsStr::new(hidden_file_extension)))
     }
 
-    fn find_syntax_by_token(&self, token: &str) -> Result<Option<SyntaxReferenceInSet<'_>>> {
+    pub(crate) fn get_syntax_by_token(&self, token: &str) -> Result<SyntaxReferenceInSet<'_>> {
         let syntax_set = self.get_syntax_set()?;
-        Ok(syntax_set
+        syntax_set
             .find_syntax_by_token(token)
-            .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set }))
+            .map(|syntax| SyntaxReferenceInSet { syntax, syntax_set })
+            .ok_or_else(|| Error::UnknownSyntax(token.to_owned()))
     }
 
     fn get_syntax_for_file_name(
@@ -466,13 +455,12 @@ mod tests {
 
         fn get_syntax_name(
             &self,
-            language: Option<&str>,
             fallback_syntax: Option<&str>,
             input: &mut OpenedInput,
             mapping: &SyntaxMapping,
         ) -> String {
             self.assets
-                .get_syntax(language, fallback_syntax, input, mapping)
+                .detect_syntax(fallback_syntax, input, mapping)
                 .map(|syntax_in_set| syntax_in_set.syntax.name.clone())
                 .unwrap_or_else(|_| "!no syntax!".to_owned())
         }
@@ -492,7 +480,7 @@ mod tests {
             let dummy_stdin: &[u8] = &[];
             let mut opened_input = input.open(dummy_stdin, None).unwrap();
 
-            self.get_syntax_name(None, None, &mut opened_input, &self.syntax_mapping)
+            self.get_syntax_name(None, &mut opened_input, &self.syntax_mapping)
         }
 
         fn syntax_for_file_with_content_os(&self, file_name: &OsStr, first_line: &str) -> String {
@@ -502,7 +490,7 @@ mod tests {
             let dummy_stdin: &[u8] = &[];
             let mut opened_input = input.open(dummy_stdin, None).unwrap();
 
-            self.get_syntax_name(None, None, &mut opened_input, &self.syntax_mapping)
+            self.get_syntax_name(None, &mut opened_input, &self.syntax_mapping)
         }
 
         #[cfg(unix)]
@@ -522,7 +510,7 @@ mod tests {
             let input = Input::stdin().with_name(Some(file_name));
             let mut opened_input = input.open(content, None).unwrap();
 
-            self.get_syntax_name(None, None, &mut opened_input, &self.syntax_mapping)
+            self.get_syntax_name(None, &mut opened_input, &self.syntax_mapping)
         }
 
         fn syntax_is_same_for_inputkinds(&self, file_name: &str, content: &str) -> bool {
@@ -874,7 +862,7 @@ contexts:
         let mut opened_input = input.open(dummy_stdin, None).unwrap();
 
         assert_eq!(
-            test.get_syntax_name(None, None, &mut opened_input, &test.syntax_mapping),
+            test.get_syntax_name(None, &mut opened_input, &test.syntax_mapping),
             "SSH Config"
         );
     }
@@ -901,7 +889,7 @@ contexts:
         let mut opened_input = input.open(dummy_stdin, None).unwrap();
 
         assert_eq!(
-            test.get_syntax_name(None, None, &mut opened_input, &test.syntax_mapping),
+            test.get_syntax_name(None, &mut opened_input, &test.syntax_mapping),
             "Ruby"
         );
     }
