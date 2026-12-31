@@ -1,8 +1,10 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+
+use bat::bat_warning;
 
 use crate::directories::PROJECT_DIRS;
 
@@ -139,18 +141,39 @@ pub fn get_args_from_env_opts_var() -> Option<Result<Vec<OsString>, shell_words:
 /// Reads a config file, honoring and removing a leading byte order mark. Windows PowerShell
 /// writes UTF-8 with a BOM for `Set-Content -Encoding UTF8`, and UTF-16LE with a BOM for `>`
 /// and `Out-File`. Without a BOM, the file must be UTF-8.
+///
+/// A missing file is fine, but if the file exists and can't be used, print a warning, so that
+/// it is clear why the options in it don't apply.
 fn read_config_file(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
+    let content = match fs::read(path) {
+        Ok(bytes) => decode_config(bytes),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return None
+        }
+        Err(e) => Err(e.to_string()),
+    };
+
+    content
+        .map_err(|reason| bat_warning!("Ignoring config file '{}': {reason}", path.display()))
+        .ok()
+}
+
+fn decode_config(bytes: Vec<u8>) -> Result<String, String> {
     // `for_bom` reads the UTF-32LE BOM (FF FE 00 00) as UTF-16LE. UTF-32 is not supported,
     // so skip such a file instead of turning its NUL bytes into arguments.
     if bytes.starts_with(b"\xFF\xFE\x00\x00") {
-        return None;
+        return Err("UTF-32 is not supported".into());
     }
     match encoding_rs::Encoding::for_bom(&bytes) {
         Some((encoding, bom_length)) => encoding
             .decode_without_bom_handling_and_without_replacement(&bytes[bom_length..])
-            .map(|content| content.into_owned()),
-        None => String::from_utf8(bytes).ok(),
+            .map(|content| content.into_owned())
+            .ok_or_else(|| format!("not valid {}", encoding.name())),
+        None => String::from_utf8(bytes).map_err(|e| {
+            let valid = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+            let line = valid.iter().filter(|&&byte| byte == b'\n').count() + 1;
+            format!("not valid UTF-8 on line {line}")
+        }),
     }
 }
 
