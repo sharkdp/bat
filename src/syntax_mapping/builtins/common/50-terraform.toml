@@ -1,0 +1,4 @@
+# OpenTofu, HashiCorp Nomad, and Terraform backend/state files
+[mappings]
+"Terraform" = ["*.tofu", "*.nomad", "*.tfbackend"]
+"JSON" = ["*.tfstate.backup"]

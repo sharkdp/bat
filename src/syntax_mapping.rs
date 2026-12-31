@@ -409,6 +409,24 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_hashicorp_and_opentofu_files() {
+        let map = SyntaxMapping::new();
+
+        for (path, syntax) in [
+            ("/path/to/main.tofu", "Terraform"),
+            ("/path/to/job.nomad", "Terraform"),
+            ("/path/to/dev.tfbackend", "Terraform"),
+            ("/path/to/terraform.tfstate.backup", "JSON"),
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo(syntax)),
+                "{path} should map to {syntax}"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
