@@ -1418,7 +1418,10 @@ fn markdown_emphasis_output(theme: &str, extra_args: &[&str]) -> Vec<u8> {
         .clone()
 }
 
+/// This test ensures patched themes apply Markdown italic and bold font styles.
+/// It is 'ignore'd by default because it requires themes.bin to be up-to-date.
 #[test]
+#[ignore]
 fn markdown_emphasis_font_styles_for_patched_themes() {
     // These themes previously colored Markdown emphasis without applying
     // italic/bold font styles. GitHub is omitted because it is refreshed
