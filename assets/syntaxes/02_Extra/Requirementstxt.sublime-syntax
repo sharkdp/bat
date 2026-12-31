@@ -28,6 +28,15 @@ contexts:
       scope: constant.other.version-control.requirements-txt
     - match: '(?i)^\[?--?[\da-z\-]*\]?'
       scope: entity.name.function.option.requirements-txt
+    # Options that follow a requirement, usually on an indented continuation line
+    # https://pip.pypa.io/en/stable/topics/secure-installs/#hash-checking-mode
+    - match: '(?i)(?<=\s)(--hash)(=|\s+)([\da-z]+:[\da-f]+)'
+      captures:
+        1: entity.name.function.option.requirements-txt
+        2: keyword.operator.assignment.requirements-txt
+        3: constant.other.hash.requirements-txt
+    - match: '(?i)(?<=\s)--?[a-z][\da-z\-]*'
+      scope: entity.name.function.option.requirements-txt
     - match: '{{operator}}'
       scope: keyword.operator.logical.requirements-txt
     - match: '(\[)'
