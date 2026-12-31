@@ -6,3 +6,6 @@
 UUID=9e6faddf-31ab-3f3e-9b50-2ad4fbc2ea8b	/         	ext4      	rw,relatime,data=ordered	0 0
 UUID=9e6faddf-31ab-3f3e-9b50-2ad4fbc2ea8b	/         	ext4      	rw,relatime,data=ordered	1 1
 UUID=62F8-2047      	/boot     	vfat      	rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro	2 2
+UUID=5b1564b2-2e2c-452c-bcfa-d1f572ae99f2	none      	swap      	defaults	0 0
+/dev/sda2           	swap      	swap      	defaults	0 0
+UUID=9e6faddf-31ab-3f3e-9b50-2ad4fbc2ea8b	mnt       	ext4      	defaults	0 0
