@@ -60,6 +60,16 @@ contexts:
       comment: mount point
       set: fstab_filesystem
       scope: string.unquoted.mountpoint
+    - match: '\s*(?:none|swap)(?=\s|$)\s*'
+      comment: swap areas have no mount point
+      set: fstab_filesystem
+      scope: string.unquoted.mountpoint
+    - match: '\s*((?:UUID|LABEL|PARTUUID|PARTLABEL)=)([^\s]+)\s*'
+      comment: device by uuid or label (the second field of crypttab)
+      set: fstab_filesystem
+      captures:
+        1: punctuation.accessor
+        2: keyword.other.device
     - match: '\s*[^\s]+\s*'
       comment: mount point without leading slash (invalid)
       set: fstab_filesystem

@@ -1,0 +1,4 @@
+# <target name> <source device> <key file> <options>
+cryptroot	UUID=2f9a8428-ac69-478a-88a2-4aa458565431	none	luks,discard
+cryptdata	/dev/sdb1	/etc/keys/data.key	luks
+cryptswap	PARTUUID=6d2a3c5e-02	/dev/urandom	swap,cipher=aes-xts-plain64,size=256
