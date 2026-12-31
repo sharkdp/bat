@@ -57,9 +57,6 @@ struct Attributes {
     /// REGEX: `\^[()][AB0-3]`
     charset: String,
 
-    /// A buffer for unknown sequences.
-    unknown_buffer: String,
-
     /// ON:  ^[1m
     /// OFF: ^[22m
     bold: String,
@@ -113,7 +110,6 @@ impl Attributes {
             background: "".to_owned(),
             underlined: "".to_owned(),
             charset: "".to_owned(),
-            unknown_buffer: "".to_owned(),
             bold: "".to_owned(),
             dim: "".to_owned(),
             underline: "".to_owned(),
@@ -133,16 +129,18 @@ impl Attributes {
         use EscapeSequence::*;
         match sequence {
             Text(_) => return false,
-            Unknown(_) => { /* defer to update_with_unsupported */ }
+            Unknown(_) => { /* unsupported */ }
             OSC {
                 raw_sequence,
                 command,
+                terminator,
                 ..
             } => {
-                if command.starts_with("8;") {
+                // Repeating an unterminated hyperlink would hide the text after it.
+                if command.starts_with("8;") && !terminator.is_empty() {
                     return self.update_with_hyperlink(command, raw_sequence);
                 }
-                /* defer to update_with_unsupported */
+                /* unsupported */
             }
             CSI {
                 final_byte,
@@ -153,7 +151,7 @@ impl Attributes {
                     "m" => return self.update_with_sgr(parameters),
                     _ => {
                         // NOTE(eth-p): We might want to ignore these, since they involve cursor or buffer manipulation.
-                        /* defer to update_with_unsupported */
+                        /* unsupported */
                     }
                 }
             }
@@ -162,12 +160,12 @@ impl Attributes {
                 match iter.next() {
                     Some('(') => return self.update_with_charset('(', iter),
                     Some(')') => return self.update_with_charset(')', iter),
-                    _ => { /* defer to update_with_unsupported */ }
+                    _ => { /* unsupported */ }
                 }
             }
         }
 
-        self.update_with_unsupported(sequence.raw())
+        false
     }
 
     fn sgr_reset(&mut self) {
@@ -302,11 +300,6 @@ impl Attributes {
         true
     }
 
-    fn update_with_unsupported(&mut self, sequence: &str) -> bool {
-        self.unknown_buffer.push_str(sequence);
-        false
-    }
-
     fn update_with_hyperlink(&mut self, command: &str, sequence: &str) -> bool {
         // OSC 8 ; params ; URI -- an empty URI ends the hyperlink (params may be set).
         if command.splitn(3, ';').nth(2).is_none_or(str::is_empty) {
@@ -319,8 +312,12 @@ impl Attributes {
         true
     }
 
-    fn update_with_charset(&mut self, kind: char, set: impl Iterator<Item = char>) -> bool {
-        self.charset = format!("\x1B{kind}{}", set.take(1).collect::<String>());
+    fn update_with_charset(&mut self, kind: char, mut set: impl Iterator<Item = char>) -> bool {
+        // Repeating a sequence without a character set would swallow the text after it.
+        let Some(set) = set.next() else {
+            return false;
+        };
+        self.charset = format!("\x1B{kind}{set}");
         true
     }
 
@@ -467,7 +464,12 @@ impl EscapeSequenceOffsets {
 /// ```
 pub struct EscapeSequenceOffsetsIterator<'a> {
     text: &'a str,
+    /// Characters before the trailing line terminator, so that an incomplete
+    /// sequence at the end of a line cannot consume it.
     chars: Peekable<OffsetCharIndices<'a>>,
+    /// Start of the trailing line terminator, or the text length if there is
+    /// none or it was already returned.
+    terminator_start: usize,
 }
 
 /// `CharIndices` over a suffix of the text, reporting indices into the whole text.
@@ -506,13 +508,18 @@ fn find_sequence_introducer(text: &str, from: usize) -> usize {
 
 impl<'a> EscapeSequenceOffsetsIterator<'a> {
     pub fn new(text: &'a str) -> EscapeSequenceOffsetsIterator<'a> {
+        let body = text
+            .strip_suffix("\r\n")
+            .or_else(|| text.strip_suffix('\n'))
+            .unwrap_or(text);
         EscapeSequenceOffsetsIterator {
             text,
             chars: OffsetCharIndices {
                 base: 0,
-                inner: text.char_indices(),
+                inner: body.char_indices(),
             }
             .peekable(),
+            terminator_start: body.len(),
         }
     }
 
@@ -539,9 +546,11 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
         let start = self.chars.peek()?.0;
         // Scan bytes for the next introducer, then resume char iteration there.
         let end = find_sequence_introducer(self.text, start);
+        // Text that reaches the end of the line includes the line terminator.
+        self.terminator_start = self.terminator_start.max(end);
         self.chars = OffsetCharIndices {
             base: end,
-            inner: self.text[end..].char_indices(),
+            inner: self.text[end..self.terminator_start].char_indices(),
         }
         .peekable();
         Some(EscapeSequenceOffsets::Text { start, end })
@@ -635,7 +644,7 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
     fn take_string_body(&mut self) -> usize {
         match self.chars_take_while(|c| !matches!(c, '\x07' | '\x1B' | '\u{9C}')) {
             Some((_, end)) => end,
-            None => self.text.len(),
+            None => self.terminator_start,
         }
     }
 
@@ -704,7 +713,7 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
         debug_assert!(matches!(nf_open_char, '\x20'..='\x2F'));
 
         let start: usize = nf_open_index;
-        let mut end: usize = start;
+        let mut end: usize = start + nf_open_char.len_utf8();
 
         // Keep iterating while within the range of `0x20-0x2F`.
         match self.chars_take_while(|c| matches!(c, '\x20'..='\x2F')) {
@@ -737,6 +746,14 @@ impl Iterator for EscapeSequenceOffsetsIterator<'_> {
         match self.chars.peek() {
             Some((_, c)) if is_sequence_introducer(*c) => self.next_sequence(),
             Some((_, _)) => self.next_text(),
+            None if self.terminator_start < self.text.len() => {
+                let start = self.terminator_start;
+                self.terminator_start = self.text.len();
+                Some(EscapeSequenceOffsets::Text {
+                    start,
+                    end: self.text.len(),
+                })
+            }
             None => None,
         }
     }
@@ -1120,9 +1137,39 @@ mod tests {
             Some(EscapeSequenceOffsets::NF {
                 start_sequence: 0,
                 start: 1,
-                end: 1
+                end: 2
             })
         );
+    }
+
+    #[test]
+    fn test_incomplete_escape_sequence_does_not_consume_line_terminator() {
+        for sequence in [
+            "\x1B",
+            "\x1B[",
+            "\x1B[3",
+            "\x1B(",
+            "\x1B]0;title",
+            "\x1B]8;;https://example.com/",
+            "\x1BPq",
+            "\u{9B}",
+            "\u{9D}0;title",
+        ] {
+            for terminator in ["\n", "\r\n"] {
+                let line = format!("text{sequence}{terminator}");
+                let chunks: Vec<_> = EscapeSequenceIterator::new(&line).collect();
+                assert_eq!(chunks.len(), 3, "{line:?}: {chunks:?}");
+                assert_eq!(chunks[1].raw(), sequence);
+                assert_eq!(chunks[2], EscapeSequence::Text(terminator));
+
+                // An incomplete sequence is not a style to repeat on later lines.
+                let mut style = crate::vscreen::AnsiStyle::new();
+                for chunk in chunks {
+                    style.update(chunk);
+                }
+                assert_eq!(style.to_string(), "", "{line:?}");
+            }
+        }
     }
 
     #[test]
