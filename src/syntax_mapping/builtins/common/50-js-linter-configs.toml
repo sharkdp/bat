@@ -1,0 +1,9 @@
+# These dotfiles have no extension and accept JSON or YAML. Like .eslintrc and
+# .prettierrc, YAML covers both forms because valid JSON is also valid YAML.
+[mappings]
+"YAML" = [
+    ".markdownlintrc",
+    ".stylelintrc",
+    ".commitlintrc",
+    ".lintstagedrc",
+]
