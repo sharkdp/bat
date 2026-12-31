@@ -16,7 +16,7 @@ impl AnsiStyle {
 
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.attributes.is_none()
+        self.attributes.as_ref().is_none_or(Attributes::is_empty)
     }
 
     pub fn update(&mut self, sequence: EscapeSequence) -> bool {
@@ -29,10 +29,10 @@ impl AnsiStyle {
         }
     }
 
-    pub fn to_reset_sequence(&self) -> String {
+    pub fn to_reset_sequence(&self) -> &'static str {
         match self.attributes {
             Some(ref a) => a.to_reset_sequence(),
-            None => String::new(),
+            None => "",
         }
     }
 }
@@ -46,12 +46,376 @@ impl Display for AnsiStyle {
     }
 }
 
+const SGR_BOLD: u16 = 1 << 0;
+const SGR_DIM: u16 = 1 << 1;
+const SGR_UNDERLINE: u16 = 1 << 2;
+const SGR_ITALIC: u16 = 1 << 3;
+const SGR_STRIKE: u16 = 1 << 4;
+const SGR_REVERSE: u16 = 1 << 5;
+const SGR_BLINK: u16 = 1 << 6;
+const SGR_CONCEAL: u16 = 1 << 7;
+const SGR_OVERLINE: u16 = 1 << 8;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum SgrColor {
+    #[default]
+    None,
+    /// Standard or bright ANSI color (`30..=37`, `40..=47`, `90..=97`, `100..=107`).
+    Basic(u8),
+    /// Extended 256-color sequence with missing index (`\x1B[{base};5;m`).
+    IndexedEmpty,
+    /// Extended 256-color sequence (`\x1B[{base};5;{index}m`).
+    Indexed(u16),
+    /// Extended 24-bit color sequence with 0..=3 trailing parameters.
+    Rgb0,
+    Rgb1(u16),
+    Rgb2(u16, u16),
+    Rgb3(u16, u16, u16),
+    /// Extended color sequence with an unrecognized sub-mode (`\x1B[{base};{sub}m`).
+    Other(u16),
+}
+
+#[inline]
+fn parse_u16_bytes(mut bytes: &[u8]) -> Option<u16> {
+    if bytes.first() == Some(&b'+') {
+        bytes = &bytes[1..];
+    }
+    if bytes.is_empty() {
+        return None;
+    }
+    let mut acc: u32 = 0;
+    for &b in bytes {
+        let digit = b.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        acc = acc * 10 + u32::from(digit);
+        if acc > u32::from(u16::MAX) {
+            return None;
+        }
+    }
+    Some(acc as u16)
+}
+
+#[inline]
+fn push_bytes(buf: &mut [u8], pos: &mut usize, src: &[u8]) {
+    let end = *pos + src.len();
+    buf[*pos..end].copy_from_slice(src);
+    *pos = end;
+}
+
+#[inline]
+fn push_u16(buf: &mut [u8], pos: &mut usize, mut n: u16) {
+    if n < 10 {
+        buf[*pos] = b'0' + (n as u8);
+        *pos += 1;
+        return;
+    }
+    if n < 100 {
+        buf[*pos] = b'0' + ((n / 10) as u8);
+        buf[*pos + 1] = b'0' + ((n % 10) as u8);
+        *pos += 2;
+        return;
+    }
+    if n < 1000 {
+        buf[*pos] = b'0' + ((n / 100) as u8);
+        let rem = n % 100;
+        buf[*pos + 1] = b'0' + ((rem / 10) as u8);
+        buf[*pos + 2] = b'0' + ((rem % 10) as u8);
+        *pos += 3;
+        return;
+    }
+    let mut digits = [0u8; 5];
+    let mut k = 0;
+    while n > 0 {
+        digits[k] = b'0' + ((n % 10) as u8);
+        n /= 10;
+        k += 1;
+    }
+    while k > 0 {
+        k -= 1;
+        buf[*pos] = digits[k];
+        *pos += 1;
+    }
+}
+
+impl SgrColor {
+    #[inline]
+    fn is_none(self) -> bool {
+        matches!(self, SgrColor::None)
+    }
+
+    /// Appends the canonical SGR escape sequence for this color into `buf` (at most 25 bytes).
+    #[inline]
+    fn write_to_buf(self, base: u8, buf: &mut [u8], pos: &mut usize) {
+        match self {
+            SgrColor::None => {}
+            SgrColor::Basic(code) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(code));
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+            SgrColor::IndexedEmpty => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";5;m");
+            }
+            SgrColor::Indexed(index) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";5;");
+                push_u16(buf, pos, index);
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+            SgrColor::Rgb0 => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";2;m");
+            }
+            SgrColor::Rgb1(r) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";2;");
+                push_u16(buf, pos, r);
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+            SgrColor::Rgb2(r, g) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";2;");
+                push_u16(buf, pos, r);
+                buf[*pos] = b';';
+                *pos += 1;
+                push_u16(buf, pos, g);
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+            SgrColor::Rgb3(r, g, b) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                push_bytes(buf, pos, b";2;");
+                push_u16(buf, pos, r);
+                buf[*pos] = b';';
+                *pos += 1;
+                push_u16(buf, pos, g);
+                buf[*pos] = b';';
+                *pos += 1;
+                push_u16(buf, pos, b);
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+            SgrColor::Other(sub) => {
+                push_bytes(buf, pos, b"\x1B[");
+                push_u16(buf, pos, u16::from(base));
+                buf[*pos] = b';';
+                *pos += 1;
+                push_u16(buf, pos, sub);
+                buf[*pos] = b'm';
+                *pos += 1;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn fmt_with_base(self, base: u8, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let mut buf = [0u8; 32];
+        let mut len = 0;
+        self.write_to_buf(base, &mut buf, &mut len);
+        f.write_str(std::str::from_utf8(&buf[..len]).unwrap())
+    }
+}
+
+/// Zero-allocation single-pass byte iterator normalizing `;`-separated SGR
+/// parameters (including ISO 8613-6 `:`-separated sub-parameters) into a plain
+/// `u16` token stream.
+struct SgrTokens<'a> {
+    bytes: &'a [u8],
+    cursor: usize,
+    done: bool,
+    pending: [u16; 4],
+    pos: u8,
+    len: u8,
+}
+
+impl<'a> SgrTokens<'a> {
+    #[inline]
+    fn new(parameters: &'a str) -> Self {
+        SgrTokens {
+            bytes: parameters.as_bytes(),
+            cursor: 0,
+            done: false,
+            pending: [0; 4],
+            pos: 0,
+            len: 0,
+        }
+    }
+
+    #[cold]
+    fn parse_colon_group(&mut self, code: Option<u16>, sub_bytes: &[u8]) -> Option<u16> {
+        let code = code?;
+        let mut sub = sub_bytes.split(|&b| b == b':');
+        let sub0 = sub.next()?;
+
+        match code {
+            4 => {
+                // Underline style: 4:0 means no underline, any other
+                // style still underlines (re-emitted as plain SGR 4).
+                let style = parse_u16_bytes(sub0).unwrap_or(1);
+                Some(if style == 0 { 24 } else { 4 })
+            }
+            38 | 48 | 58 => {
+                // Colon-form color: mode 5 takes one palette index,
+                // mode 2 takes r;g;b, optionally preceded by a
+                // colorspace id (empty or a number) which is dropped.
+                let mode = parse_u16_bytes(sub0)?;
+                match mode {
+                    5 => {
+                        let index = sub.next().and_then(parse_u16_bytes)?;
+                        self.pending[0] = 5;
+                        self.pending[1] = index;
+                        self.pos = 0;
+                        self.len = 2;
+                        Some(code)
+                    }
+                    2 => {
+                        let mut rgb = [0u16; 4];
+                        let mut count = 0usize;
+                        for p in sub {
+                            if p.is_empty() {
+                                continue;
+                            }
+                            if let Some(v) = parse_u16_bytes(p) {
+                                if count < 4 {
+                                    rgb[count] = v;
+                                }
+                                count += 1;
+                                if count > 4 {
+                                    break;
+                                }
+                            }
+                        }
+                        let [r, g, b] = match count {
+                            3 => [rgb[0], rgb[1], rgb[2]],
+                            // A leading colorspace id: drop it.
+                            4 => [rgb[1], rgb[2], rgb[3]],
+                            _ => return None,
+                        };
+                        self.pending = [2, r, g, b];
+                        self.pos = 0;
+                        self.len = 4;
+                        Some(code)
+                    }
+                    _ => None,
+                }
+            }
+            // Other codes have no defined sub-parameters: ignore the
+            // whole group rather than applying or resetting anything.
+            _ => None,
+        }
+    }
+}
+
+impl Iterator for SgrTokens<'_> {
+    type Item = u16;
+
+    #[inline]
+    fn next(&mut self) -> Option<u16> {
+        if self.pos < self.len {
+            let token = self.pending[self.pos as usize];
+            self.pos += 1;
+            return Some(token);
+        }
+
+        let bytes = self.bytes;
+        let total = bytes.len();
+
+        while !self.done {
+            let start = self.cursor;
+            let mut i = start;
+            let mut acc: u32 = 0;
+            let mut valid = true;
+            let mut saw_colon = false;
+
+            while i < total {
+                let b = bytes[i];
+                if b == b';' {
+                    break;
+                }
+                if b == b':' {
+                    saw_colon = true;
+                    break;
+                }
+                let digit = b.wrapping_sub(b'0');
+                if digit <= 9 && valid {
+                    acc = acc * 10 + u32::from(digit);
+                    if acc > u32::from(u16::MAX) {
+                        valid = false;
+                    }
+                } else if i == start && b == b'+' {
+                    // Match `str::parse::<u16>()` accepting a leading '+'.
+                } else {
+                    valid = false;
+                }
+                i += 1;
+            }
+
+            if !saw_colon {
+                if i < total {
+                    self.cursor = i + 1;
+                } else {
+                    self.cursor = total;
+                    self.done = true;
+                }
+
+                if i == start {
+                    // An empty parameter means 0 (reset), as before.
+                    return Some(0);
+                }
+                if valid && !(i == start + 1 && bytes[start] == b'+') {
+                    return Some(acc as u16);
+                }
+                // Unparseable group: ignore it instead of resetting.
+                continue;
+            }
+
+            let code = if i > start && valid && !(i == start + 1 && bytes[start] == b'+') {
+                Some(acc as u16)
+            } else {
+                None
+            };
+            let sub_start = i + 1;
+            let mut end = sub_start;
+            while end < total && bytes[end] != b';' {
+                end += 1;
+            }
+            if end < total {
+                self.cursor = end + 1;
+            } else {
+                self.cursor = total;
+                self.done = true;
+            }
+
+            if let Some(tok) = self.parse_colon_group(code, &bytes[sub_start..end]) {
+                return Some(tok);
+            }
+        }
+
+        None
+    }
+}
+
 struct Attributes {
     has_sgr_sequences: bool,
 
-    foreground: String,
-    background: String,
-    underlined: String,
+    foreground: SgrColor,
+    background: SgrColor,
+    underlined: SgrColor,
+
+    /// Bitmask of active boolean SGR attributes (`SGR_*`).
+    sgr_flags: u16,
 
     /// The character set to use.
     /// REGEX: `\^[()][AB0-3]`
@@ -59,42 +423,6 @@ struct Attributes {
 
     /// A buffer for unknown sequences.
     unknown_buffer: String,
-
-    /// ON:  ^[1m
-    /// OFF: ^[22m
-    bold: String,
-
-    /// ON:  ^[2m
-    /// OFF: ^[22m
-    dim: String,
-
-    /// ON:  ^[4m
-    /// OFF: ^[24m
-    underline: String,
-
-    /// ON:  ^[3m
-    /// OFF: ^[23m
-    italic: String,
-
-    /// ON:  ^[9m
-    /// OFF: ^[29m
-    strike: String,
-
-    /// ON:  ^[7m
-    /// OFF: ^[27m
-    reverse: String,
-
-    /// ON:  ^[5m (also ^[6m, rapid blink, which terminals treat the same way)
-    /// OFF: ^[25m
-    blink: String,
-
-    /// ON:  ^[8m
-    /// OFF: ^[28m
-    conceal: String,
-
-    /// ON:  ^[53m
-    /// OFF: ^[55m
-    overline: String,
 
     /// The hyperlink sequence.
     /// FORMAT: \x1B]8;{ID};{URL}\e\\
@@ -109,22 +437,24 @@ impl Attributes {
         Attributes {
             has_sgr_sequences: false,
 
-            foreground: "".to_owned(),
-            background: "".to_owned(),
-            underlined: "".to_owned(),
-            charset: "".to_owned(),
-            unknown_buffer: "".to_owned(),
-            bold: "".to_owned(),
-            dim: "".to_owned(),
-            underline: "".to_owned(),
-            italic: "".to_owned(),
-            strike: "".to_owned(),
-            reverse: "".to_owned(),
-            blink: "".to_owned(),
-            conceal: "".to_owned(),
-            overline: "".to_owned(),
-            hyperlink: "".to_owned(),
+            foreground: SgrColor::None,
+            background: SgrColor::None,
+            underlined: SgrColor::None,
+            sgr_flags: 0,
+            charset: String::new(),
+            unknown_buffer: String::new(),
+            hyperlink: String::new(),
         }
+    }
+
+    #[inline]
+    fn is_empty(&self) -> bool {
+        self.sgr_flags == 0
+            && self.foreground.is_none()
+            && self.background.is_none()
+            && self.underlined.is_none()
+            && self.charset.is_empty()
+            && self.hyperlink.is_empty()
     }
 
     /// Update the attributes with an escape sequence.
@@ -173,18 +503,10 @@ impl Attributes {
     fn sgr_reset(&mut self) {
         self.has_sgr_sequences = false;
 
-        self.foreground.clear();
-        self.background.clear();
-        self.underlined.clear();
-        self.bold.clear();
-        self.dim.clear();
-        self.underline.clear();
-        self.italic.clear();
-        self.strike.clear();
-        self.reverse.clear();
-        self.blink.clear();
-        self.conceal.clear();
-        self.overline.clear();
+        self.foreground = SgrColor::None;
+        self.background = SgrColor::None;
+        self.underlined = SgrColor::None;
+        self.sgr_flags = 0;
     }
 
     fn update_with_sgr(&mut self, parameters: &str) -> bool {
@@ -193,105 +515,34 @@ impl Attributes {
         // `38:2::255:0:0` (24-bit color with an empty colorspace id).
         // A sub-parameter group must never be misread as SGR 0: parsing
         // "4:3" as u16 fails, and mapping that failure to 0 used to reset
-        // every tracked attribute. Normalize the groups into a plain
-        // `;`-style token stream first.
-        let mut tokens: Vec<u16> = Vec::new();
-        for group in parameters.split(';') {
-            if group.is_empty() {
-                // An empty parameter means 0 (reset), as before.
-                tokens.push(0);
-                continue;
-            }
-            let mut parts = group.split(':');
-            let Some(code) = parts.next().and_then(|p| p.parse::<u16>().ok()) else {
-                // Unparseable group: ignore it instead of resetting.
-                continue;
-            };
-            let sub: Vec<&str> = parts.collect();
-            if sub.is_empty() {
-                tokens.push(code);
-                continue;
-            }
-            match code {
-                4 => {
-                    // Underline style: 4:0 means no underline, any other
-                    // style still underlines (re-emitted as plain SGR 4).
-                    let style = sub[0].parse::<u16>().unwrap_or(1);
-                    tokens.push(if style == 0 { 24 } else { 4 });
-                }
-                38 | 48 | 58 => {
-                    // Colon-form color: mode 5 takes one palette index,
-                    // mode 2 takes r;g;b, optionally preceded by a
-                    // colorspace id (empty or a number) which is dropped.
-                    let Some(mode) = sub[0].parse::<u16>().ok() else {
-                        continue;
-                    };
-                    match mode {
-                        5 => {
-                            let Some(index) = sub.get(1).and_then(|p| p.parse::<u16>().ok()) else {
-                                continue;
-                            };
-                            tokens.push(code);
-                            tokens.push(5);
-                            tokens.push(index);
-                        }
-                        2 => {
-                            let mut rgb: Vec<u16> = sub[1..]
-                                .iter()
-                                .filter(|p| !p.is_empty())
-                                .filter_map(|p| p.parse::<u16>().ok())
-                                .collect();
-                            if rgb.len() > 3 {
-                                // A leading colorspace id: drop it.
-                                rgb.remove(0);
-                            }
-                            if rgb.len() != 3 {
-                                continue;
-                            }
-                            tokens.push(code);
-                            tokens.push(2);
-                            tokens.extend_from_slice(&rgb);
-                        }
-                        _ => continue,
-                    }
-                }
-                // Other codes have no defined sub-parameters: ignore the
-                // whole group rather than applying or resetting anything.
-                _ => continue,
-            }
-        }
-
-        let mut iter = tokens.into_iter();
+        // every tracked attribute. Stream normalized `;`-style tokens
+        // without allocating.
+        let mut iter = SgrTokens::new(parameters);
 
         self.has_sgr_sequences = true;
         while let Some(p) = iter.next() {
             match p {
                 0 => self.sgr_reset(),
-                1 => self.bold = "\x1B[1m".to_owned(),
-                2 => self.dim = "\x1B[2m".to_owned(),
-                3 => self.italic = "\x1B[3m".to_owned(),
-                4 => self.underline = "\x1B[4m".to_owned(),
-                5 | 6 => self.blink = "\x1B[5m".to_owned(),
-                7 => self.reverse = "\x1B[7m".to_owned(),
-                8 => self.conceal = "\x1B[8m".to_owned(),
-                9 => self.strike = "\x1B[9m".to_owned(),
-                23 => self.italic.clear(),
-                24 => self.underline.clear(),
-                25 => self.blink.clear(),
-                27 => self.reverse.clear(),
-                28 => self.conceal.clear(),
-                29 => self.strike.clear(),
-                53 => self.overline = "\x1B[53m".to_owned(),
-                55 => self.overline.clear(),
-                22 => {
-                    self.bold.clear();
-                    self.dim.clear();
-                }
-                30..=39 => self.foreground = Self::parse_color(p, &mut iter),
-                40..=49 => self.background = Self::parse_color(p, &mut iter),
+                1 => self.sgr_flags |= SGR_BOLD,
+                2 => self.sgr_flags |= SGR_DIM,
+                3 => self.sgr_flags |= SGR_ITALIC,
+                4 => self.sgr_flags |= SGR_UNDERLINE,
+                5 | 6 => self.sgr_flags |= SGR_BLINK,
+                7 => self.sgr_flags |= SGR_REVERSE,
+                8 => self.sgr_flags |= SGR_CONCEAL,
+                9 => self.sgr_flags |= SGR_STRIKE,
+                23 => self.sgr_flags &= !SGR_ITALIC,
+                24 => self.sgr_flags &= !SGR_UNDERLINE,
+                25 => self.sgr_flags &= !SGR_BLINK,
+                27 => self.sgr_flags &= !SGR_REVERSE,
+                28 => self.sgr_flags &= !SGR_CONCEAL,
+                29 => self.sgr_flags &= !SGR_STRIKE,
+                53 => self.sgr_flags |= SGR_OVERLINE,
+                55 => self.sgr_flags &= !SGR_OVERLINE,
+                22 => self.sgr_flags &= !(SGR_BOLD | SGR_DIM),
+                30..=39 | 90..=97 => self.foreground = Self::parse_color(p, &mut iter),
+                40..=49 | 100..=107 => self.background = Self::parse_color(p, &mut iter),
                 58..=59 => self.underlined = Self::parse_color(p, &mut iter),
-                90..=97 => self.foreground = Self::parse_color(p, &mut iter),
-                100..=107 => self.background = Self::parse_color(p, &mut iter),
                 _ => {
                     // Unsupported SGR sequence.
                     // Be compatible and pretend one just wasn't was provided.
@@ -324,75 +575,109 @@ impl Attributes {
         true
     }
 
-    fn parse_color(color: u16, parameters: &mut dyn Iterator<Item = u16>) -> String {
+    fn parse_color(color: u16, parameters: &mut SgrTokens<'_>) -> SgrColor {
         match color % 10 {
             8 => match parameters.next() {
-                Some(5) /* 256-color */ => format!("\x1B[{color};5;{}m", join(";", 1, parameters)),
-                Some(2) /* 24-bit color */ => format!("\x1B[{color};2;{}m", join(";", 3, parameters)),
-                Some(c) => format!("\x1B[{color};{c}m"),
-                _ => "".to_owned(),
+                Some(5) /* 256-color */ => match parameters.next() {
+                    Some(index) => SgrColor::Indexed(index),
+                    None => SgrColor::IndexedEmpty,
+                },
+                Some(2) /* 24-bit color */ => match parameters.next() {
+                    None => SgrColor::Rgb0,
+                    Some(r) => match parameters.next() {
+                        None => SgrColor::Rgb1(r),
+                        Some(g) => match parameters.next() {
+                            None => SgrColor::Rgb2(r, g),
+                            Some(b) => SgrColor::Rgb3(r, g, b),
+                        },
+                    },
+                },
+                Some(c) => SgrColor::Other(c),
+                None => SgrColor::None,
             },
-            9 => "".to_owned(),
-            _ => format!("\x1B[{color}m"),
+            9 => SgrColor::None,
+            _ => SgrColor::Basic(color as u8),
         }
     }
 
     /// Gets an ANSI escape sequence to reset all the known attributes.
-    pub fn to_reset_sequence(&self) -> String {
-        let mut buf = String::with_capacity(17);
-
-        // TODO: Enable me in a later pull request.
-        // if self.has_sgr_sequences {
-        //     buf.push_str("\x1B[m");
-        // }
-
+    pub fn to_reset_sequence(&self) -> &'static str {
+        // TODO: Enable SGR and charset resets in a later pull request.
         if !self.hyperlink.is_empty() {
-            buf.push_str("\x1B]8;;\x1B\\"); // Disable hyperlink.
+            "\x1B]8;;\x1B\\" // Disable hyperlink.
+        } else {
+            ""
         }
+    }
+}
 
-        // TODO: Enable me in a later pull request.
-        // if !self.charset.is_empty() {
-        //     // https://espterm.github.io/docs/VT100%20escape%20codes.html
-        //     buf.push_str("\x1B(B\x1B)B"); // setusg0 and setusg1
-        // }
-
-        buf
+impl Attributes {
+    #[inline]
+    fn write_flags_to_buf(flags: u16, buf: &mut [u8], pos: &mut usize) {
+        if flags != 0 {
+            if flags & SGR_BOLD != 0 {
+                push_bytes(buf, pos, b"\x1B[1m");
+            }
+            if flags & SGR_DIM != 0 {
+                push_bytes(buf, pos, b"\x1B[2m");
+            }
+            if flags & SGR_UNDERLINE != 0 {
+                push_bytes(buf, pos, b"\x1B[4m");
+            }
+            if flags & SGR_ITALIC != 0 {
+                push_bytes(buf, pos, b"\x1B[3m");
+            }
+            if flags & SGR_STRIKE != 0 {
+                push_bytes(buf, pos, b"\x1B[9m");
+            }
+            if flags & SGR_REVERSE != 0 {
+                push_bytes(buf, pos, b"\x1B[7m");
+            }
+            if flags & SGR_BLINK != 0 {
+                push_bytes(buf, pos, b"\x1B[5m");
+            }
+            if flags & SGR_CONCEAL != 0 {
+                push_bytes(buf, pos, b"\x1B[8m");
+            }
+            if flags & SGR_OVERLINE != 0 {
+                push_bytes(buf, pos, b"\x1B[53m");
+            }
+        }
     }
 }
 
 impl Display for Attributes {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
-            self.foreground,
-            self.background,
-            self.underlined,
-            self.charset,
-            self.bold,
-            self.dim,
-            self.underline,
-            self.italic,
-            self.strike,
-            self.reverse,
-            self.blink,
-            self.conceal,
-            self.overline,
-            self.hyperlink,
-        )
-    }
-}
+        // Max SGR sequence size: 3 * 25 bytes (colors) + 37 bytes (9 flags) = 112 bytes.
+        let mut buf = [0u8; 112];
+        let mut len = 0;
 
-fn join(
-    delimiter: &str,
-    limit: usize,
-    iterator: &mut dyn Iterator<Item = impl ToString>,
-) -> String {
-    iterator
-        .take(limit)
-        .map(|i| i.to_string())
-        .collect::<Vec<String>>()
-        .join(delimiter)
+        self.foreground.write_to_buf(38, &mut buf, &mut len);
+        self.background.write_to_buf(48, &mut buf, &mut len);
+        self.underlined.write_to_buf(58, &mut buf, &mut len);
+
+        if self.charset.is_empty() {
+            Self::write_flags_to_buf(self.sgr_flags, &mut buf, &mut len);
+            if len > 0 {
+                f.write_str(std::str::from_utf8(&buf[..len]).unwrap())?;
+            }
+        } else {
+            if len > 0 {
+                f.write_str(std::str::from_utf8(&buf[..len]).unwrap())?;
+            }
+            f.write_str(&self.charset)?;
+            let mut flag_len = 0;
+            Self::write_flags_to_buf(self.sgr_flags, &mut buf, &mut flag_len);
+            if flag_len > 0 {
+                f.write_str(std::str::from_utf8(&buf[..flag_len]).unwrap())?;
+            }
+        }
+
+        if !self.hyperlink.is_empty() {
+            f.write_str(&self.hyperlink)?;
+        }
+        Ok(())
+    }
 }
 
 /// A range of indices for a raw ANSI escape sequence.
@@ -1201,8 +1486,20 @@ mod tests {
         assert_eq!(iter.next(), None);
     }
 
+    fn format_color(base: u8, color: crate::vscreen::SgrColor) -> String {
+        struct Show(u8, crate::vscreen::SgrColor);
+        impl std::fmt::Display for Show {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.1.fmt_with_base(self.0, f)
+            }
+        }
+        Show(base, color).to_string()
+    }
+
     #[test]
     fn test_sgr_attributes_do_not_leak_into_wrong_field() {
+        use crate::vscreen::{SGR_BOLD, SGR_DIM, SGR_ITALIC, SGR_STRIKE, SGR_UNDERLINE};
+
         let mut attrs = crate::vscreen::Attributes::new();
 
         // Bold, Dim, Italic, Underline, Strike, Foreground, Background
@@ -1213,13 +1510,16 @@ mod tests {
             final_byte: "m",
         });
 
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.dim, "\x1B[2m");
-        assert_eq!(attrs.italic, "\x1B[3m");
-        assert_eq!(attrs.underline, "\x1B[4m");
-        assert_eq!(attrs.strike, "\x1B[9m");
-        assert_eq!(attrs.foreground, "\x1B[31m");
-        assert_eq!(attrs.background, "\x1B[41m");
+        assert_eq!(
+            attrs.sgr_flags,
+            SGR_BOLD | SGR_DIM | SGR_ITALIC | SGR_UNDERLINE | SGR_STRIKE
+        );
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[31m");
+        assert_eq!(format_color(48, attrs.background), "\x1B[41m");
+        assert_eq!(
+            attrs.to_string(),
+            "\x1B[31m\x1B[41m\x1B[1m\x1B[2m\x1B[4m\x1B[3m\x1B[9m"
+        );
 
         // Bold, Bright Foreground, Bright Background
         attrs.sgr_reset();
@@ -1230,9 +1530,10 @@ mod tests {
             final_byte: "m",
         });
 
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.foreground, "\x1B[94m");
-        assert_eq!(attrs.background, "\x1B[103m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD);
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[94m");
+        assert_eq!(format_color(48, attrs.background), "\x1B[103m");
+        assert_eq!(attrs.to_string(), "\x1B[94m\x1B[103m\x1B[1m");
     }
 
     #[test]
@@ -1246,7 +1547,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.strike, "\x1B[9m");
+        assert_eq!(attrs.to_string(), "\x1B[9m");
 
         // Strikethrough off (SGR 29) must clear it, just like italic (23) and underline (24).
         attrs.update(EscapeSequence::CSI {
@@ -1255,7 +1556,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.strike, "");
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
@@ -1284,7 +1585,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.reverse, "\x1B[7m");
+        assert_eq!(attrs.to_string(), "\x1B[7m");
 
         // Reverse video off (SGR 27) must clear it, just like strikethrough (29).
         attrs.update(EscapeSequence::CSI {
@@ -1293,7 +1594,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.reverse, "");
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
@@ -1309,7 +1610,7 @@ mod tests {
                 intermediates: "",
                 final_byte: "m",
             });
-            assert_eq!(attrs.blink, "\x1B[5m", "SGR {code} should set blink");
+            assert_eq!(attrs.to_string(), "\x1B[5m", "SGR {code} should set blink");
         }
 
         // Blink off (SGR 25) must clear it, just like reverse video (27).
@@ -1319,7 +1620,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.blink, "");
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
@@ -1333,7 +1634,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.conceal, "\x1B[8m");
+        assert_eq!(attrs.to_string(), "\x1B[8m");
 
         // Conceal off (SGR 28) must clear it, just like reverse video (27).
         attrs.update(EscapeSequence::CSI {
@@ -1342,7 +1643,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.conceal, "");
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
@@ -1356,7 +1657,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.overline, "\x1B[53m");
+        assert_eq!(attrs.to_string(), "\x1B[53m");
 
         // Overline off (SGR 55) must clear it, just like reverse video (27).
         attrs.update(EscapeSequence::CSI {
@@ -1365,11 +1666,13 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.overline, "");
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
     fn test_sgr_reset_clears_blink_conceal_and_overline() {
+        use crate::vscreen::{SGR_BLINK, SGR_CONCEAL, SGR_OVERLINE};
+
         let mut attrs = crate::vscreen::Attributes::new();
 
         attrs.update(EscapeSequence::CSI {
@@ -1378,9 +1681,8 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.blink, "\x1B[5m");
-        assert_eq!(attrs.conceal, "\x1B[8m");
-        assert_eq!(attrs.overline, "\x1B[53m");
+        assert_eq!(attrs.sgr_flags, SGR_BLINK | SGR_CONCEAL | SGR_OVERLINE);
+        assert_eq!(attrs.to_string(), "\x1B[5m\x1B[8m\x1B[53m");
 
         // SGR 0 must clear all three, like every other tracked attribute.
         attrs.update(EscapeSequence::CSI {
@@ -1389,13 +1691,14 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.blink, "");
-        assert_eq!(attrs.conceal, "");
-        assert_eq!(attrs.overline, "");
+        assert_eq!(attrs.sgr_flags, 0);
+        assert_eq!(attrs.to_string(), "");
     }
 
     #[test]
     fn test_sgr_colon_form_does_not_reset_attributes() {
+        use crate::vscreen::{SGR_BOLD, SGR_UNDERLINE};
+
         let mut attrs = crate::vscreen::Attributes::new();
 
         // Bold red, then a colon-form SGR (curly underline, SGR 4:3).
@@ -1405,8 +1708,8 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.foreground, "\x1B[31m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD);
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[31m");
 
         // The colon sub-parameter must not be misread as a reset (SGR 0):
         // "4:3" fails to parse as u16 and used to be mapped to 0, wiping
@@ -1417,13 +1720,15 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.foreground, "\x1B[31m");
-        assert_eq!(attrs.underline, "\x1B[4m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD | SGR_UNDERLINE);
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[31m");
+        assert_eq!(attrs.to_string(), "\x1B[31m\x1B[1m\x1B[4m");
     }
 
     #[test]
     fn test_sgr_colon_form_underline_off_and_color() {
+        use crate::vscreen::{SGR_BOLD, SGR_UNDERLINE};
+
         let mut attrs = crate::vscreen::Attributes::new();
 
         attrs.update(EscapeSequence::CSI {
@@ -1432,8 +1737,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.underline, "\x1B[4m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD | SGR_UNDERLINE);
 
         // SGR 4:0 means "no underline": it clears the underline but must
         // leave the other attributes alone.
@@ -1443,8 +1747,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.underline, "");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD);
 
         // Colon-form colors: 24-bit foreground with an empty colorspace id,
         // and a 256-color foreground.
@@ -1454,16 +1757,16 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
-        assert_eq!(attrs.foreground, "\x1B[38;2;255;0;0m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD);
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[38;2;255;0;0m");
         attrs.update(EscapeSequence::CSI {
             raw_sequence: "\x1B[38:5:200m",
             parameters: "38:5:200",
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.foreground, "\x1B[38;5;200m");
-        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(format_color(38, attrs.foreground), "\x1B[38;5;200m");
+        assert_eq!(attrs.sgr_flags, SGR_BOLD);
     }
 
     #[test]
@@ -1485,7 +1788,7 @@ mod tests {
             intermediates: "",
             final_byte: "m",
         });
-        assert_eq!(attrs.bold, "\x1B[1m");
+        assert_eq!(attrs.to_string(), "\x1B[1m");
     }
 
     #[test]
@@ -1526,5 +1829,223 @@ mod tests {
             assert_eq!(style.to_string(), "", "after {close:?}");
             assert_eq!(style.to_reset_sequence(), "", "after {close:?}");
         }
+    }
+
+    fn apply_sgr(attrs: &mut crate::vscreen::Attributes, parameters: &str) {
+        attrs.update(EscapeSequence::CSI {
+            raw_sequence: "",
+            parameters,
+            intermediates: "",
+            final_byte: "m",
+        });
+    }
+
+    #[test]
+    fn test_parse_u16_bytes_matches_std_parse() {
+        use crate::vscreen::parse_u16_bytes;
+
+        for s in [
+            "",
+            "+",
+            "++1",
+            "+0",
+            "+65535",
+            "+65536",
+            "0",
+            "9",
+            "10",
+            "99",
+            "100",
+            "999",
+            "1000",
+            "65535",
+            "65536",
+            "99999",
+            "00000000065535",
+            "00000000065536",
+            "1a",
+            "-1",
+            " 5",
+            "5 ",
+            "é",
+        ] {
+            assert_eq!(
+                parse_u16_bytes(s.as_bytes()),
+                s.parse::<u16>().ok(),
+                "mismatch for {s:?}"
+            );
+        }
+
+        for n in 0u16..=u16::MAX {
+            let s = n.to_string();
+            assert_eq!(parse_u16_bytes(s.as_bytes()), Some(n));
+        }
+        for n in [0u16, 1, 9, 10, 99, 100, 999, 1000, 65535] {
+            let s = format!("+{n}");
+            assert_eq!(parse_u16_bytes(s.as_bytes()), Some(n));
+        }
+    }
+
+    #[test]
+    fn test_sgr_tokens_normalization_edge_cases() {
+        use crate::vscreen::SgrTokens;
+
+        let collect = |params: &str| SgrTokens::new(params).collect::<Vec<u16>>();
+
+        assert_eq!(collect(""), vec![0]);
+        assert_eq!(collect(";"), vec![0, 0]);
+        assert_eq!(collect("1;31;"), vec![1, 31, 0]);
+        assert_eq!(collect(";4"), vec![0, 4]);
+        assert_eq!(
+            collect("+1;+31;+;++2;65536;00000000065535;abc"),
+            vec![1, 31, 65535]
+        );
+        assert_eq!(collect("4:0"), vec![24]);
+        assert_eq!(collect("4:3"), vec![4]);
+        assert_eq!(collect("4:"), vec![4]);
+        assert_eq!(collect("4:bad"), vec![4]);
+        assert_eq!(
+            collect("38:5:200;48:5:12:extra;58:5:;38:5:65536"),
+            vec![38, 5, 200, 48, 5, 12]
+        );
+        assert_eq!(collect("38:2::255:0:128"), vec![38, 2, 255, 0, 128]);
+        assert_eq!(collect("48:2:1:10:20:30"), vec![48, 2, 10, 20, 30]);
+        assert_eq!(collect("58:2:bad:4:5:6"), vec![58, 2, 4, 5, 6]);
+        assert_eq!(
+            collect("38:2:10:20;38:2:1:2:3:4:5;38:3:1:2:3;73:1;abc:2:1:2:3;+:5:1"),
+            Vec::<u16>::new()
+        );
+        assert_eq!(collect("38;38:2::1:2:3"), vec![38, 38, 2, 1, 2, 3]);
+    }
+
+    #[test]
+    fn test_sgr_color_variants_and_decimal_formatting() {
+        use crate::vscreen::{push_u16, Attributes};
+
+        // Exhaustive u16 decimal formatting across all 1..=5 digit paths.
+        let mut buf = [0u8; 8];
+        for n in 0u16..=u16::MAX {
+            let mut pos = 0;
+            push_u16(&mut buf, &mut pos, n);
+            assert_eq!(std::str::from_utf8(&buf[..pos]).unwrap(), n.to_string());
+        }
+
+        let cases: &[(&str, &str)] = &[
+            ("30;47;97;107", "\x1B[97m\x1B[107m"),
+            ("31;42;58;5;99;39;49;59", ""),
+            ("31;38", ""),
+            ("38;5", "\x1B[38;5;m"),
+            ("48;5", "\x1B[48;5;m"),
+            ("58;5", "\x1B[58;5;m"),
+            (
+                "38;5;0;48;5;255;58;5;65535",
+                "\x1B[38;5;0m\x1B[48;5;255m\x1B[58;5;65535m",
+            ),
+            ("38;2", "\x1B[38;2;m"),
+            ("38;2;7", "\x1B[38;2;7m"),
+            ("38;2;7;89", "\x1B[38;2;7;89m"),
+            ("38;2;0;99;65535", "\x1B[38;2;0;99;65535m"),
+            ("38;99;48;0;58;12345", "\x1B[38;99m\x1B[48;0m\x1B[58;12345m"),
+            ("38;38:2::1:2:3", "\x1B[38;38m\x1B[1m\x1B[2m\x1B[3m"),
+        ];
+
+        for &(params, expected) in cases {
+            let mut attrs = Attributes::new();
+            apply_sgr(&mut attrs, params);
+            assert_eq!(attrs.to_string(), expected, "params={params:?}");
+        }
+    }
+
+    #[test]
+    fn test_sgr_display_order_max_buffer_and_charset_hyperlink() {
+        use crate::vscreen::Attributes;
+
+        let mut attrs = Attributes::new();
+        // Worst-case 112-byte SGR payload: three 25-byte 24-bit colors + all nine flags (37 bytes).
+        apply_sgr(
+            &mut attrs,
+            "38;2;65535;65535;65535;48;2;65535;65535;65535;58;2;65535;65535;65535;1;2;3;4;5;7;8;9;53",
+        );
+        let expected_colors =
+            "\x1B[38;2;65535;65535;65535m\x1B[48;2;65535;65535;65535m\x1B[58;2;65535;65535;65535m";
+        let expected_flags = "\x1B[1m\x1B[2m\x1B[4m\x1B[3m\x1B[9m\x1B[7m\x1B[5m\x1B[8m\x1B[53m";
+        assert_eq!(expected_colors.len() + expected_flags.len(), 112);
+        assert_eq!(
+            attrs.to_string(),
+            format!("{expected_colors}{expected_flags}")
+        );
+
+        // Adding a hyperlink appends after flags (single-buffer path).
+        let link = "\x1B]8;;https://example.com/\x1B\\";
+        for seq in EscapeSequenceIterator::new(link) {
+            assert!(attrs.update(seq));
+        }
+        assert_eq!(
+            attrs.to_string(),
+            format!("{expected_colors}{expected_flags}{link}")
+        );
+
+        // Adding a charset interleaves between colors and flags (split-buffer path).
+        for seq in EscapeSequenceIterator::new("\x1B(0") {
+            assert!(attrs.update(seq));
+        }
+        assert_eq!(
+            attrs.to_string(),
+            format!("{expected_colors}\x1B(0{expected_flags}{link}")
+        );
+
+        // SGR 22 clears both bold and dim without disturbing the other seven flags.
+        apply_sgr(&mut attrs, "22");
+        assert_eq!(
+            attrs.to_string(),
+            format!(
+                "{expected_colors}\x1B(0\x1B[4m\x1B[3m\x1B[9m\x1B[7m\x1B[5m\x1B[8m\x1B[53m{link}"
+            )
+        );
+    }
+
+    #[test]
+    fn test_ansi_style_is_empty_and_reset_sequence() {
+        use crate::vscreen::AnsiStyle;
+
+        let mut style = AnsiStyle::new();
+        assert!(style.is_empty());
+        assert_eq!(style.to_reset_sequence(), "");
+
+        for seq in EscapeSequenceIterator::new("\x1B[1;31m") {
+            assert!(style.update(seq));
+        }
+        assert!(!style.is_empty());
+        assert_eq!(style.to_reset_sequence(), "");
+
+        // Full reset returns `is_empty()` to true so callers skip re-emitting empty styles.
+        for seq in EscapeSequenceIterator::new("\x1B[0m") {
+            assert!(style.update(seq));
+        }
+        assert!(style.is_empty());
+
+        // Individual clears also return `is_empty()` to true.
+        for seq in EscapeSequenceIterator::new("\x1B[2;38;5;42m\x1B[22;39m") {
+            assert!(style.update(seq));
+        }
+        assert!(style.is_empty());
+
+        // Active hyperlink keeps `is_empty()` false and exposes a static reset sequence.
+        for seq in EscapeSequenceIterator::new("\x1B]8;;https://example.com/\x1B\\") {
+            assert!(style.update(seq));
+        }
+        assert!(!style.is_empty());
+        assert_eq!(style.to_reset_sequence(), "\x1B]8;;\x1B\\");
+        for seq in EscapeSequenceIterator::new("\x1B]8;;\x1B\\") {
+            assert!(style.update(seq));
+        }
+        assert!(style.is_empty());
+        assert_eq!(style.to_reset_sequence(), "");
+
+        // Active charset keeps `is_empty()` false even across SGR 0.
+        for seq in EscapeSequenceIterator::new("\x1B(0\x1B[0m") {
+            assert!(style.update(seq));
+        }
+        assert!(!style.is_empty());
     }
 }
