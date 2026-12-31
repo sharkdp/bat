@@ -147,6 +147,55 @@ fn completion_does_not_panic_on_closed_stdout() {
     }
 }
 
+#[cfg(all(windows, feature = "application"))]
+#[test]
+fn powershell_completion_of_themes_and_languages_ignores_the_config_file() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config_path = tmp_dir.path().join("config");
+    std::fs::write(&config_path, "--color=always").expect("can write config file");
+
+    let completion = bat().args(["--completion", "ps1"]).assert().success();
+    let script_path = tmp_dir.path().join("_bat.ps1");
+    std::fs::write(&script_path, &completion.get_output().stdout).expect("can write script");
+
+    // The script runs `bat` by name, so put the binary under test first on PATH.
+    let bat_dir = Path::new(assert_cmd::cargo::cargo_bin!("bat")).with_file_name("");
+    let old_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        [bat_dir]
+            .into_iter()
+            .chain(std::env::split_paths(&old_path)),
+    )
+    .expect("can build PATH");
+
+    let mut powershell = std::process::Command::new("powershell.exe");
+    powershell
+        .current_dir(tmp_dir.path())
+        .env("PATH", path)
+        .env("BAT_CONFIG_PATH", &config_path)
+        .env("BAT_CONFIG_DIR", tmp_dir.path())
+        .env("BAT_CACHE_PATH", tmp_dir.path())
+        .env_remove("BAT_OPTS")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+        ])
+        .arg("-Command")
+        .arg(
+            ". ./_bat.ps1; foreach ($line in 'bat --language ', 'bat --theme ') \
+             { (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText }",
+        );
+
+    assert_cmd::Command::from_std(powershell)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("'Rust'"))
+        .stdout(predicate::str::contains("'Nord'"))
+        .stdout(predicate::str::contains("\x1b").not());
+}
+
 #[test]
 fn cache_help_does_not_panic_on_closed_stdout() {
     // `bat cache` without arguments prints the subcommand's help.
