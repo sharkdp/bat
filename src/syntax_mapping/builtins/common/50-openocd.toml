@@ -1,0 +1,6 @@
+[mappings]
+# OpenOCD configuration files are Tcl scripts, not INI
+"Tcl" = [
+    "openocd.cfg",
+    "**/openocd/scripts/**/*.cfg",
+]
