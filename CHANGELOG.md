@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Show `$LESSOPEN` literally in the descriptions of `--lessopen` and `--no-lessopen`, and complete file names after `--file-name`, in the fish completion, see #4324 (@Konseptt)
 - Put Git change markers on the changed lines of files that Git stores through a filter such as Git LFS, and show those lines with `--diff`, see #4348 (@erendirek)
 - Return `AfterLastRange` instead of `BeforeOrBetweenRanges` from `LineRanges::check()` for `LineRanges::none()`, see #4374 (@Gianlu1107)
 - Detect IO circles on Windows, so e.g. `bat a.txt >> a.txt` exits with an error instead of filling the disk, see #4376 (@prajithmalepati)
