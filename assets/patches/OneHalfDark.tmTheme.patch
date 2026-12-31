@@ -38,7 +38,25 @@ index b16050c..b021071 100644
  			<key>settings</key>
  			<dict>
  				<key>fontStyle</key>
-@@ -660,4 +660,4 @@
+@@ -325,6 +325,8 @@
+ 			<string>markup.bold, punctuation.definition.bold</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>bold</string>
+ 				<key>foreground</key>
+ 				<string>#c678dd</string>
+ 			</dict>
+@@ -336,6 +338,8 @@
+ 			<string>markup.italic, punctuation.definition.italic</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>italic</string>
+ 				<key>foreground</key>
+ 				<string>#c678dd</string>
+ 			</dict>
+@@ -660,4 +664,4 @@
  		</dict>
  	</array>
  </dict>

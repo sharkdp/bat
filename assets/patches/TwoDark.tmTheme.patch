@@ -20,7 +20,25 @@ index 87fd358..56376d3 100644
  			<key>settings</key>
  			<dict>
  				<key>fontStyle</key>
-@@ -533,7 +533,7 @@
+@@ -317,6 +317,8 @@
+ 			<string>markup.bold, punctuation.definition.bold</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>bold</string>
+ 				<key>foreground</key>
+ 				<string>#E5C07B</string>
+ 			</dict>
+@@ -328,6 +330,8 @@
+ 			<string>markup.italic, punctuation.definition.italic</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>italic</string>
+ 				<key>foreground</key>
+ 				<string>#C678DD</string>
+ 			</dict>
+@@ -533,7 +537,7 @@
  			<key>name</key>
  			<string>Json key</string>
  			<key>scope</key>
@@ -29,7 +47,7 @@ index 87fd358..56376d3 100644
  			<key>settings</key>
  			<dict>
  				<key>foreground</key>
-@@ -875,4 +875,4 @@
+@@ -875,4 +879,4 @@
  	<key>comment</key>
  	<string>Work in progress</string>
  </dict>

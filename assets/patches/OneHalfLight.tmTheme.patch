@@ -1,0 +1,22 @@
+diff --git themes/onehalf/sublimetext/OneHalfLight.tmTheme themes/onehalf/sublimetext/OneHalfLight.tmTheme
+index a18ec7bd..9b37e73d 100644
+--- themes/onehalf/sublimetext/OneHalfLight.tmTheme
++++ themes/onehalf/sublimetext/OneHalfLight.tmTheme
+@@ -325,6 +325,8 @@
+ 			<string>markup.bold, punctuation.definition.bold</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>bold</string>
+ 				<key>foreground</key>
+ 				<string>#a626a4</string>
+ 			</dict>
+@@ -336,6 +338,8 @@
+ 			<string>markup.italic, punctuation.definition.italic</string>
+ 			<key>settings</key>
+ 			<dict>
++				<key>fontStyle</key>
++				<string>italic</string>
+ 				<key>foreground</key>
+ 				<string>#a626a4</string>
+ 			</dict>

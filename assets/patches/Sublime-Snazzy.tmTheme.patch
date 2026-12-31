@@ -1,0 +1,34 @@
+diff --git themes/sublime-snazzy/Sublime\ Snazzy.tmTheme themes/sublime-snazzy/Sublime\ Snazzy.tmTheme
+index 2b62d344..939f97c0 100644
+--- themes/sublime-snazzy/Sublime Snazzy.tmTheme	
++++ themes/sublime-snazzy/Sublime Snazzy.tmTheme	
+
+@@ -280,6 +280,28 @@
+ 				<string>#57C7FF</string>
+ 			</dict>
+ 		</dict>
++		<dict>
++			<key>name</key>
++			<string>Markdown: Bold</string>
++			<key>scope</key>
++			<string>markup.bold, punctuation.definition.bold</string>
++			<key>settings</key>
++			<dict>
++				<key>fontStyle</key>
++				<string>bold</string>
++			</dict>
++		</dict>
++		<dict>
++			<key>name</key>
++			<string>Markdown: Italic</string>
++			<key>scope</key>
++			<string>markup.italic, punctuation.definition.italic</string>
++			<key>settings</key>
++			<dict>
++				<key>fontStyle</key>
++				<string>italic</string>
++			</dict>
++		</dict>
+ 	</array>
+ 	<key>uuid</key>
+ 	<string>D8D5E82E-3D5B-46B5-B38E-8C841C21347D</string>

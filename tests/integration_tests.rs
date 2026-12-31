@@ -1341,6 +1341,129 @@ fn list_themes_without_colors() {
         .stdout(predicate::str::contains(default_light_theme_chunk).normalize());
 }
 
+/// Returns whether any SGR sequence in `output` includes `code` as an attribute.
+/// Color introducers (`38`/`48`/`58`) are skipped so RGB/256-color components
+/// are not mistaken for bold (`1`) or italic (`3`).
+fn output_has_sgr_attribute(output: &[u8], code: u8) -> bool {
+    let mut i = 0;
+    while i + 1 < output.len() {
+        if output[i] == 0x1b && output[i + 1] == b'[' {
+            i += 2;
+            let start = i;
+            while i < output.len() && output[i] != b'm' {
+                i += 1;
+            }
+            if i >= output.len() {
+                break;
+            }
+            let params = &output[start..i];
+            if sgr_params_contain(params, code) {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn sgr_params_contain(params: &[u8], code: u8) -> bool {
+    let text = match std::str::from_utf8(params) {
+        Ok(text) => text,
+        Err(_) => return false,
+    };
+    let mut parts = text.split(';');
+    while let Some(part) = parts.next() {
+        if part.is_empty() {
+            continue;
+        }
+        let Ok(value) = part.parse::<u8>() else {
+            continue;
+        };
+        if value == code {
+            return true;
+        }
+        if matches!(value, 38 | 48 | 58) {
+            match parts.next() {
+                Some("2") => {
+                    parts.next();
+                    parts.next();
+                    parts.next();
+                }
+                Some("5") => {
+                    parts.next();
+                }
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+fn markdown_emphasis_output(theme: &str, extra_args: &[&str]) -> Vec<u8> {
+    let mut cmd = bat();
+    cmd.args([
+        "--paging=never",
+        "--style=plain",
+        "--color=always",
+        "--decorations=always",
+        "--language=markdown",
+        &format!("--theme={theme}"),
+    ]);
+    cmd.args(extra_args);
+    cmd.write_stdin("*italic* **bold** ***both***\n")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone()
+}
+
+#[test]
+fn markdown_emphasis_font_styles_for_patched_themes() {
+    // These themes previously colored Markdown emphasis without applying
+    // italic/bold font styles. GitHub is omitted because it is refreshed
+    // separately.
+    for theme in [
+        "1337",
+        "OneHalfDark",
+        "OneHalfLight",
+        "Sublime Snazzy",
+        "TwoDark",
+        "zenburn",
+        "Monokai Extended",
+    ] {
+        let italic = markdown_emphasis_output(theme, &["--italic-text=always"]);
+        assert!(
+            output_has_sgr_attribute(&italic, 3),
+            "{theme}: expected italic with --italic-text=always, got {italic:?}"
+        );
+        assert!(
+            output_has_sgr_attribute(&italic, 1),
+            "{theme}: expected bold with --italic-text=always, got {italic:?}"
+        );
+
+        let default = markdown_emphasis_output(theme, &[]);
+        assert!(
+            !output_has_sgr_attribute(&default, 3),
+            "{theme}: italics must stay off by default, got {default:?}"
+        );
+        assert!(
+            output_has_sgr_attribute(&default, 1),
+            "{theme}: expected bold by default, got {default:?}"
+        );
+
+        let never = markdown_emphasis_output(theme, &["--italic-text=never"]);
+        assert_eq!(
+            default, never,
+            "{theme}: default output should match --italic-text=never"
+        );
+        assert!(
+            !output_has_sgr_attribute(&never, 3),
+            "{theme}: --italic-text=never must not emit italics, got {never:?}"
+        );
+    }
+}
+
 #[test]
 fn list_themes_to_piped_output() {
     bat().arg("--list-themes").assert().success().stdout(
