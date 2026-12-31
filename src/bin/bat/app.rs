@@ -37,6 +37,16 @@ pub fn env_no_color() -> bool {
     env::var_os("NO_COLOR").is_some_and(|x| !x.is_empty())
 }
 
+/// Returns the name of the theme to use. The theme only affects colored output, so the terminal
+/// is not queried for its color scheme without colors: bat would wait up to a second for a
+/// terminal that does not answer.
+fn theme_name(mut options: ThemeOptions, colored_output: bool) -> String {
+    if !colored_output && matches!(options.theme, ThemePreference::Auto(_)) {
+        options.theme = ThemePreference::Dark;
+    }
+    theme(options).to_string()
+}
+
 fn parse_strip_ansi_value(raw: Option<&str>, flag_name: &str) -> StripAnsiMode {
     match raw {
         Some("never") | None => StripAnsiMode::Never,
@@ -145,7 +155,6 @@ impl App {
             controller::Controller,
             input::Input,
             style::{StyleComponent, StyleComponents},
-            theme::theme,
         };
 
         let mut cmd = clap_app::build_app(interactive_output);
@@ -163,7 +172,7 @@ impl App {
             colored_output: use_color,
             true_color: is_truecolor_terminal(),
             language: if use_color { Some("help") } else { None },
-            theme: theme(theme_options).to_string(),
+            theme: theme_name(theme_options, use_color),
             ..Default::default()
         };
 
@@ -362,6 +371,14 @@ impl App {
                 }
             });
 
+        let colored_output = self.matches.get_flag("force-colorization")
+            || match self.matches.get_one::<String>("color").map(|s| s.as_str()) {
+                Some("always") => true,
+                Some("never") => false,
+                Some("auto") => !env_no_color() && self.interactive_output,
+                _ => unreachable!("other values for --color are not allowed"),
+            };
+
         Ok(Config {
             true_color: is_truecolor_terminal(),
             language: self
@@ -419,13 +436,7 @@ impl App {
                     }
                 }
             },
-            colored_output: self.matches.get_flag("force-colorization")
-                || match self.matches.get_one::<String>("color").map(|s| s.as_str()) {
-                    Some("always") => true,
-                    Some("never") => false,
-                    Some("auto") => !env_no_color() && self.interactive_output,
-                    _ => unreachable!("other values for --color are not allowed"),
-                },
+            colored_output,
             paging_mode,
             term_width: maybe_term_width.unwrap_or(Term::stdout().size().1 as usize),
             loop_through: !(self.interactive_output
@@ -470,7 +481,7 @@ impl App {
             unbuffered: self.matches.get_flag("unbuffered"),
             number_nonblank: self.matches.get_flag("number-nonblank")
                 || self.number_nonblank_from_cli,
-            theme: theme(self.theme_options()).to_string(),
+            theme: theme_name(self.theme_options(), colored_output),
             visible_lines: match self.matches.try_contains_id("diff").unwrap_or_default()
                 && self.matches.get_flag("diff")
             {

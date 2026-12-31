@@ -5267,6 +5267,65 @@ fn highlight_line_respects_no_color_on_terminal() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn terminal_is_not_queried_for_color_scheme_when_colors_are_disabled() {
+    for (color, no_color) in [("--color=never", ""), ("--color=auto", "1")] {
+        let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+        let mut master = File::from(master);
+        // Keep a slave open until the output is read: macOS discards unread PTY
+        // output when the last slave closes.
+        let slave = File::from(slave);
+        let mut child = bat_raw_command()
+            .args(["--paging=never", "--style=plain", color, "test.txt"])
+            .env("TERM", "xterm-256color")
+            .env("NO_COLOR", no_color)
+            .stdin(Stdio::null())
+            .stdout(slave.try_clone().unwrap())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        // This fixture fits in the PTY buffer, so the child can exit before reading it.
+        if child.wait_timeout(CHILD_WAIT_TIMEOUT).unwrap().is_none() {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("bat did not exit");
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+
+        let stdout = read_pty_output(&mut master);
+        assert_eq!(
+            from_utf8(&stdout).unwrap(),
+            "hello world\r\n",
+            "{color} NO_COLOR={no_color:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn terminal_is_not_queried_for_color_scheme_when_uncolored_output_is_piped() {
+    for arg in ["test.txt", "--help"] {
+        let OpenptyResult { master, slave } = openpty(None, None).unwrap();
+        let mut master = File::from(master);
+        let slave = File::from(slave);
+        let output = bat_raw_command()
+            .args(["--theme=auto:always", arg])
+            .env("TERM", "xterm-256color")
+            .stdin(slave.try_clone().unwrap())
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(!output.stdout.is_empty());
+
+        let terminal = read_pty_output(&mut master);
+        assert_eq!(from_utf8(&terminal).unwrap(), "", "{arg}");
+    }
+}
+
 // we don't really test other color schemes in the syntax-tests/source vs highlighted stuff
 // so here a simple integration test has been made for the ANSI theme,
 // which lives directly inside the bat repository
