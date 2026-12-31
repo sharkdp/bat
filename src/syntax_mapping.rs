@@ -711,6 +711,24 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_starlark_files_to_python() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/path/to/WORKSPACE",
+            "/path/to/rules.star",
+            "/path/to/Tiltfile",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Python")),
+                "{path} should map to Python"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/workspace"), None);
+    }
+
+    #[test]
     fn builtin_mappings_build_is_case_sensitive() {
         let map = SyntaxMapping::new();
 
