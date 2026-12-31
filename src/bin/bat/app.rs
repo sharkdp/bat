@@ -12,7 +12,7 @@ use bat::style::StyleComponentList;
 use bat::theme::{theme, ThemeName, ThemeOptions, ThemePreference};
 use bat::BinaryBehavior;
 use bat::StripAnsiMode;
-use clap::ArgMatches;
+use clap::{parser::ValueSource, ArgMatches};
 
 use console::Term;
 
@@ -268,7 +268,6 @@ impl App {
         interactive_output: bool,
         inputs: &[Input],
     ) -> PagingMode {
-        let extra_plain = matches.get_count("plain") > 1;
         let plain_last_index = matches
             .indices_of("plain")
             .and_then(Iterator::max)
@@ -277,11 +276,15 @@ impl App {
             .indices_of("paging")
             .and_then(Iterator::max)
             .unwrap_or_default();
+        // The second -p (or -pp) disables paging, unless --paging comes after the last -p.
+        // The default value of --paging has an index as well, but must not re-enable paging.
+        let disabled_by_plain = matches.get_count("plain") > 1
+            && (matches.value_source("paging") == Some(ValueSource::DefaultValue)
+                || plain_last_index > paging_last_index);
 
         match matches.get_one::<String>("paging").map(|s| s.as_str()) {
             Some("always") => {
-                // Disable paging if the second -p (or -pp) is specified after --paging=always
-                if extra_plain && plain_last_index > paging_last_index {
+                if disabled_by_plain {
                     PagingMode::Never
                 } else {
                     PagingMode::Always
@@ -289,8 +292,7 @@ impl App {
             }
             Some("never") => PagingMode::Never,
             Some("auto") | None => {
-                // If we have -pp as an option when in auto mode, the pager should be disabled.
-                if extra_plain || matches.get_flag("no-paging") {
+                if disabled_by_plain || matches.get_flag("no-paging") {
                     PagingMode::Never
                 } else if inputs.iter().any(Input::is_stdin)
                     // ignore stdin when --list-themes is used because in that case no input will be read anyways
@@ -746,5 +748,22 @@ mod tests {
             paging_mode_for(&["bat", "-pp", "--paging=always", "--help"], false),
             PagingMode::Always
         );
+    }
+
+    #[test]
+    fn last_of_pp_and_paging_auto_wins() {
+        assert_eq!(
+            paging_mode_for(&["bat", "-pp", "--paging=auto"], true),
+            PagingMode::QuitIfOneScreen
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "-pp", "--paging=auto"], false),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--paging=auto", "-pp"], true),
+            PagingMode::Never
+        );
+        assert_eq!(paging_mode_for(&["bat", "-pp"], true), PagingMode::Never);
     }
 }
