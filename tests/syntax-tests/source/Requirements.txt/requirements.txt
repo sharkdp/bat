@@ -20,6 +20,15 @@ sphinx-rtd-theme==0.1.9
 svn==1.0.1
 zope.interface==4.2.0
 
+# Hash-checking mode
+certifi==2024.8.30 \
+    --hash=sha256:922820b53db7a7257ffbda3f597266d435245903d80737e34f8a45ff3e3230d8 \
+    --hash=sha256:bec941d2aa8195e248a60b31ff9f0558284cf01a52591ceda73ea9afffd69fd9
+    # via requests
+colorama==0.4.6 ; sys_platform == "win32" \
+    --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44
+six==1.10.0 --config-settings="--build-option=--quiet"
+
 # Examples from PEP508
 # c.f. https://www.python.org/dev/peps/pep-0508/
 requests [security,tests] >= 2.8.1, == 2.8.* ; python_version < "2.7" # Comment
