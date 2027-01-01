@@ -17,6 +17,7 @@
   [<a href="README-ja.md">日本語</a>]
   [<a href="README-ko.md">한국어</a>]
   [Русский]
+  [<a href="README-vi.md">Tiếng Việt</a>]
 </p>
 
 ### Подсветка синтаксиса

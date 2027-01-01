@@ -17,6 +17,7 @@
   [<a href="README-ja.md">日本語</a>]
   [한국어]
   [<a href="README-ru.md">Русский</a>]
+  [<a href="README-vi.md">Tiếng Việt</a>]
 </p>
 
 ### 문법 강조
