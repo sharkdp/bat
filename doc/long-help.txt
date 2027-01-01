@@ -204,7 +204,8 @@ Options:
           
             * default: enables recommended style components (default).
             * full: enables all available components.
-            * auto: same as 'default', unless the output is piped.
+            * auto (deprecated): same as 'default', unless the output is piped. Use
+            '--decorations=auto' instead.
             * plain: disables all available components.
             * changes: show Git modification markers.
             * header: alias for 'header-filename'.

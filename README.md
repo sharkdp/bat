@@ -522,7 +522,7 @@ The available pre-defined styles are:
 |-------|-------------|
 | `default` | Enables the recommended style components listed above. |
 | `full` | Enables all available components. |
-| `auto` | Same as `default`, unless the output is piped. |
+| `auto` | Deprecated; use `--decorations=auto` instead. |
 | `plain` | Disables all available components. |
 
 The available individual components are:

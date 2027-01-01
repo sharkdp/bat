@@ -1131,7 +1131,31 @@ fn piped_output_with_auto_style() {
         .write_stdin("hello\nworld\n")
         .assert()
         .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ))
         .stdout("hello\nworld\n"); // Should be plain when piped
+}
+
+#[test]
+fn style_auto_is_deprecated_but_decorations_auto_is_not() {
+    bat()
+        .arg("--style=auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated, use '--decorations=auto' instead.",
+        ))
+        .stdout("hello\n");
+
+    bat()
+        .arg("--decorations=auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr("")
+        .stdout("hello\n");
 }
 
 #[test]
