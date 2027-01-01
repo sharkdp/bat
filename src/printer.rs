@@ -463,8 +463,11 @@ impl<'a> InteractivePrinter<'a> {
         handle: &mut OutputHandle,
         content: &str,
     ) -> Result<()> {
-        let content_width = self.config.term_width - self.get_header_component_indent_length();
-        if content.chars().count() <= content_width {
+        let content_width = self
+            .config
+            .term_width
+            .saturating_sub(self.get_header_component_indent_length());
+        if content_width == 0 || content.chars().count() <= content_width {
             return self.print_header_component_with_indent(handle, content);
         }
 
