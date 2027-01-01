@@ -30,9 +30,9 @@ use crate::config::system_config_file;
 
 use assets::{assets_from_cache_or_binary, clear_assets};
 use directories::PROJECT_DIRS;
-use globset::GlobMatcher;
 
 use bat::{
+    assets::HighlightingAssets,
     config::Config,
     controller::Controller,
     error::*,
@@ -50,6 +50,7 @@ fn build_assets(matches: &clap::ArgMatches, config_dir: &Path, cache_dir: &Path)
         .get_one::<String>("source")
         .map(Path::new)
         .unwrap_or_else(|| config_dir);
+    let mut progress = io::stdout();
 
     bat::assets::build(
         source_dir,
@@ -57,6 +58,7 @@ fn build_assets(matches: &clap::ArgMatches, config_dir: &Path, cache_dir: &Path)
         matches.get_flag("acknowledgements"),
         cache_dir,
         clap::crate_version!(),
+        &mut progress,
     )
 }
 
@@ -84,23 +86,23 @@ fn run_cache_subcommand(
 
 fn get_syntax_mapping_to_paths<'r, 't, I>(mappings: I) -> HashMap<&'t str, Vec<String>>
 where
-    I: IntoIterator<Item = (&'r GlobMatcher, &'r MappingTarget<'t>)>,
+    I: IntoIterator<Item = (&'r str, &'r MappingTarget<'t>)>,
     't: 'r, // target text outlives rule
 {
     let mut map = HashMap::new();
-    for mapping in mappings {
-        if let (matcher, MappingTarget::MapTo(s)) = mapping {
+    for (pattern, target) in mappings {
+        if let MappingTarget::MapTo(s) = target {
             let globs = map.entry(*s).or_insert_with(Vec::new);
-            globs.push(matcher.glob().glob().into());
+            globs.push(pattern.into());
         }
     }
     map
 }
 
-pub fn get_languages(config: &Config, cache_dir: &Path) -> Result<String> {
+pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Result<String> {
     let mut result: String = String::new();
 
-    let assets = assets_from_cache_or_binary(config.use_custom_assets, cache_dir)?;
+    let assets = assets_from_cache_or_binary(config.use_custom_assets, config_dir, cache_dir)?;
     let mut languages = assets
         .get_syntaxes()?
         .iter()
@@ -129,7 +131,8 @@ pub fn get_languages(config: &Config, cache_dir: &Path) -> Result<String> {
 
     languages.sort_by_key(|lang| lang.name.to_uppercase());
 
-    let configured_languages = get_syntax_mapping_to_paths(config.syntax_mapping.all_mappings());
+    let configured_languages =
+        get_syntax_mapping_to_paths(config.syntax_mapping.all_mapping_patterns());
 
     for lang in &mut languages {
         if let Some(additional_paths) = configured_languages.get(lang.name.as_str()) {
@@ -195,6 +198,15 @@ pub fn get_languages(config: &Config, cache_dir: &Path) -> Result<String> {
     Ok(result)
 }
 
+pub fn list_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Result<()> {
+    let languages = get_languages(config, config_dir, cache_dir)?;
+    let mut output_type =
+        OutputType::from_mode(config.paging_mode, config.wrapping_mode, config.pager)?;
+    let mut writer = output_type.handle()?;
+    writer.write_fmt(format_args!("{languages}"))?;
+    Ok(())
+}
+
 fn theme_preview_file<'a>() -> Input<'a> {
     Input::from_reader(Box::new(BufReader::new(THEME_PREVIEW_DATA)))
 }
@@ -205,7 +217,7 @@ pub fn list_themes(
     cache_dir: &Path,
     theme_options: ThemeOptions,
 ) -> Result<()> {
-    let assets = assets_from_cache_or_binary(cfg.use_custom_assets, cache_dir)?;
+    let assets = assets_from_cache_or_binary(cfg.use_custom_assets, config_dir, cache_dir)?;
     let mut config = cfg.clone();
     let mut style = HashSet::new();
     style.insert(StyleComponent::Plain);
@@ -286,8 +298,37 @@ fn get_new_terminal_title(inputs: &Vec<Input>) -> String {
     new_terminal_title
 }
 
-fn run_controller(inputs: Vec<Input>, config: &Config, cache_dir: &Path) -> Result<bool> {
-    let assets = assets_from_cache_or_binary(config.use_custom_assets, cache_dir)?;
+/// Reject `--map-syntax` entries that name a syntax bat does not know.
+///
+/// The mapping is only consulted while a syntax is resolved, which does not
+/// happen when the output is not highlighted; without this check a typo like
+/// `--map-syntax "*.foo:Markdow"` is silently ignored and the run exits 0.
+/// See #4120.
+fn validate_requested_syntax(config: &Config, assets: &HighlightingAssets) -> Result<()> {
+    // Loading the syntax set is not free, so only do it when the user
+    // actually asked for a mapping.
+    if config.syntax_mapping.custom_mappings().is_empty() {
+        return Ok(());
+    }
+    let syntax_set = assets.get_syntax_set()?;
+    for (_, target) in config.syntax_mapping.custom_mappings() {
+        if let MappingTarget::MapTo(name) = target {
+            if syntax_set.find_syntax_by_token(name).is_none() {
+                return Err(Error::UnknownSyntax(name.to_string()));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn run_controller(
+    inputs: Vec<Input>,
+    config: &Config,
+    config_dir: &Path,
+    cache_dir: &Path,
+) -> Result<bool> {
+    let assets = assets_from_cache_or_binary(config.use_custom_assets, config_dir, cache_dir)?;
+    validate_requested_syntax(config, &assets)?;
     let controller = Controller::new(config, &assets);
     if config.paging_mode != PagingMode::Never && config.set_terminal_title {
         set_terminal_title_to(get_new_terminal_title(&inputs))?;
@@ -333,6 +374,7 @@ fn invoke_bugreport(app: &App, cache_dir: &Path) -> Result<()> {
         .info(CommandLine::default())
         .info(EnvironmentVariables::list(&[
             "BAT_CACHE_PATH",
+            "BAT_CONFIG_DIR",
             "BAT_CONFIG_PATH",
             "BAT_OPTS",
             "BAT_PAGER",
@@ -420,10 +462,12 @@ fn run() -> Result<bool> {
                 )?;
                 Ok(true)
             } else {
-                let inputs = vec![Input::ordinary_file("cache")];
-                let config = app.config(&inputs)?;
-
-                run_controller(inputs, &config, cache_dir)
+                // No arguments provided to cache subcommand - show help
+                let mut cmd = clap_app::build_app(true);
+                if let Some(cache_cmd) = cmd.find_subcommand_mut("cache") {
+                    write!(io::stdout(), "{}", cache_cmd.render_help())?;
+                }
+                Ok(true)
             }
         }
         _ => {
@@ -431,12 +475,8 @@ fn run() -> Result<bool> {
             let config = app.config(&inputs)?;
 
             if app.matches.get_flag("list-languages") {
-                let languages: String = get_languages(&config, cache_dir)?;
-                let inputs: Vec<Input> = vec![Input::from_reader(Box::new(languages.as_bytes()))];
-                let mut plain_config = config.clone();
-                plain_config.style_components =
-                    StyleComponents::new(StyleComponent::Plain.components(false));
-                run_controller(inputs, &plain_config, cache_dir)
+                list_languages(&config, config_dir, cache_dir)?;
+                Ok(true)
             } else if app.matches.get_flag("list-themes") {
                 list_themes(&config, config_dir, cache_dir, app.theme_options())?;
                 Ok(true)
@@ -456,7 +496,7 @@ fn run() -> Result<bool> {
                 writeln!(io::stdout(), "{}", bat::assets::get_acknowledgements())?;
                 Ok(true)
             } else {
-                run_controller(inputs, &config, cache_dir)
+                run_controller(inputs, &config, config_dir, cache_dir)
             }
         }
     }

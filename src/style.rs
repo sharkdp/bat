@@ -191,7 +191,7 @@ impl StyleComponentList {
     /// ```
     ///
     /// ## Parameters
-    ///  - `with_default`: If true, the styles lists will build upon the StyleComponent::Auto style.
+    ///  - `with_default`: If true, the styles lists will build upon the StyleComponent::Default style.
     pub fn to_components(
         lists: impl IntoIterator<Item = StyleComponentList>,
         interactive_terminal: bool,
@@ -199,7 +199,7 @@ impl StyleComponentList {
     ) -> StyleComponents {
         let mut components: HashSet<StyleComponent> = HashSet::new();
         if with_default {
-            components.extend(StyleComponent::Auto.components(interactive_terminal))
+            components.extend(StyleComponent::Default.components(interactive_terminal))
         }
 
         StyleComponents(lists.into_iter().fold(components, |mut components, list| {
@@ -345,20 +345,22 @@ mod test {
     }
 
     #[test]
-    pub fn style_component_list_default_builds_on_auto() {
-        assert_eq!(
-            StyleComponentList::to_components(
-                vec![StyleComponentList::from_str("-numbers").expect("no error"),],
-                true,
-                true
-            )
-            .0,
-            {
-                let mut expected: HashSet<StyleComponent> = HashSet::new();
-                expected.extend(Auto.components(true));
-                expected.remove(&LineNumbers);
-                expected
-            }
-        );
+    pub fn style_component_list_default_builds_on_default() {
+        for interactive_terminal in [true, false] {
+            assert_eq!(
+                StyleComponentList::to_components(
+                    vec![StyleComponentList::from_str("-numbers").expect("no error"),],
+                    interactive_terminal,
+                    true
+                )
+                .0,
+                {
+                    let mut expected: HashSet<StyleComponent> = HashSet::new();
+                    expected.extend(Default.components(true));
+                    expected.remove(&LineNumbers);
+                    expected
+                }
+            );
+        }
     }
 }

@@ -100,7 +100,7 @@ bat f - g  # выводит 'f', потом stdin, а потом 'g'.
 Вы можете также использовать опцию `--line-range`, чтобы уменьшить время загрузки для больших файлов:
 
 ```bash
-fzf --preview "bat --color=always --style=numbers --line-range=:500 {}"
+fzf --preview "bat --color=always --number --line-range=:500 {}"
 ```
 
 Больше деталей смотрите в [`README` программы `fzf`](https://github.com/junegunn/fzf#preview-window).
@@ -388,7 +388,7 @@ scoop install bat
 
 ### Из исходников
 
-Если вы желаете установить `bat` из исходников, вам понадобится Rust 1.79.0 или выше. После этого используйте `cargo`, чтобы всё скомпилировать:
+Если вы желаете установить `bat` из исходников, вам понадобится Rust 1.88.0 или выше. После этого используйте `cargo`, чтобы всё скомпилировать:
 
 ```bash
 cargo install --locked bat

@@ -3,7 +3,6 @@ use std::env;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::thread::available_parallelism;
 
 use crate::{
     clap_app,
@@ -65,12 +64,20 @@ pub struct App {
     number_nonblank_from_cli: bool,
 }
 
+/// True if stdout is attached to an interactive terminal. On Windows this also
+/// recognizes mintty/MSYS2 and Cygwin pseudo-terminals, which expose stdout as
+/// a named pipe that `std::io::IsTerminal` does not report as a terminal.
+/// Regular pipes (e.g. `bat file | grep`) are not affected.
+fn is_interactive_output() -> bool {
+    std::io::stdout().is_terminal() || Term::stdout().features().is_msys_tty()
+}
+
 impl App {
     pub fn new() -> Result<Self> {
         #[cfg(windows)]
         let _ = nu_ansi_term::enable_ansi_support();
 
-        let interactive_output = std::io::stdout().is_terminal();
+        let interactive_output = is_interactive_output();
 
         // Parse the original command line separately from config and environment arguments.
         // Using clap here keeps CLI-only detection consistent with the final parser, including
@@ -79,7 +86,7 @@ impl App {
         let number_from_cli = cli_matches.get_flag("number");
         let number_nonblank_from_cli = cli_matches.get_flag("number-nonblank");
 
-        let matches = Self::matches(interactive_output)?;
+        let matches = Self::matches(interactive_output, &cli_matches)?;
 
         if matches.get_flag("help") {
             let help_type = if wild::args_os().any(|arg| arg == "--help") {
@@ -88,16 +95,15 @@ impl App {
                 HelpType::Short
             };
 
-            let use_pager = match matches.get_one::<String>("paging").map(|s| s.as_str()) {
-                Some("never") => false,
-                _ => !matches.get_flag("no-paging"),
-            };
+            let paging_mode = Self::paging_mode_from_matches(&matches, interactive_output, &[]);
 
-            let use_color = match matches.get_one::<String>("color").map(|s| s.as_str()) {
-                Some("always") => true,
-                Some("never") => false,
-                _ => interactive_output, // auto: use color if interactive
-            };
+            let use_color = matches.get_flag("force-colorization")
+                || match matches.get_one::<String>("color").map(|s| s.as_str()) {
+                    Some("always") => true,
+                    Some("never") => false,
+                    // auto: use color if interactive, unless NO_COLOR is set
+                    _ => interactive_output && !env_no_color(),
+                };
 
             let pager = matches.get_one::<String>("pager").map(|s| s.as_str());
             let theme_options = Self::theme_options_from_matches(&matches);
@@ -106,7 +112,7 @@ impl App {
             Self::display_help(
                 interactive_output,
                 help_type,
-                use_pager,
+                paging_mode,
                 use_color,
                 pager,
                 theme_options,
@@ -126,7 +132,7 @@ impl App {
     fn display_help(
         interactive_output: bool,
         help_type: HelpType,
-        use_pager: bool,
+        paging_mode: PagingMode,
         use_color: bool,
         pager: Option<&str>,
         theme_options: ThemeOptions,
@@ -140,7 +146,6 @@ impl App {
             input::Input,
             style::{StyleComponent, StyleComponents},
             theme::theme,
-            PagingMode,
         };
 
         let mut cmd = clap_app::build_app(interactive_output);
@@ -151,25 +156,20 @@ impl App {
 
         let inputs: Vec<Input> = vec![Input::from_reader(Box::new(help_text.as_bytes()))];
 
-        let paging_mode = if use_pager {
-            PagingMode::QuitIfOneScreen
-        } else {
-            PagingMode::Never
-        };
-
         let help_config = Config {
             style_components: StyleComponents::new(StyleComponent::Plain.components(false)),
             paging_mode,
             pager,
             colored_output: use_color,
-            true_color: use_color,
+            true_color: is_truecolor_terminal(),
             language: if use_color { Some("help") } else { None },
             theme: theme(theme_options).to_string(),
             ..Default::default()
         };
 
         let cache_dir = PROJECT_DIRS.cache_dir();
-        let assets = assets_from_cache_or_binary(use_custom_assets, cache_dir)?;
+        let config_dir = PROJECT_DIRS.config_dir();
+        let assets = assets_from_cache_or_binary(use_custom_assets, config_dir, cache_dir)?;
         Controller::new(&help_config, &assets)
             .run(inputs, None)
             .ok();
@@ -177,67 +177,65 @@ impl App {
         Ok(())
     }
 
-    /// Build argument list with env vars and CLI args (without config file)
-    fn build_args_without_config() -> Vec<std::ffi::OsString> {
-        let mut cli_args = wild::args_os();
-        let mut args = get_args_from_env_vars();
-
-        // Put the zero-th CLI argument (program name) first
-        args.insert(0, cli_args.next().unwrap());
-
-        // .. and the rest at the end
-        cli_args.for_each(|a| args.push(a));
-
-        args
+    /// True if the CLI requested an option that only prints information about
+    /// bat and must keep working even when the config file or option env vars
+    /// contain invalid arguments.
+    fn info_flag_requested(cli_matches: &ArgMatches) -> bool {
+        [
+            "config-file",
+            "generate-config-file",
+            "config-dir",
+            "cache-dir",
+            "acknowledgements",
+            "diagnostic",
+        ]
+        .iter()
+        .any(|id| {
+            cli_matches
+                .try_get_one::<bool>(id)
+                .ok()
+                .flatten()
+                .copied()
+                .unwrap_or(false)
+        }) || matches!(cli_matches.try_get_one::<String>("completion"), Ok(Some(_)))
     }
 
     fn cli_matches(interactive_output: bool) -> ArgMatches {
         clap_app::build_app(interactive_output).get_matches_from(wild::args_os())
     }
 
-    fn matches(interactive_output: bool) -> Result<ArgMatches> {
-        // Check if we should skip config file processing for special arguments
-        // that don't require full application setup (version, diagnostic)
-        let should_skip_config = wild::args_os().any(|arg| {
-            matches!(
-                arg.to_str(),
-                Some("-V" | "--version" | "--diagnostic" | "--diagnostics")
-            )
-        });
-
-        // Check if help was requested - help should read the config file but be
-        // forgiving of invalid arguments (so configured theme etc. can be used)
-        let help_requested =
-            wild::args_os().any(|arg| matches!(arg.to_str(), Some("-h" | "--help")));
-
-        if wild::args_os().nth(1) == Some("cache".into()) {
+    fn matches(interactive_output: bool, cli_matches: &ArgMatches) -> Result<ArgMatches> {
+        if Self::info_flag_requested(cli_matches) || cli_matches.subcommand_name() == Some("cache")
+        {
             // Skip the config file and env vars
             let args = wild::args_os().collect::<Vec<_>>();
             return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
         }
 
-        if wild::args_os().any(|arg| arg == "--no-config") || should_skip_config {
-            // Skip the arguments in bats config file when --no-config is present
-            // or when user requests version or diagnostic information
-            let args = Self::build_args_without_config();
-            return Ok(clap_app::build_app(interactive_output).get_matches_from(args));
-        }
+        // Check if help was requested - help should read the config file but be
+        // forgiving of invalid arguments (so configured theme etc. can be used)
+        let help_requested = cli_matches.get_flag("help");
 
         // Build arguments with config file
         let mut cli_args = wild::args_os();
 
-        // Read arguments from bats config file
-        let config_args = match get_args_from_env_opts_var() {
-            Some(result) => result,
-            None => get_args_from_config_file(),
-        };
-
-        // For help, ignore config file parse errors (use empty config instead)
-        // For non-help, propagate the error
-        let mut args = if help_requested {
-            config_args.unwrap_or_default()
+        let mut args = if cli_matches.get_flag("no-config") {
+            // Skip the arguments in bats config file when --no-config is present
+            Vec::new()
         } else {
-            config_args.map_err(|_| "Could not parse configuration file")?
+            // Read arguments from bats config file
+            let config_args = match get_args_from_env_opts_var() {
+                Some(result) => result,
+                None => get_args_from_config_file(),
+            };
+
+            // For help, ignore config file parse errors (use empty config instead)
+            // For non-help, propagate the error
+            if help_requested {
+                config_args.unwrap_or_default()
+            } else {
+                config_args.map_err(|_| "Could not parse configuration file")?
+            }
         };
 
         // Selected env vars supersede config vars
@@ -249,15 +247,14 @@ impl App {
         // .. and the rest at the end
         cli_args.for_each(|a| args.push(a));
 
-        // For help, try parsing with config, and if clap fails (e.g., invalid
-        // argument in config), fall back to parsing without config file args
+        // For help, try parsing with config and env vars, and if clap fails
+        // (e.g., an invalid argument in either), fall back to just the CLI args
         if help_requested {
             let app = clap_app::build_app(interactive_output);
             match app.try_get_matches_from(args) {
                 Ok(matches) => Ok(matches),
                 Err(_) => {
-                    // Config has invalid arguments, fall back to just env vars + CLI args
-                    let fallback_args = Self::build_args_without_config();
+                    let fallback_args = wild::args_os().collect::<Vec<_>>();
                     Ok(clap_app::build_app(interactive_output).get_matches_from(fallback_args))
                 }
             }
@@ -266,22 +263,22 @@ impl App {
         }
     }
 
-    pub fn config(&self, inputs: &[Input]) -> Result<Config<'_>> {
-        let style_components = self.style_components()?;
-
-        let extra_plain = self.matches.get_count("plain") > 1;
-        let plain_last_index = self
-            .matches
+    fn paging_mode_from_matches(
+        matches: &ArgMatches,
+        interactive_output: bool,
+        inputs: &[Input],
+    ) -> PagingMode {
+        let extra_plain = matches.get_count("plain") > 1;
+        let plain_last_index = matches
             .indices_of("plain")
             .and_then(Iterator::max)
             .unwrap_or_default();
-        let paging_last_index = self
-            .matches
+        let paging_last_index = matches
             .indices_of("paging")
             .and_then(Iterator::max)
             .unwrap_or_default();
 
-        let paging_mode = match self.matches.get_one::<String>("paging").map(|s| s.as_str()) {
+        match matches.get_one::<String>("paging").map(|s| s.as_str()) {
             Some("always") => {
                 // Disable paging if the second -p (or -pp) is specified after --paging=always
                 if extra_plain && plain_last_index > paging_last_index {
@@ -293,36 +290,37 @@ impl App {
             Some("never") => PagingMode::Never,
             Some("auto") | None => {
                 // If we have -pp as an option when in auto mode, the pager should be disabled.
-                if extra_plain || self.matches.get_flag("no-paging") {
+                if extra_plain || matches.get_flag("no-paging") {
                     PagingMode::Never
                 } else if inputs.iter().any(Input::is_stdin)
                     // ignore stdin when --list-themes is used because in that case no input will be read anyways
-                    && !self.matches.get_flag("list-themes")
+                    && !matches.get_flag("list-themes")
                 {
                     // If we are reading from stdin, only enable paging if we write to an
                     // interactive terminal and if we do not *read* from an interactive
                     // terminal.
-                    if self.interactive_output && !std::io::stdin().is_terminal() {
+                    if interactive_output && !std::io::stdin().is_terminal() {
                         PagingMode::QuitIfOneScreen
                     } else {
                         PagingMode::Never
                     }
-                } else if self.interactive_output {
+                } else if interactive_output {
                     PagingMode::QuitIfOneScreen
                 } else {
                     PagingMode::Never
                 }
             }
             _ => unreachable!("other values for --paging are not allowed"),
-        };
+        }
+    }
+
+    pub fn config(&self, inputs: &[Input]) -> Result<Config<'_>> {
+        let style_components = self.style_components()?;
+
+        let paging_mode =
+            Self::paging_mode_from_matches(&self.matches, self.interactive_output, inputs);
 
         let mut syntax_mapping = SyntaxMapping::new();
-        // start building glob matchers for builtin mappings immediately
-        // this is an appropriate approach because it's statistically likely that
-        // all the custom mappings need to be checked
-        if available_parallelism()?.get() > 1 {
-            syntax_mapping.start_offload_build_all();
-        }
 
         if let Some(values) = self.matches.get_many::<String>("ignored-suffix") {
             for suffix in values {
@@ -334,13 +332,12 @@ impl App {
             // later args take precedence over earlier ones, hence `.rev()`
             // see: https://github.com/sharkdp/bat/pull/2755#discussion_r1456416875
             for from_to in values.rev() {
-                let parts: Vec<_> = from_to.split(':').collect();
-
-                if parts.len() != 2 {
+                // The glob can contain colons itself, e.g. after a drive letter on Windows.
+                let Some((from, to)) = from_to.rsplit_once(':') else {
                     return Err("Invalid syntax mapping. The format of the -m/--map-syntax option is '<glob-pattern>:<syntax-name>'. For example: '*.cpp:C++'.".into());
-                }
+                };
 
-                syntax_mapping.insert(parts[0], MappingTarget::MapTo(parts[1]))?;
+                syntax_mapping.insert(from, MappingTarget::MapTo(to))?;
             }
         }
 
@@ -453,32 +450,22 @@ impl App {
                         4
                     },
                 ),
-            strip_ansi: {
-                let sanitize = parse_strip_ansi_value(
-                    self.matches
-                        .get_one::<String>("sanitize")
-                        .map(|s| s.as_str()),
-                    "--sanitize",
-                );
-                let strip_ansi = parse_strip_ansi_value(
-                    self.matches
-                        .get_one::<String>("strip-ansi")
-                        .map(|s| s.as_str()),
-                    "--strip-ansi",
-                );
-                // --sanitize implies --strip-ansi to the same value.
-                if sanitize != StripAnsiMode::Never {
-                    sanitize
-                } else {
-                    strip_ansi
-                }
-            },
-            sanitize: parse_strip_ansi_value(
+            strip_ansi: parse_strip_ansi_value(
                 self.matches
-                    .get_one::<String>("sanitize")
+                    .get_one::<String>("strip-ansi")
                     .map(|s| s.as_str()),
-                "--sanitize",
+                "--strip-ansi",
             ),
+            sanitize: match self
+                .matches
+                .get_one::<String>("sanitize")
+                .map(|s| s.as_str())
+            {
+                Some("always") => true,
+                // Piped output stays unchanged unless sanitizing is forced.
+                Some("auto") => self.interactive_output,
+                _ => false,
+            },
             quiet_empty: self.matches.get_flag("quiet-empty"),
             unbuffered: self.matches.get_flag("unbuffered"),
             number_nonblank: self.matches.get_flag("number-nonblank")
@@ -608,6 +595,30 @@ impl App {
             ])));
         }
 
+        // With `--decorations=auto` (the default), decorations may only be shown when
+        // stdout is an interactive terminal. `-n`/`-b` above and `--decorations=always`
+        // (including `--force-colorization`, which implies it) are explicit exceptions.
+        let decorations = self
+            .matches
+            .get_one::<String>("decorations")
+            .map(|s| s.as_str());
+        if !self.interactive_output
+            && decorations != Some("always")
+            && !self.matches.get_flag("force-colorization")
+        {
+            let mut components = HashSet::new();
+            // When --diff is active, preserve change markers and snip separators
+            // so that diff output remains visually useful.
+            if self.matches.try_contains_id("diff").unwrap_or_default()
+                && self.matches.get_flag("diff")
+            {
+                #[cfg(feature = "git")]
+                components.insert(StyleComponent::Changes);
+                components.insert(StyleComponent::Snip);
+            }
+            return Some(StyleComponents(components));
+        }
+
         // Plain if `--plain` is specified at least once.
         if self.matches.get_count("plain") > 0 {
             let mut components = HashSet::from([StyleComponent::Plain]);
@@ -685,5 +696,55 @@ impl App {
             theme_dark,
             theme_light,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paging_mode_for(args: &[&str], interactive_output: bool) -> PagingMode {
+        let matches = clap_app::build_app(interactive_output).get_matches_from(args);
+        App::paging_mode_from_matches(&matches, interactive_output, &[])
+    }
+
+    #[test]
+    fn paging_mode_for_help_respects_interactive_output_and_flags() {
+        assert_eq!(
+            paging_mode_for(&["bat", "--help"], false),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help"], true),
+            PagingMode::QuitIfOneScreen
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=always"], false),
+            PagingMode::Always
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=always"], true),
+            PagingMode::Always
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--paging=never"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "--no-paging"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--help", "-pp"], true),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "--paging=always", "-pp", "--help"], false),
+            PagingMode::Never
+        );
+        assert_eq!(
+            paging_mode_for(&["bat", "-pp", "--paging=always", "--help"], false),
+            PagingMode::Always
+        );
     }
 }

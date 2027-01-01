@@ -1,0 +1,4 @@
+[mappings]
+# OpenSSH for Windows reads the public keys of administrators from this file
+# instead of ~/.ssh/authorized_keys
+"Authorized Keys" = ["C:/ProgramData/ssh/administrators_authorized_keys"]

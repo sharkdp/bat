@@ -1,0 +1,12 @@
+#!/bin/sh
+# Like the 'less' of BusyBox, reject all long options.
+for arg in "$@"; do
+    case "$arg" in
+    --*)
+        echo "less: unrecognized option '$arg'" >&2
+        echo "BusyBox v1.36.1 multi-call binary." >&2
+        exit 1
+        ;;
+    esac
+done
+cat

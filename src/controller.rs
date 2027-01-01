@@ -1,7 +1,7 @@
 use crate::assets::HighlightingAssets;
 use crate::config::{Config, VisibleLines};
 #[cfg(feature = "git")]
-use crate::diff::{get_git_diff, LineChanges};
+use crate::diff::{GitDiff, LineChanges};
 use crate::error::*;
 use crate::input::{Input, InputReader, OpenedInput};
 #[cfg(feature = "lessopen")]
@@ -32,7 +32,11 @@ impl Controller<'_> {
             config,
             assets,
             #[cfg(feature = "lessopen")]
-            preprocessor: LessOpenPreprocessor::new().ok(),
+            preprocessor: if config.use_lessopen {
+                LessOpenPreprocessor::new().ok()
+            } else {
+                None
+            },
         }
     }
 
@@ -94,7 +98,7 @@ impl Controller<'_> {
             (None, None) => false,
         };
 
-        let stdout_identifier = if cfg!(windows) || attached_to_pager {
+        let stdout_identifier = if attached_to_pager {
             None
         } else {
             clircle::Identifier::stdout()
@@ -109,15 +113,48 @@ impl Controller<'_> {
         let mut no_errors: bool = true;
         let stderr = io::stderr();
 
-        for (index, input) in inputs.into_iter().enumerate() {
+        // Whether an earlier input printed anything. Inputs that are skipped (empty inputs with
+        // `--quiet-empty`, unchanged files with `--diff`) must not cause a separator before the
+        // next one.
+        let mut printed_any = false;
+
+        #[cfg(feature = "git")]
+        let mut git_diff = GitDiff::default();
+
+        let mut inputs = inputs.into_iter();
+        while let Some(input) = inputs.next() {
+            #[cfg(feature = "git")]
+            {
+                git_diff.keep_repository = inputs.as_slice().iter().any(|input| !input.is_stdin());
+            }
+
             let identifier = stdout_identifier.as_ref();
-            let is_first = index == 0;
+            let is_first = !printed_any;
             let result = if input.is_stdin() {
-                self.print_input(input, &mut writer, io::stdin().lock(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::stdin().lock(),
+                    identifier,
+                    is_first,
+                    #[cfg(feature = "git")]
+                    &mut git_diff,
+                )
             } else {
                 // Use dummy stdin since stdin is actually not used (#1902)
-                self.print_input(input, &mut writer, io::empty(), identifier, is_first)
+                self.print_input(
+                    input,
+                    &mut writer,
+                    io::empty(),
+                    identifier,
+                    is_first,
+                    #[cfg(feature = "git")]
+                    &mut git_diff,
+                )
             };
+            if matches!(result, Ok(true)) {
+                printed_any = true;
+            }
             if let Err(error) = result {
                 match writer {
                     // It doesn't make much sense to send errors straight to stderr if the user
@@ -145,14 +182,13 @@ impl Controller<'_> {
         stdin: R,
         stdout_identifier: Option<&Identifier>,
         is_first: bool,
-    ) -> Result<()> {
+        #[cfg(feature = "git")] git_diff: &mut GitDiff,
+    ) -> Result<bool> {
         let mut opened_input = {
             #[cfg(feature = "lessopen")]
             match self.preprocessor {
-                Some(ref preprocessor) if self.config.use_lessopen => {
-                    preprocessor.open(input, stdin, stdout_identifier)?
-                }
-                _ => input.open(stdin, stdout_identifier)?,
+                Some(ref preprocessor) => preprocessor.open(input, stdin, stdout_identifier)?,
+                None => input.open(stdin, stdout_identifier)?,
             }
 
             #[cfg(not(feature = "lessopen"))]
@@ -165,23 +201,21 @@ impl Controller<'_> {
         {
             match opened_input.kind {
                 crate::input::OpenedInputKind::OrdinaryFile(ref path) => {
-                    let diff = get_git_diff(path);
+                    let diff = git_diff.get(path);
 
-                    // Skip files without Git modifications
+                    // Skip files without Git modifications, and files for which
+                    // there is no Git information (untracked, outside a repository)
                     if self.config.visible_lines.diff_mode()
-                        && diff
-                            .as_ref()
-                            .map(|changes| changes.is_empty())
-                            .unwrap_or(false)
+                        && diff.as_ref().is_none_or(|changes| changes.is_empty())
                     {
-                        return Ok(());
+                        return Ok(false);
                     }
 
                     diff
                 }
                 _ if self.config.visible_lines.diff_mode() => {
                     // Skip non-file inputs in diff mode
-                    return Ok(());
+                    return Ok(false);
                 }
                 _ => None,
             }
@@ -190,6 +224,14 @@ impl Controller<'_> {
         };
 
         let mut printer: Box<dyn Printer> = if self.config.loop_through {
+            if self.config.language.is_some() {
+                self.assets.get_syntax(
+                    self.config.language,
+                    self.config.fallback_syntax,
+                    &mut opened_input,
+                    &self.config.syntax_mapping,
+                )?;
+            }
             Box::new(SimplePrinter::new(self.config))
         } else {
             Box::new(InteractivePrinter::new(
@@ -201,6 +243,10 @@ impl Controller<'_> {
             )?)
         };
 
+        // An empty input prints nothing at all with `--quiet-empty`, or when there is no header.
+        let skipped = opened_input.reader.content_type.is_none()
+            && (self.config.quiet_empty || !self.config.style_components.header());
+
         self.print_file(
             &mut *printer,
             writer,
@@ -208,7 +254,9 @@ impl Controller<'_> {
             !is_first,
             #[cfg(feature = "git")]
             &line_changes,
-        )
+        )?;
+
+        Ok(!skipped)
     }
 
     fn print_file(
@@ -258,10 +306,16 @@ impl Controller<'_> {
     ) -> Result<()> {
         let mut current_line_buffer: Vec<u8> = Vec::new();
         let mut current_line_number: usize = 1;
-        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF
-        let buffer_size: usize = line_ranges.largest_offset_from_end() + 1;
         // Buffers multiple line data and line number
-        let mut buffered_lines: VecDeque<(Vec<u8>, usize)> = VecDeque::with_capacity(buffer_size);
+        let mut buffered_lines: VecDeque<(Vec<u8>, usize)> =
+            VecDeque::with_capacity(line_ranges.largest_offset_from_end() + 1);
+        // Buffer needs to be 1 greater than the offset to have a look-ahead line for EOF.
+        // Highlighted line ranges can also be relative to the end of the file, so they
+        // need the same look-ahead to know where the file ends (#4198).
+        let buffer_size: usize = line_ranges
+            .largest_offset_from_end()
+            .max(self.config.highlighted_lines.0.largest_offset_from_end())
+            .saturating_add(1);
 
         let mut reached_eof: bool = false;
         let mut first_range: bool = true;
@@ -276,21 +330,10 @@ impl Controller<'_> {
             }
             if !reached_eof {
                 if reader.read_line(&mut current_line_buffer)? {
-                    // Fill the buffer. In number-nonblank mode, don't advance the
-                    // line counter for empty lines (content-free lines that contain
-                    // only the line terminator).
-                    if self.config.number_nonblank
-                        && current_line_buffer
-                            .iter()
-                            .all(|&b| b == b'\r' || b == b'\n')
-                    {
-                        buffered_lines
-                            .push_back((mem::take(&mut current_line_buffer), current_line_number));
-                    } else {
-                        buffered_lines
-                            .push_back((mem::take(&mut current_line_buffer), current_line_number));
-                        current_line_number += 1;
-                    }
+                    // Fill the buffer
+                    buffered_lines
+                        .push_back((mem::take(&mut current_line_buffer), current_line_number));
+                    current_line_number += 1;
                 } else {
                     // No more data to read
                     reached_eof = true;

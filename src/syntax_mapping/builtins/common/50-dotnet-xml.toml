@@ -1,2 +1,11 @@
 [mappings]
-"XML" = ["*.csproj", "*.vbproj", "*.props", "*.targets", "*.slnx"]
+"XML" = [
+    "*.csproj",
+    "*.fsproj",
+    "*.vbproj",
+    "*.vcxproj",
+    "*.vcxproj.filters",
+    "*.props",
+    "*.targets",
+    "*.slnx",
+]
