@@ -273,6 +273,13 @@ mod test {
         assert!(list.contains(Grid));
         assert!(list.contains(LineNumbers));
         assert!(!list.contains(Auto));
+
+        assert!(StyleComponentList::from_str("grid,+auto")
+            .expect("no error")
+            .contains(Auto));
+        assert!(StyleComponentList::from_str("auto,numbers")
+            .expect("no error")
+            .contains(Auto));
     }
 
     #[test]

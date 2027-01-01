@@ -1159,6 +1159,30 @@ fn style_auto_is_deprecated_but_decorations_auto_is_not() {
 }
 
 #[test]
+fn style_auto_is_deprecated_via_env_and_config() {
+    bat()
+        .env("BAT_STYLE", "auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ));
+
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config_path = tmp_dir.path().join("bat.conf");
+    std::fs::write(&config_path, "--style=auto\n").expect("can write config file");
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", &config_path)
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ));
+}
+
+#[test]
 fn piped_output_with_default_style_flag() {
     bat()
         // console falls back to 79 columns on Windows and 80 elsewhere
