@@ -14,6 +14,7 @@
 ## Bugfixes
 
 - Keep curly, double, dotted and dashed underlines in ANSI input (e.g. `4:3`) on wrapped lines, see #4400 (@iskhakovzak)
+- Put Git change markers on the changed lines of files that Git stores through a filter such as Git LFS, and show those lines with `--diff`, see #4348 (@erendirek)
 - Return `AfterLastRange` instead of `BeforeOrBetweenRanges` from `LineRanges::check()` for `LineRanges::none()`, see #4374 (@Gianlu1107)
 - Detect IO circles on Windows, so e.g. `bat a.txt >> a.txt` exits with an error instead of filling the disk, see #4376 (@prajithmalepati)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
@@ -66,6 +67,7 @@
 - Speed up builtin syntax mapping with compile-time fast matchers/prefilters and lazily deserialize integrated themes, see #4165 (@alexander-src)
 - CI: add Plumber workflow security check, see #3882 (@Totara-thib)
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
+- Read the Git index only once when several files of a repository are shown with Git changes or `--diff`, and do not hash it, see #4408 (@kjhq)
 - Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
 - CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
 
