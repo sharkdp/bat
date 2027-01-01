@@ -1,0 +1,136 @@
+diff --git syntaxes/02_Extra/just_sublime/Syntax/Embeddings/Python (for Just).sublime-syntax syntaxes/02_Extra/just_sublime/Syntax/Embeddings/Python (for Just).sublime-syntax
+deleted file mode 100644
+index 0e2b3db..0000000
+--- syntaxes/02_Extra/just_sublime/Syntax/Embeddings/Python (for Just).sublime-syntax	
++++ /dev/null
+@@ -1,18 +0,0 @@
+-%YAML 1.2
+----
+-name: Python (for Just)
+-scope: source.python.embedded.just
+-version: 2
+-hidden: true
+-
+-extends: Packages/Python/Python.sublime-syntax
+-
+-contexts:
+-  prototype:
+-    - meta_prepend: true
+-    - include: scope:source.just#recipe-content-interpolations
+-
+-  string-prototype:
+-    # Note: not yet supported by ST 4143/4146 (it's in preparation)
+-    - meta_prepend: true
+-    - include: scope:source.just#recipe-content-string-interpolations
+diff --git syntaxes/02_Extra/just_sublime/Syntax/Embeddings/ShellScript (for Just).sublime-syntax syntaxes/02_Extra/just_sublime/Syntax/Embeddings/ShellScript (for Just).sublime-syntax
+deleted file mode 100644
+index c9ffe0a..0000000
+--- syntaxes/02_Extra/just_sublime/Syntax/Embeddings/ShellScript (for Just).sublime-syntax	
++++ /dev/null
+@@ -1,24 +0,0 @@
+-%YAML 1.2
+----
+-name: ShellScript (for Just)
+-scope: source.shell.embedded.just
+-version: 2
+-hidden: true
+-
+-extends: Packages/ShellScript/Shell-Unix-Generic.sublime-syntax
+-
+-contexts:
+-  prototype:
+-    - meta_prepend: true
+-    - include: scope:source.just#recipe-content-interpolations
+-
+-  statements:
+-    - meta_prepend: true
+-    # command beginning with Just interpolation
+-    - match: ^\s+(?=\{\{(?!\{))
+-      push: cmd-basic
+-
+-  string-prototype:
+-    # Note: not yet supported by ST 4143/4146 (it's in preparation)
+-    - meta_prepend: true
+-    - include: scope:source.just#recipe-content-string-interpolations
+diff --git syntaxes/02_Extra/just_sublime/Syntax/Just.sublime-syntax syntaxes/02_Extra/just_sublime/Syntax/Just.sublime-syntax
+index b334627..8c22223 100644
+--- syntaxes/02_Extra/just_sublime/Syntax/Just.sublime-syntax
++++ syntaxes/02_Extra/just_sublime/Syntax/Just.sublime-syntax
+@@ -310,7 +310,7 @@ contexts:
+     - meta_scope: meta.statement.conditional.if.just
+     - match: \{
+       scope: punctuation.section.block.begin.just
+-      push: if-else-block-body
++      set: if-else-block-body
+     - match: '!=|==|=~|!~'
+       scope: keyword.operator.comparison.just
+     - include: just-expressions
+@@ -320,14 +320,14 @@ contexts:
+     - meta_scope: meta.statement.conditional.else.just
+     - match: \{
+       scope: punctuation.section.block.begin.just
+-      push: if-else-block-body
++      set: if-else-block-body
+     - include: else-pop
+ 
+   if-else-block-body:
+     - meta_scope: meta.block.just
+     - match: \}
+       scope: punctuation.section.block.end.just
+-      pop: 2
++      pop: 1
+     - include: just-expressions
+ 
+ 
+@@ -650,8 +650,7 @@ contexts:
+   recipe-name:
+     - match: \b{{valid_name}}
+       scope: meta.function.just entity.name.function.just
+-      pop: 1 # Only match the first instance
+-      push:
++      set: # Only match the first instance
+         - recipe-dependencies
+         - recipe-assignment
+         - recipe-parameter
+@@ -713,7 +712,7 @@ contexts:
+   recipe-dependency-with-args:
+     - match: \(
+       scope: punctuation.section.group.begin.just
+-      push: recipe-dependency-with-args-body
++      set: recipe-dependency-with-args-body
+ 
+   recipe-dependency-with-args-body:
+     - meta_scope: meta.group.just
+@@ -727,19 +726,23 @@ contexts:
+   recipe-dependency-group-end:
+     - match: \)
+       scope: punctuation.section.group.end.just
+-      pop: 2 # End dependency group
++      pop: 1 # End dependency group
+ 
+   recipe-body:
+     # Python script shebang
+-    - match: ^\s+(?=#!.*\bpython(?:\d(?:\.\d+)?)?\b)
+-      pop: 1
+-      embed: scope:source.python.embedded.just
+-      escape: ^(?=\S)
++    - match: ^(?=\s+#!.*\bpython(?:\d(?:\.\d+)?)?\b)
++      set: scope:source.python
++      with_prototype:
++        - match: ^(?=\S)
++          pop: 1
++        - include: recipe-content-interpolations
+     # Shell script shebang
+-    - match: ^\s+(?=#!.*\b(bash|zsh|sh)\b)
+-      pop: 1
+-      embed: scope:source.shell.embedded.just
+-      escape: ^(?=\S)
++    - match: ^(?=\s+#!.*\b(bash|zsh|sh)\b)
++      set: scope:source.shell.bash
++      with_prototype:
++        - match: ^(?=\S)
++          pop: 1
++        - include: recipe-content-interpolations
+     - match: ^
+       comment: Content using the default shell
+       pop: 1
