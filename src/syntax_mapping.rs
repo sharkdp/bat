@@ -341,6 +341,24 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn builtin_mappings_map_ghostty_legacy_config_to_ini() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "/home/user/.config/ghostty/config",
+            "/Users/user/Library/Application Support/com.mitchellh.ghostty/config",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("INI")),
+                "{path} should map to INI"
+            );
+        }
+        assert_eq!(map.get_syntax_for("/path/to/other/config"), None);
+    }
+
     #[test]
     fn builtin_mappings_map_clang_tooling_config_to_yaml() {
         let map = SyntaxMapping::new();

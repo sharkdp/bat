@@ -1,2 +1,9 @@
+# `config` is the file name used before Ghostty 1.2.3, and it is still loaded.
+# https://ghostty.org/docs/config#file-location
 [mappings]
-"INI" = ["**/ghostty/**/*.ghostty", "**/ghostty/themes/*"]
+"INI" = [
+    "**/ghostty/**/*.ghostty",
+    "**/ghostty/themes/*",
+    "**/ghostty/config",
+    "**/com.mitchellh.ghostty/config",
+]
