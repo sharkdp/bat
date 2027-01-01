@@ -179,8 +179,10 @@ pub fn get_languages(config: &Config, config_dir: &Path, cache_dir: &Path) -> Re
             let mut extension = lang.file_extensions.iter().peekable();
             while let Some(word) = extension.next() {
                 // If we can't fit this word in, then create a line break and align it in.
+                // Never break before the first extension on a line, which would leave an
+                // empty value after the language name when `desired_width` is too small.
                 let new_chars = word.len() + comma_separator.len();
-                if num_chars + new_chars >= desired_width {
+                if num_chars > 0 && num_chars + new_chars >= desired_width {
                     num_chars = 0;
                     write!(result, "\n{:width$}{separator}", "", width = longest).ok();
                 }
