@@ -186,6 +186,16 @@ impl OutputType {
             }
             p.env("LESSCHARSET", "UTF-8");
 
+            // Since version 632, 'less' shows characters from the Private Use Areas of Unicode
+            // (e.g. the icons of Nerd Fonts) as '<U+E0A0>'. Make it print them as they are, like
+            // older versions do, unless the user has set their own character definitions.
+            if std::env::var_os("LESSUTFCHARDEF").is_none() {
+                p.env(
+                    "LESSUTFCHARDEF",
+                    "E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p",
+                );
+            }
+
             #[cfg(feature = "lessopen")]
             // Ensures that 'less' does not preprocess input again if '$LESSOPEN' is set.
             // The BusyBox version of less supports neither '$LESSOPEN' nor this option.

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Print the value of LESSUTFCHARDEF instead of the input.
+cat >/dev/null
+echo "${LESSUTFCHARDEF-unset}"
