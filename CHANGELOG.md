@@ -59,6 +59,7 @@
 ## Other
 
 - Document the `--sanitize` option in the man page, see #4077 (@ump45nose)
+- Document that custom syntaxes and themes have to be removed before `bat cache --clear`, see #4416 (@karthikodes)
 - Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650, see #4216 (@sarthaksaini041)
 - Avoid copying the buffered prefix when identifying input content, see #4214 (@gibkim)
 - Cancel superseded PR runs, see #4191 (@niteshb3495)
