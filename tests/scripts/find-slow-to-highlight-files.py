@@ -12,11 +12,10 @@
 #   - fd (https://github.com/sharkdp/fd)
 #   - wc
 
-import sys
-import time
 import os
 import subprocess as sp
-
+import sys
+import time
 
 # Threshold speed, characters per second
 THRESHOLD_SPEED = 20000

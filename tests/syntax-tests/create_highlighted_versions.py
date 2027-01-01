@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 
-import subprocess
-import glob
-import sys
-import os.path as path
-import os
 import argparse
+import glob
+import os
+import subprocess
+import sys
 from multiprocessing import Pool
+from os import path
 
 # Avoid 'default' theme because it can choose a different theme based on
 # the appearance settings on macOS.
@@ -79,7 +79,7 @@ def create_highlighted_version(args):
     with open(output_path, "wb") as output_file:
         output_file.write(bat_output)
 
-    print("Created '{}'".format(output_path))
+    print(f"Created '{output_path}'")
 
 
 def create_highlighted_versions(output_basepath):

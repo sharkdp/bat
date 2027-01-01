@@ -1,8 +1,6 @@
-from os import getcwd
-import numpy as np
-from matplotlib.pyplot import plot as plt
 from time import *
 
+import numpy as np
 
 # COMMENT test
 h2 = 4  # this is a comment
@@ -73,7 +71,7 @@ b = """good morning
 hello world
 bye"""
 
-formattest = "teststring is ={}".format(5)
+formattest = f"teststring is ={5}"
 
 # lambda test
 

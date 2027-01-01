@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
+import argparse
+import difflib
 import glob
 import sys
-import os.path as path
-import difflib
-import argparse
+from os import path
 
 
 def compare_highlighted_versions(root_old, root_new):
@@ -20,7 +20,7 @@ def compare_highlighted_versions(root_old, root_new):
         unknown_files.discard(rel_path)
         path_new = path.join(root_new, rel_path)
 
-        print("\n========== {}".format(rel_path))
+        print(f"\n========== {rel_path}")
 
         with open(path_old) as file_old:
             lines_old = file_old.readlines()
@@ -43,7 +43,7 @@ def compare_highlighted_versions(root_old, root_new):
             print("No changes")
 
     for f in unknown_files:
-        print("\n========== {}: No fixture for this language, run update.sh".format(f))
+        print(f"\n========== {f}: No fixture for this language, run update.sh")
         has_changes = True
 
     print()
