@@ -3253,6 +3253,22 @@ fn config_location_from_bat_config_dir_variable() {
 }
 
 #[test]
+fn empty_config_path_env_var_is_ignored() {
+    let default_config_file = bat_with_config()
+        .arg("--config-file")
+        .output()
+        .unwrap()
+        .stdout;
+
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", "")
+        .arg("--config-file")
+        .assert()
+        .success()
+        .stdout(default_config_file);
+}
+
+#[test]
 fn empty_directory_env_vars_are_ignored() {
     for (key, flag) in [
         ("BAT_CONFIG_DIR", "--config-dir"),
