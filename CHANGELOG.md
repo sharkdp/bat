@@ -55,6 +55,7 @@
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
 - Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
 - Treat an empty `BAT_CONFIG_DIR` or `BAT_CACHE_PATH` as unset instead of as the current directory, so `bat` no longer reads `./config` as its config file and `bat cache` no longer writes or deletes files there, see #4383 (@harmless-bot)
+- Complete theme and language names from their first letters in PowerShell, e.g. `bat --language Ru<Tab>`, instead of offering nothing because the completed names are quoted, see #4389 (@fizzexual)
 
 ## Other
 
