@@ -660,7 +660,9 @@ If you want to use a different pager, you can either modify the `PAGER` variable
 > If `PAGER` is `more` or `most`, `bat` will silently use `less` instead to ensure support for colors.
 
 If you want to pass command-line arguments to the pager, you can also set them via the
-`PAGER`/`BAT_PAGER` variables:
+`PAGER`/`BAT_PAGER` variables. If `PAGER` is set to `less`, `bat` ignores the arguments in it and
+passes its own options instead (see [below](#using-less-as-a-pager)), so use `BAT_PAGER` to pass
+arguments to `less`:
 
 ```bash
 export BAT_PAGER="less -RFK"

@@ -587,7 +587,8 @@ bat cache --build
 변수를 설정하여 `PAGER`의 설정을 오버라이드(override)할 수 있습니다.
 
 만약 커맨드라인 인수들을 페이저에게 넘겨 주려면, `PAGER`/`BAT_PAGER` 변수로
-설정할 수 있습니다:
+설정할 수 있습니다. 단, `PAGER`가 `less`로 설정되어 있으면 `bat`은 그 인수를 무시하고
+자체 옵션을 넘기므로, `less`에 인수를 넘기려면 `BAT_PAGER`를 사용하세요:
 
 ```bash
 export BAT_PAGER="less -RF"
