@@ -409,6 +409,16 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_apkbuild_to_bash() {
+        let map = SyntaxMapping::new();
+
+        assert_eq!(
+            map.get_syntax_for("/path/to/aports/main/hello/APKBUILD"),
+            Some(MappingTarget::MapTo("Bourne Again Shell (bash)"))
+        );
+    }
+
+    #[test]
     fn builtin_mappings_map_lazarus_programs_to_pascal() {
         let map = SyntaxMapping::new();
 
