@@ -177,13 +177,14 @@ impl Controller<'_> {
 
     fn print_input<R: BufRead>(
         &self,
-        input: Input,
+        mut input: Input,
         writer: &mut OutputHandle,
         stdin: R,
         stdout_identifier: Option<&Identifier>,
         is_first: bool,
         #[cfg(feature = "git")] git_diff: &mut GitDiff,
     ) -> Result<bool> {
+        input.unbuffered = self.config.unbuffered;
         let mut opened_input = {
             #[cfg(feature = "lessopen")]
             match self.preprocessor {
@@ -194,7 +195,6 @@ impl Controller<'_> {
             #[cfg(not(feature = "lessopen"))]
             input.open(stdin, stdout_identifier)?
         };
-        opened_input.reader.unbuffered = self.config.unbuffered;
         #[cfg(feature = "git")]
         let line_changes = if self.config.visible_lines.diff_mode()
             || (!self.config.loop_through && self.config.style_components.changes())
