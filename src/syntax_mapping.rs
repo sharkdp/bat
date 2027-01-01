@@ -546,6 +546,23 @@ mod tests {
     }
 
     #[test]
+    fn openocd_configs_map_to_tcl() {
+        let map = SyntaxMapping::new();
+
+        for path in [
+            "openocd.cfg",
+            "/usr/share/openocd/scripts/interface/stlink.cfg",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("Tcl")),
+                "{path}"
+            );
+        }
+        assert_eq!(map.get_syntax_for("setup.cfg"), None);
+    }
+
+    #[test]
     fn custom_mappings_work() {
         let mut map = SyntaxMapping::new();
         map.insert("/path/to/Cargo.lock", MappingTarget::MapTo("TOML"))
