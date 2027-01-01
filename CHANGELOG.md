@@ -68,6 +68,7 @@
 - CI: pin Linux GNU `cross` images in `Cross.toml` to preserve older glibc compatibility. Closes #4212, see #4213 (@ShianMike)
 - Read the Git index only once when several files of a repository are shown with Git changes or `--diff`, and do not hash it, see #4408 (@kjhq)
 - Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
+- Document the automatic theme fallback and explicit dark and light selection, see #4197 (@ShianMike)
 - CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
 
 ## Syntaxes
