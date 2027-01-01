@@ -177,6 +177,11 @@ impl StyleComponentList {
         self.0.iter().any(|(a, _)| *a == ComponentAction::Override)
     }
 
+    /// Returns `true` if the list contains the given component, with any modifier.
+    pub fn contains(&self, component: StyleComponent) -> bool {
+        self.0.iter().any(|(_, c)| *c == component)
+    }
+
     /// Combines multiple [StyleComponentList]s into a single [StyleComponents] set.
     ///
     /// ## Precedence
@@ -260,6 +265,21 @@ mod test {
         assert!(StyleComponentList::from_str("not-a-component").is_err());
         assert!(StyleComponentList::from_str("grid,not-a-component").is_err());
         assert!(StyleComponentList::from_str("numbers,-not-a-component").is_err());
+    }
+
+    #[test]
+    pub fn style_component_list_contains() {
+        let list = StyleComponentList::from_str("grid,-numbers").expect("no error");
+        assert!(list.contains(Grid));
+        assert!(list.contains(LineNumbers));
+        assert!(!list.contains(Auto));
+
+        assert!(StyleComponentList::from_str("grid,+auto")
+            .expect("no error")
+            .contains(Auto));
+        assert!(StyleComponentList::from_str("auto,numbers")
+            .expect("no error")
+            .contains(Auto));
     }
 
     #[test]

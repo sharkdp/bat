@@ -638,8 +638,22 @@ impl App {
         None
     }
 
+    fn warn_if_auto_style_is_deprecated(&self) {
+        let contains_auto = self
+            .matches
+            .get_many::<String>("style")
+            .into_iter()
+            .flatten()
+            .filter_map(|value| StyleComponentList::from_str(value).ok())
+            .any(|list| list.contains(StyleComponent::Auto));
+        if contains_auto {
+            bat_warning!("Style component 'auto' is deprecated, use '--decorations=auto' instead.");
+        }
+    }
+
     fn style_components(&self) -> Result<StyleComponents> {
         let matches = &self.matches;
+        self.warn_if_auto_style_is_deprecated();
         let mut styled_components = match self.forced_style_components() {
             Some(forced_components) => forced_components,
 

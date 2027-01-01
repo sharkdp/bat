@@ -1131,7 +1131,55 @@ fn piped_output_with_auto_style() {
         .write_stdin("hello\nworld\n")
         .assert()
         .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ))
         .stdout("hello\nworld\n"); // Should be plain when piped
+}
+
+#[test]
+fn style_auto_is_deprecated_but_decorations_auto_is_not() {
+    bat()
+        .arg("--style=auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated, use '--decorations=auto' instead.",
+        ))
+        .stdout("hello\n");
+
+    bat()
+        .arg("--decorations=auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr("")
+        .stdout("hello\n");
+}
+
+#[test]
+fn style_auto_is_deprecated_via_env_and_config() {
+    bat()
+        .env("BAT_STYLE", "auto")
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ));
+
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let config_path = tmp_dir.path().join("bat.conf");
+    std::fs::write(&config_path, "--style=auto\n").expect("can write config file");
+    bat_with_config()
+        .env("BAT_CONFIG_PATH", &config_path)
+        .write_stdin("hello\n")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "Style component 'auto' is deprecated",
+        ));
 }
 
 #[test]

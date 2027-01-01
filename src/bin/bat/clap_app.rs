@@ -564,7 +564,7 @@ pub fn build_app(interactive_output: bool) -> Command {
                      Possible values:\n\n  \
                      * default: enables recommended style components (default).\n  \
                      * full: enables all available components.\n  \
-                     * auto: same as 'default', unless the output is piped.\n  \
+                     * auto (deprecated): same as 'default', unless the output is piped. Use '--decorations=auto' instead.\n  \
                      * plain: disables all available components.\n  \
                      * changes: show Git modification markers.\n  \
                      * header: alias for 'header-filename'.\n  \
