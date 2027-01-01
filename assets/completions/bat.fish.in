@@ -31,7 +31,7 @@ function __bat_complete_list_languages
 end
 
 function __bat_complete_map_syntax
-    set -l token (commandline -ct)
+    set -l token (commandline -ct | string replace -r '^(--map-syntax=|-\w*?m)' '')
 
     if string match -qr '(?<glob>.+):(?<syntax>.*)' -- $token
         # If token ends with a colon, complete with the list of language names.
@@ -229,7 +229,7 @@ complete -c $bat -o pp -d "Disable decorations and paging" -n __bat_no_excl_args
 
 complete -c $bat -s P -d "Disable paging" -n __bat_no_excl_args
 
-complete -c $bat -l style -x -k -a "(__fish_complete_list , __bat_style_opts)" -d "Specify which non-content elements to display" -n __bat_no_excl_args
+complete -c $bat -l style -x -k -a "(__fish_stripprefix='^--style=' __fish_complete_list , __bat_style_opts)" -d "Specify which non-content elements to display" -n __bat_no_excl_args
 
 complete -c $bat -l tabs -x -a "$tabs_opts" -d "Set tab width" -n __bat_no_excl_args
 
