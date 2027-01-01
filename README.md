@@ -586,11 +586,14 @@ syntax:
 
 3. Finally, use `bat --list-languages` to check if the new languages are available.
 
-   If you ever want to go back to the default settings, call:
+   If you ever want to go back to the default settings, remove what you added to the `syntaxes`
+   and `themes` folders and call:
 
    ```bash
    bat cache --clear
    ```
+
+   As long as these folders contain files, `bat` builds the cache again on the next run.
 
 4. If you think that a specific syntax should be included in `bat` by default, please
    consider opening a "syntax request" ticket after reading the policies and
