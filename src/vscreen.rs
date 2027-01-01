@@ -7,16 +7,21 @@ use std::{
 // Wrapper to avoid unnecessary branching when input doesn't have ANSI escape sequences.
 pub struct AnsiStyle {
     attributes: Option<Attributes>,
+    // Line highlighting is independent of SGR resets in the input.
+    pub(crate) underline_line: bool,
 }
 
 impl AnsiStyle {
     pub fn new() -> Self {
-        AnsiStyle { attributes: None }
+        AnsiStyle {
+            attributes: None,
+            underline_line: false,
+        }
     }
 
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.attributes.is_none()
+        !self.underline_line && self.attributes.is_none()
     }
 
     pub fn update(&mut self, sequence: EscapeSequence) -> bool {
@@ -39,10 +44,16 @@ impl AnsiStyle {
 
 impl Display for AnsiStyle {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self.attributes {
-            Some(ref a) => a.fmt(f),
-            None => Ok(()),
+        if let Some(a) = &self.attributes {
+            a.fmt(f)?;
+            if !a.underline.is_empty() {
+                return Ok(());
+            }
         }
+        if self.underline_line {
+            f.write_str("\x1B[4m")?;
+        }
+        Ok(())
     }
 }
 

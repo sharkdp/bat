@@ -5154,6 +5154,28 @@ fn ansi_highlight_underline() {
         .stderr("");
 }
 
+#[test]
+fn ansi_highlight_survives_input_style_resets() {
+    for wrap in ["never", "character", "word"] {
+        bat()
+            .args([
+                "--paging=never",
+                "--color=always",
+                "--strip-ansi=never",
+                "--decorations=always",
+                "--theme=ansi",
+                "--style=plain",
+                "--highlight-line=1",
+                "--wrap",
+                wrap,
+            ])
+            .write_stdin("\x1B[31merror\x1B[0m: retry\nnext\n")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("\x1B[4m: retry"));
+    }
+}
+
 // Highlighting lines must not emit escape sequences when colors are disabled
 #[test]
 fn highlight_line_without_colors() {
