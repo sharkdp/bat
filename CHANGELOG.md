@@ -13,13 +13,13 @@
 
 ## Bugfixes
 
-- Keep ANSI line highlighting across color resets in the input, see #4425 (@34823)
 - Match pager executable names (`less`, `more`, `most`, `bat`) case-insensitively on Windows, so e.g. `BAT_PAGER=BAT.EXE` cannot bypass the recursion guard and `PAGER=MORE.COM` is switched to `less`, see #4346 (@Andr1mon)
 - Don't run `--list-languages` output through the file printer, so options like `--sanitize`, `--strip-ansi`, `--show-all`, `--fallback-syntax`, `--language`, `--diff`, and `--line-range` no longer corrupt or hide it, see #4342 (@estevecastells)
 - Highlight `go` code fences in Markdown, not just `golang`, see #4339 (@DarulQutni-Q)
 - Reject a leading `+` in non-context `--line-range` bounds (e.g. `40:++10`, `:+5`, `:-+5`, `+5:`, `-+5:`), see #4326 (@LianSihan)
 - Color `-h` and `--help` output when `--force-colorization` is given and stdout is not a terminal, see #4309 (@Bindles)
 - Don't warn about an invalid `$LESSOPEN` when the preprocessor is not enabled (`lessopen` feature), see #4313 (@arturict)
+- Keep ANSI line highlighting across color resets in the input, see #4425 (@34823)
 - Don't pass `--no-lessopen` to BusyBox `less` in builds with the `lessopen` feature, so the file is shown instead of the usage text of `less`, see #4311 (@arturict)
 - Treat an empty `BAT_STYLE`, `BAT_TABS`, `BAT_WIDTH` or `BAT_PAGING` as unset instead of passing an empty option value that makes `bat` exit with an error, see #4295 (@lejeprince)
 - Ignore `#` comments after an option in the config file and `BAT_OPTS` on Windows, so the words of the comment are not read as file names, see #4300 (@sevenv1)
