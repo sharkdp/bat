@@ -1,0 +1,5 @@
+[mappings]
+# https://github.com/swiftlang/swift-format/blob/main/Documentation/Configuration.md
+"JSON" = ["Package.resolved", ".swift-format"]
+# Module interfaces are emitted by the compiler as plain Swift code
+"Swift" = ["*.swiftinterface"]
