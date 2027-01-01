@@ -1,0 +1,141 @@
+#!/usr/bin/env blood
+/// Tally: a tiny word counter. It tokenizes a file, or a built-in sample, on a few tasks.
+namespace tally
+
+pub const MAX_LINE: u64 = 1 << 12
+priv const TAB: u8 = 0o11 // the tab character, in octal
+priv const BOM: [u8; 3] = b"\xEF\xBB\xBF" // byte-order mark some editors write first
+priv const COUNT_EMPTY_LINES: bool = false
+priv const SAMPLE: str = r#"She said "hi" 2 times.
+C:\temp holds 40 files."#
+
+@derive(Copy, Eq, Show) pub enum Kind { Word, Number, Quote, Other(u8) } // `Other` keeps its byte
+@derive(Eq, Show) pub struct Token { r#type: Kind, text: str } // `r#type` is a raw identifier
+@derive(Copy, Show) pub struct TooLong { len: u64 }
+pub linear struct Job { text: str } // `linear`: a job has to be digested exactly once
+pub type Percent = u16 where self <= 100 // checked whenever one is built
+
+/// Totals for a piece of text. Here `all` is an ordinary field name.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Tally { lines: u64 = 0, words: u64 = 0, @std.Json(rename: "tokens") all: u64 = 0 }
+pub trait Sum { fn plus(a: Self, b: Self) -> Self; } // folds two totals into one
+impl Sum for Tally {
+    fn plus(a: Self, b: Self) -> Self {
+        Tally { lines: a.lines + b.lines, words: a.words + b.words, all: a.all + b.all }
+    }
+}
+
+/// Where progress notes go; `shareable` declares it safe to call from worker tasks.
+pub shareable service Notes default Notes.Stderr { fn note(line: str) -> (); }
+pub layer Notes.Stderr: Notes needs { std.sys.Stdio } {
+    fn note(line: str) -> () { std.sys.Stdio.eprintln("tally: $line") }
+}
+priv bundle Silent = { std.tasks.PoolTasks, std.sys.Stdio.Null, Notes.Stderr }
+
+@inline
+priv fn kind_of(b: u8) -> Kind {
+    if b == '"' || b == '\'' { return .Quote }
+    let upper = b & ~0x20u8 // an ASCII letter and its capital differ in this bit only
+    if (upper >= 'A' && upper <= 'Z') || b == '_' || (b & 0b1000_0000) != 0 { return .Word }
+    if b >= '0' && b <= '9' { .Number } else { .Other(b) }
+}
+
+/// The line without a leading byte-order mark; the result borrows from `s`.
+priv fn unmarked(s: [u8]) -> [u8] from { s } { if s.starts_with(BOM) { s[3..] } else { s } }
+
+/// Splits one line into tokens; blanks, tabs and backslashes only separate them.
+pub fn tokens(line: [u8]) -> Vec<Token> fails { TooLong } {
+    if line.len() > MAX_LINE { fail TooLong { len: line.len() } }
+    let src = unmarked(line)
+    let out: Vec<Token> = []
+    loop (i: u64 = 0) {
+        while i < src.len() && (src[i] == ' ' || src[i] == TAB || src[i] == '\\') { i += 1 }
+        if i == src.len() { break out }
+        let end = i + 1
+        while end < src.len() && kind_of(src[end]) == kind_of(src[i]) { end += 1 }
+        out.push(Token { r#type: kind_of(src[i]), text: std.text.from_utf8_lossy(src[i..end]) })
+        continue(end)
+    }
+}
+
+/// Tallies a piece of text line by line; numbers count as words.
+pub fn count(text: str) -> Tally fails { TooLong } {
+    let t = Tally {}
+    for line in text.lines() {
+        if line.is_empty() && !COUNT_EMPTY_LINES { continue }
+        let (all, words) = (tokens(line)?, 0u64)
+        for tok in all { if tok.r#type is .Word | .Number { words += 1 } }
+        t = t.plus(Tally { lines: 1, words, all: all.len() })
+    }
+    t
+}
+
+/// Counts the first line on a forked task and the rest on this one.
+priv fn count_split(text: str) -> Tally needs { std.tasks.Tasks, Notes } fails { TooLong } {
+    let cut = text.find("\n") ?? text.len()
+    let head: view str = text[..cut]
+    Notes.note("split at ${if text[cut..].is_empty() { "the end" } else { "byte $cut" }}")
+    scope {
+        let first = fork { count(head)? }
+        let rest = try count(text[cut..])
+        std.tasks.Task.join(move first)?.plus(rest?)
+    }
+}
+
+/// FNV-1a over the bytes of the text, folded to six decimal digits.
+@overflow(wrap) priv fn hash(bytes: [u8]) -> u32 ensures { sum => sum < 1_000_000 } {
+    let h = 0xcbf2_9ce4_8422_2325
+    for b in bytes { h ^= b.to_u64(); h *= 0x100_0000_01b3u64 }
+    ((h ^ (h >> 32)) % 1_000_000).to_u32()
+}
+// Test wrapper: the budget traps if hashing ever allocates.
+@budget(max_heap_allocs: 0, runtime: true) priv fn hash_no_alloc(bytes: [u8]) -> u32 { hash(bytes) }
+
+/// Tallies and hashes at once; whole and split counting agree, so either may win the race.
+pub fn digest(move job: Job) -> (Tally, u32) needs { std.tasks.Tasks, Notes } fails { TooLong } {
+    let Job { text } = move job
+    defer Notes.note("digested ${text.len()} bytes")
+    all { race { count(text)?, count_split(text)? }, hash(text) }
+}
+
+/// The length check as syntax, for code generators: the caller fills `$(len)` and `$limit`.
+pub fn guard(mut b: std.meta.Builder, len: std.meta.Expr, limit: u64) -> std.meta.Expr {
+    quote { $(len) <= $limit }
+}
+
+/// Renders the totals; `scope` says what was counted.
+pub fn report(scope: str, t: Tally, sum: u32) -> str requires t.words <= t.all {
+    let share: u16 = Percent((t.words * 100 / std.num.max(t.all, 1)).to_u16())
+    let seconds: f64 = t.words.to_f64() * 2.52e-1 // 238 words a minute, so 0.252 s for each
+    """
+    $$ tally $scope # hash $sum
+    ${t.lines} ${match t.lines { 1 => "line", _ => "lines" }}, ${t.all - t.words} other tokens
+    "words"\t${t.words} ($share%, about ${(seconds + 0.5f64).to_u64()}s to read)
+    """
+}
+
+pub fn main() needs { Notes } fails { TooLong, std.tasks.Timeout, std.sys.IoError, std.Malformed } {
+    provide { std.tasks.PoolTasks, std.sys.Host } {
+        errdefer Notes.note("gave up")
+        let path = std.sys.Env.arg(0)
+        let text = if path is .Some(file) { std.sys.Fs.read_text(file)? } else { SAMPLE }
+        let (t, sum) = with_timeout(std.time.seconds(2)) { digest(Job { text: text.clone() })? }
+        std.sys.Stdio.write_out("${report(path ?? "sample", t, sum)}\n${std.json.encode(t)}\n")?
+    }
+}
+
+test "tokens and totals" {
+    let toks = tokens("pay $$5\t\"now\"\\or later\n")?
+    assert toks.len() == 9 && toks[2] == Token { r#type: .Number, text: "5" }
+    assert tokens(r"C:\temp")?.len() == 3 && tokens("d\u{e9}j\u{e0} vu")? == tokens("déjà vu")?
+    for n in 1..=3 { assert count(std.text.repeat("ab\n\n", n))?.lines == n }
+    let (long, odd) = (std.text.repeat("x", MAX_LINE + 1), r##"one two "#3" four"##)
+    assert (try { tokens(long)?.len() } catch { TooLong { len } => len }) == long.len()
+    provide { Silent } {
+        assert race_ok { tokens(long)?.len(), tokens(odd)?.len() } == 7 // the first success wins
+        let (t, sum) = digest(Job { text: odd.clone() })?
+        assert t == Tally { lines: 1, words: 4, all: 7 } && sum == hash_no_alloc(odd)
+    }
+}
+
+prop "one byte makes at most one token" { assert tokens([std.Gen.below(256).to_u8()])?.len() <= 1 }

@@ -81,6 +81,7 @@ themes (`bat cache --clear`).
 The following files have been manually modified after converting from a `.tmLanguage` file:
 
 * `Apache.sublime_syntax`=> removed `conf` and `CONF` file types.
+* `Blood.sublime-syntax` => added `blood` file extension; the opening `"""` of a block string is also matched before a carriage return (`\r?$`), because `bat` passes CRLF line endings on to the syntax.
 * `Dart.sublime-syntax` => removed `#regex.dart` include.
 * `DotENV.sublime-syntax` => added `.env.template`, `env` and `env.*` file types ([upstream PR](https://github.com/zaynali53/DotENV/pull/17)).
 * `INI.sublime-syntax` => added `.coveragerc`, `.pylintrc`, `.gitlint`, `.hgrc`, `hgrc`, and `desktop` file types and support for comments after section headers.
@@ -107,3 +108,6 @@ The following files have been manually modified after converting from a `.tmLang
   Sublime Text's converter rejects rules that only group other patterns (see https://github.com/cue-lang/cue/issues/3427), so they are inlined before converting:
   `jq 'walk(if type == "object" and has("patterns") then .patterns |= [.[] | if type == "object" and keys == ["patterns"] then .patterns[] else . end] else . end)'`.
   The converted syntax reproduces the token goldens in `extension/testdata/syntax` of that repository.
+* `Blood.sublime-syntax` has been added manually from https://github.com/anomalyco/blood-textmate/blob/main/syntaxes/blood.tmLanguage.json (commit `4db39e947ca0`) via conversion.
+  It was not converted with Sublime Text itself, but with a script written to reproduce the output of its converter; the script is in the description of the pull request that added this syntax. The grammar needs no pre-processing.
+  The two edits made after converting are listed under "Manual modifications" above.

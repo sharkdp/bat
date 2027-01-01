@@ -1,0 +1,222 @@
+%YAML 1.2
+---
+# http://www.sublimetext.com/docs/syntax.html
+name: Blood
+file_extensions:
+  - blood
+scope: source.blood
+contexts:
+  main:
+    - include: common-leading
+    - include: condition-head
+    - include: keyword-control
+    - include: keyword-concurrency
+    - include: common-trailing
+  attribute:
+    - match: '(@)(#?)([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
+      captures:
+        1: punctuation.definition.annotation.blood
+        2: punctuation.definition.annotation.blood
+        3: entity.name.attribute.blood
+      push:
+        - match: '(?<=\))|(?=[\s,):\]{};])'
+          pop: true
+        - match: \(
+          push:
+            - meta_scope: meta.annotation.arguments.blood
+            - match: \)
+              pop: true
+            - include: raw-string
+            - include: string
+            - include: number
+            - include: raw-identifier
+            - include: constant-language
+            - include: scalar-type
+            - include: type-name
+  block-string:
+    - match: '(?<![A-Za-z0-9_])"""(?=[ \t]*\r?$)'
+      comment: 'Line-aligned block string: opener `"""` ends its line, closer `"""` starts a line; `b"""`/`c"""` are refused.'
+      push:
+        - meta_scope: string.quoted.triple.blood
+        - match: '^[ \t]*"""(?!")'
+          pop: true
+        - include: string-escape
+        - include: string-dollar
+        - include: interpolation-expression
+        - include: interpolation-name
+  brace-group:
+    - match: '\{'
+      push:
+        - match: '\}'
+          pop: true
+        - include: brace-group
+        - include: main
+  bracket-group:
+    - match: '\['
+      push:
+        - match: '\]'
+          pop: true
+        - include: paren-group
+        - include: bracket-group
+        - include: main
+  bytes-or-c-string:
+    - match: '\b([bc])"(?!"")'
+      captures:
+        1: storage.type.string.blood
+      push:
+        - meta_scope: string.quoted.double.blood
+        - match: '"'
+          pop: true
+        - include: string-escape
+  char:
+    - match: '''(\\(?:["''\\nrt0]|x[0-9a-fA-F]{2}|u\{\+?[0-9a-fA-F]+\})|[^\\''\n\r])'''
+      scope: constant.character.blood
+  common-leading:
+    - include: shebang
+    - include: doc-comment
+    - include: line-comment
+    - include: attribute
+    - include: raw-string
+    - include: block-string
+    - include: bytes-or-c-string
+    - include: string
+    - include: char
+    - include: raw-identifier
+    - include: hole
+    - include: storage-type
+    - include: storage-modifier
+  common-trailing:
+    - include: keyword-other
+    - include: constant-language
+    - include: self
+    - include: number
+    - include: scalar-type
+    - include: function-call
+    - include: variant-member
+    - include: type-name
+    - include: operator
+  condition-head:
+    - match: '(?<![.#$])\b(?:(if|while|match|for)|(requires|ensures))\b'
+      comment: 'Condition, scrutinee, iterable, and contract heads end before `{`, so contextual concurrency words stay identifiers unless nested inside `(...)` or `[...]`.'
+      captures:
+        1: keyword.control.blood
+        2: keyword.other.blood
+      push:
+        - match: '(?=[{};\)\]]|=>|(?<![=!<>+\-*/%&|^.])=(?![=>]))'
+          pop: true
+        - include: common-leading
+        - include: paren-group
+        - include: bracket-group
+        - include: keyword-control
+        - include: common-trailing
+  constant-language:
+    - match: \b(true|false)\b
+      scope: constant.language.blood
+  doc-comment:
+    - match: ///.*
+      scope: comment.line.documentation.blood
+  function-call:
+    - match: '\b([a-z_][A-Za-z0-9_]*)(?=\s*\()'
+      captures:
+        1: entity.name.function.blood
+  hole:
+    - include: interpolation-expression
+    - match: '\$\([A-Za-z_][A-Za-z0-9_]*\)'
+      scope: variable.interpolation.blood
+    - include: interpolation-name
+  interpolation-expression:
+    - match: '\$\{'
+      comment: 'Nested `${expr}` interpolation; `#brace-group` balances inner `{}` and `$self` highlights the expression.'
+      captures:
+        0: punctuation.section.embedded.begin.blood
+      push:
+        - meta_scope: meta.embedded.line.blood
+        - match: '\}'
+          captures:
+            0: punctuation.section.embedded.end.blood
+          pop: true
+        - include: brace-group
+        - include: main
+  interpolation-name:
+    - match: '\$[A-Za-z_][A-Za-z0-9_]*'
+      scope: variable.interpolation.blood
+  keyword-concurrency:
+    - match: '(?<![.#$])\b(?:(scope)(?=\s*(?:\{|\(\s*max_concurrency\s*=))|(with_timeout)(?=\s*\()|(fork|all|race_ok|race)(?=\s*\{))'
+      scope: keyword.control.blood
+  keyword-control:
+    - match: \b(if|else|match|loop|while|for|in|continue|return|break|try|catch|defer|errdefer|provide)\b
+      scope: keyword.control.blood
+  keyword-other:
+    - match: \b(let|const|requires|ensures|needs|fails|where|from|is|assert|fail|quote)\b
+      scope: keyword.other.blood
+  line-comment:
+    - match: //.*
+      comment: Blood supports // and /// comments only (/* */ is refused).
+      scope: comment.line.double-slash.blood
+  number:
+    - match: '\b0[xX][0-9a-fA-F](?:[0-9a-fA-F_]*[0-9a-fA-F])?(?:u8|u16|u32|u64|i8|i16|i32|i64)?\b|\b0[oO][0-7](?:[0-7_]*[0-7])?(?:u8|u16|u32|u64|i8|i16|i32|i64)?\b|\b0[bB][01](?:[01_]*[01])?(?:u8|u16|u32|u64|i8|i16|i32|i64)?\b|\b[0-9](?:[0-9_]*[0-9])?(?:\.[0-9](?:[0-9_]*[0-9])?)?(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?_?(?:f32|f64)\b|\b[0-9](?:[0-9_]*[0-9])?(?:\.[0-9](?:[0-9_]*[0-9])?(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?|[eE][+-]?[0-9](?:[0-9_]*[0-9])?|u8|u16|u32|u64|i8|i16|i32|i64)?\b'
+      comment: Hex (0x/0X), octal (0o/0O), binary (0b/0B), and decimal literals matching blood.codec.integer_radix and compiler/syntax/parse_lex.blood (f16 literal suffix is refused).
+      scope: constant.numeric.blood
+  operator:
+    - match: '->|=>|==|!=|<=|>=|<<=|>>=|<<|>>|&&|\|\||\?\?|\.\.=|\.\.\.|\.\.|[+\-*/%&|^]=|[+\-*/%&|^!~=<>.?]'
+      scope: keyword.operator.blood
+  paren-group:
+    - match: \(
+      push:
+        - match: \)
+          pop: true
+        - include: paren-group
+        - include: bracket-group
+        - include: main
+  raw-identifier:
+    - match: '\br#[A-Za-z_][A-Za-z0-9_]*'
+      comment: Raw identifiers (`r#fn`, `r#requires`, `r#test`) are plain identifiers, not keywords.
+      scope: variable.other.blood
+  raw-string:
+    - match: \b(r)(#*)"
+      comment: 'Raw string literal (`r"..."`, `r#"..."#`, ...): verbatim, no escapes or `$` interpolation; may span lines (`br"`/`cr"` are not supported).'
+      captures:
+        1: storage.type.string.blood
+      push:
+        - meta_scope: string.quoted.double.raw.blood
+        - match: '"\2'
+          pop: true
+  scalar-type:
+    - match: (?<!\.)\b(bool|str|u8|u16|u32|u64|i8|i16|i32|i64|f16|f32|f64)\b|\b(simd|buf)(?=\s*<)
+      comment: '12 WIRE_SCALARS plus prelude `str` and `simd<...>`/`buf<...>` (`String`/`Substring` are refused surface type heads).'
+      scope: support.type.primitive.blood
+  self:
+    - match: \b(self|Self)\b
+      scope: variable.language.blood
+  shebang:
+    - match: \A#!.*
+      scope: comment.line.number-sign.blood
+  storage-modifier:
+    - match: \b(pub|priv|mut|move|view|linear|shareable|extern|default|dyn)\b
+      scope: storage.modifier.blood
+  storage-type:
+    - match: \b(fn|struct|enum|trait|impl|service|layer|bundle|type|test|prop|namespace)\b
+      scope: storage.type.blood
+  string:
+    - match: '"'
+      push:
+        - meta_scope: string.quoted.double.blood
+        - match: '"'
+          pop: true
+        - include: string-escape
+        - include: string-dollar
+        - include: interpolation-expression
+        - include: interpolation-name
+  string-dollar:
+    - match: \$\$
+      scope: constant.character.escape.blood
+  string-escape:
+    - match: '\\(["''\\nrt0]|x[0-9a-fA-F]{2}|u\{\+?[0-9a-fA-F]+\})'
+      comment: Valid escapes per compiler/syntax/parse_string_scan.blood (`\$` is refused; write `$$`).
+      scope: constant.character.escape.blood
+  type-name:
+    - match: '\b[A-Z][A-Za-z0-9_]*\b'
+      scope: entity.name.type.blood
+  variant-member:
+    - match: '\.[A-Z][A-Za-z0-9_]*'
+      scope: variable.other.enummember.blood
