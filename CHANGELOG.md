@@ -2,6 +2,7 @@
 
 ## Features
 
+- Map `.babelrc`, `.swcrc`, `.bowerrc` and `.nycrc` to JSON syntax highlighting, see #4381 (@jomylak)
 - Syntax highlighting for YAML and YML fenced code blocks in Markdown files, see #4344 (@Anuz-bit)
 - Map F# and Visual C++ project files (`.fsproj`, `.vcxproj`, `.vcxproj.filters`) to XML syntax highlighting, see #4256 (@Majkey25)
 - Map `.flake8`, `.pypirc` and `pip.conf` to INI syntax highlighting, see #4169 (@Harp404)

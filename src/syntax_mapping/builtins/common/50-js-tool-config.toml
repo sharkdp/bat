@@ -1,0 +1,8 @@
+# JavaScript tools that read their settings as JSON from files without a
+# .json extension. Comments are allowed in .babelrc (JSON5) and .swcrc.
+# https://babeljs.io/docs/config-files
+# https://swc.rs/docs/configuration/swcrc
+# https://bower.io/docs/config/
+# https://github.com/istanbuljs/nyc#configuring-nyc
+[mappings]
+"JSON" = [".babelrc", ".swcrc", ".bowerrc", ".nycrc"]

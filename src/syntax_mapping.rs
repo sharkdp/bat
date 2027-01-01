@@ -461,6 +461,26 @@ mod tests {
     }
 
     #[test]
+    fn builtin_mappings_map_js_tool_configs_to_json() {
+        let map = SyntaxMapping::new();
+
+        // none of them has an extension, and each tool reads them as JSON
+        for path in [
+            "/path/to/.babelrc",
+            "/path/to/.swcrc",
+            "/path/to/.bowerrc",
+            "/home/user/.bowerrc",
+            "/path/to/.nycrc",
+        ] {
+            assert_eq!(
+                map.get_syntax_for(path),
+                Some(MappingTarget::MapTo("JSON")),
+                "{path} should map to JSON"
+            );
+        }
+    }
+
+    #[test]
     fn builtin_mappings_map_python_tool_configs_to_ini() {
         let map = SyntaxMapping::new();
 
