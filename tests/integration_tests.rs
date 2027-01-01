@@ -742,6 +742,25 @@ fn line_range_from_back_last_two() {
 }
 
 #[test]
+fn line_range_mixed_offset_from_end_and_later_absolute() {
+    bat()
+        .arg("multiline.txt")
+        .arg("--line-range=:-5")
+        .arg("--line-range=8:10")
+        .assert()
+        .success()
+        .stdout("line 1\nline 2\nline 3\nline 4\nline 5\nline 8\nline 9\nline 10\n");
+
+    bat()
+        .arg("multiline.txt")
+        .arg("--line-range=:-5")
+        .arg("--line-range=7:")
+        .assert()
+        .success()
+        .stdout("line 1\nline 2\nline 3\nline 4\nline 5\nline 7\nline 8\nline 9\nline 10\n");
+}
+
+#[test]
 fn line_range_from_back_last_two_single_line_eq_sep() {
     bat()
         .arg("single-line.txt")
