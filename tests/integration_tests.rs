@@ -2010,6 +2010,44 @@ fn tabs_passthrough_wrapped() {
 }
 
 #[test]
+fn tabs_passthrough_wraps_at_terminal_tab_stops() {
+    // The tabs reach column 8 and 16, so 4 more characters fit into 20 columns.
+    for (wrap, expected) in [
+        ("--wrap=character", "   1 \t\tabcd\n      efgh\n"),
+        ("--wrap=word", "   1 \t\tabcd\n     efgh\n"),
+    ] {
+        bat()
+            .arg("--tabs=0")
+            .arg(wrap)
+            .arg("--style=numbers")
+            .arg("--decorations=always")
+            .arg("--terminal-width=20")
+            .write_stdin("\t\tabcd efgh\n")
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn tabs_passthrough_highlight_ends_at_terminal_width() {
+    // The tab reaches column 8 and "ab" column 10, which leaves 10 columns to fill.
+    bat()
+        .arg("--tabs=0")
+        .arg("--wrap=character")
+        .arg("--style=numbers")
+        .arg("--color=always")
+        .arg("--theme=Nord")
+        .arg("--decorations=always")
+        .arg("--terminal-width=20")
+        .arg("--highlight-line=1")
+        .write_stdin("\tab\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::is_match("m {10}\x1B\\[0m\n$").unwrap());
+}
+
+#[test]
 fn tabs_4_wrapped() {
     bat()
         .arg("tabs.txt")

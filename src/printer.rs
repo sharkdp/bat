@@ -59,6 +59,19 @@ fn grapheme_width(grapheme: &str) -> usize {
     }
 }
 
+/// Distance between the tab stops of a terminal, used when tabs are passed through (`--tabs=0`).
+const TERMINAL_TAB_WIDTH: usize = 8;
+
+/// Like `grapheme_width`, but a tab reaches to the next tab stop of the terminal. `column` is
+/// the distance of the grapheme from the left edge of the terminal.
+fn grapheme_width_at(grapheme: &str, column: usize) -> usize {
+    if grapheme == "\t" {
+        TERMINAL_TAB_WIDTH - column % TERMINAL_TAB_WIDTH
+    } else {
+        grapheme_width(grapheme)
+    }
+}
+
 /// Decodes an input line to text and drops a byte order mark on the first line.
 fn decode_line(
     content_type: Option<ContentType>,
@@ -536,6 +549,8 @@ impl<'a> InteractivePrinter<'a> {
         // Whether a non-whitespace grapheme has been seen on the current visual line.
         // Whitespace before any content is indentation, not a break point.
         let mut has_content = false;
+        // Column where the text starts, to the right of the line decorations.
+        let text_start = self.config.term_width.saturating_sub(max_width);
 
         for &(_, region) in regions {
             for chunk in EscapeSequenceIterator::new(region) {
@@ -557,7 +572,7 @@ impl<'a> InteractivePrinter<'a> {
                     let starts_whitespace_run = is_whitespace && !in_whitespace;
                     in_whitespace = is_whitespace;
 
-                    let cw = grapheme_width(grapheme);
+                    let cw = grapheme_width_at(grapheme, text_start + line_width);
                     line_width += cw;
                     if is_whitespace {
                         if starts_whitespace_run && has_content {
@@ -581,7 +596,7 @@ impl<'a> InteractivePrinter<'a> {
                         // No whitespace to break at, or a wide grapheme still does not fit.
                         if line_width > max_width {
                             breaks.push(index);
-                            line_width = cw;
+                            line_width = grapheme_width_at(grapheme, text_start);
                             has_content = !is_whitespace;
                         }
                     }
@@ -984,6 +999,8 @@ impl Printer for InteractivePrinter<'_> {
             }
         } else {
             let mut line_buf = String::new();
+            // Column where the text starts, to the right of the line decorations.
+            let text_start = self.config.term_width.saturating_sub(cursor_max);
             let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word);
             // Word breaks are found over the whole line, because the whitespace to break
             // at can be in an earlier highlighted region or escape sequence chunk.
@@ -1055,7 +1072,10 @@ impl Printer for InteractivePrinter<'_> {
 
                             for grapheme in text.graphemes(true) {
                                 // calculate the displayed width for next character
-                                let cw = grapheme_width(grapheme);
+                                let mut cw = grapheme_width_at(
+                                    grapheme,
+                                    text_start + cursor + current_width,
+                                );
 
                                 // if next character cannot be printed on this line,
                                 // flush the buffer.
@@ -1134,6 +1154,7 @@ impl Printer for InteractivePrinter<'_> {
                                     max_width = cursor_max;
                                     line_buf.clear();
                                     current_width = 0;
+                                    cw = grapheme_width_at(grapheme, text_start);
                                     skip_whitespace = word_wrap;
                                 }
 
