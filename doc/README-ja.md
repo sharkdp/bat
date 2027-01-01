@@ -17,6 +17,7 @@
   [日本語]
   [<a href="README-ko.md">한국어</a>]
   [<a href="README-ru.md">Русский</a>]
+  [<a href="README-vi.md">Tiếng Việt</a>]
 </p>
 
 ### シンタックスハイライト

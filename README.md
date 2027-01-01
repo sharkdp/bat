@@ -18,6 +18,7 @@
   [<a href="doc/README-ja.md">日本語</a>]
   [<a href="doc/README-ko.md">한국어</a>]
   [<a href="doc/README-ru.md">Русский</a>]
+  [<a href="doc/README-vi.md">Tiếng Việt</a>]
 </p>
 
 ### Syntax highlighting
