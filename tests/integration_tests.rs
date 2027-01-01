@@ -686,6 +686,35 @@ fn line_range_2_3() {
         .stdout("line 2\nline 3\n");
 }
 
+#[cfg(unix)]
+#[test]
+fn finite_line_ranges_exit_while_stdin_is_still_open() {
+    let mut child = bat_raw_command()
+        .args(["--paging=never", "--line-range=3", "--line-range=:1"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"one\ntwo\nthree\n").unwrap();
+
+    // The producer has supplied every requested line but has not closed the pipe.
+    if child.wait_timeout(CHILD_WAIT_TIMEOUT).unwrap().is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("bat kept waiting for input after printing its last requested line");
+    }
+
+    child
+        .wait_with_output()
+        .unwrap()
+        .assert()
+        .success()
+        .stdout("one\nthree\n")
+        .stderr("");
+}
+
 #[test]
 fn line_range_up_to_2_from_back() {
     bat()
