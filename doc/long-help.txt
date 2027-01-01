@@ -72,7 +72,7 @@ Options:
           option can be used in addition to control the output width.
 
   -S, --chop-long-lines
-          Truncate all lines longer than screen width. Alias for '--wrap=never'.
+          Disable line wrapping. Alias for '--wrap=never'.
 
       --terminal-width <width>
           Explicitly set the width of the terminal instead of determining it automatically. If

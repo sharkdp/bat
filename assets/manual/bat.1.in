@@ -109,7 +109,7 @@ character wrapping.
 .HP
 \fB\-S\fR, \fB\-\-chop\-long\-lines\fR
 .IP
-Truncate all lines longer than screen width. Alias for '\-\-wrap=never'.
+Disable line wrapping. Alias for '\-\-wrap=never'.
 .HP
 \fB\-\-terminal\-width\fR <width>
 .IP
