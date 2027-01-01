@@ -69,6 +69,7 @@
 - Read the Git index only once when several files of a repository are shown with Git changes or `--diff`, and do not hash it, see #4408 (@kjhq)
 - Run the cache, `--map-syntax` path and piped style integration tests on Windows too, see #4234 (@YuranStephan)
 - CI: cache Rust dependencies in CICD workflow, see #4249 (@JaviCKP)
+- Document how to write and use a local syntax highlighting definition, see #4189 (@puzi12138)
 
 ## Syntaxes
 
