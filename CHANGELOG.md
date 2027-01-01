@@ -13,6 +13,7 @@
 
 ## Bugfixes
 
+- Treat an empty `BAT_CONFIG_PATH` as unset instead of returning an empty path (which makes `--config-file` print a blank line and `--generate-config-file` fail with `Unable to write config file to: `), see #4424 (@Gianlu1107)
 - Put Git change markers on the changed lines of files that Git stores through a filter such as Git LFS, and show those lines with `--diff`, see #4348 (@erendirek)
 - Return `AfterLastRange` instead of `BeforeOrBetweenRanges` from `LineRanges::check()` for `LineRanges::none()`, see #4374 (@Gianlu1107)
 - Detect IO circles on Windows, so e.g. `bat a.txt >> a.txt` exits with an error instead of filling the disk, see #4376 (@prajithmalepati)
