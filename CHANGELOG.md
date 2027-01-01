@@ -73,6 +73,7 @@
 ## Syntaxes
 
 - Map `C:\ProgramData\ssh\administrators_authorized_keys`, the OpenSSH for Windows key file for administrators, to Authorized Keys, see #4235 (@YuranStephan)
+- Add syntax highlighting for Blood, see #4417 (@Gomah)
 
 ## Themes
 
