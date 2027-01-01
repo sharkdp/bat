@@ -6,6 +6,8 @@
     "*.vcxproj",
     "*.vcxproj.filters",
     "*.props",
+    "*.pubxml",
+    "*.runsettings",
     "*.targets",
     "*.slnx",
 ]
