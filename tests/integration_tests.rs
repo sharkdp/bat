@@ -6933,6 +6933,21 @@ fn word_wrap_with_line_numbers() {
 }
 
 #[test]
+fn word_wrap_short_line_that_overflows_after_tab_expansion() {
+    bat()
+        .arg("--wrap=word")
+        .arg("--tabs=8")
+        .arg("--terminal-width=8")
+        .arg("--style=plain")
+        .arg("--decorations=always")
+        .arg("--color=never")
+        .write_stdin("ab\tx y\n")
+        .assert()
+        .success()
+        .stdout("ab\nx y\n");
+}
+
+#[test]
 fn word_wrap_short_line_no_wrap() {
     bat()
         .arg("--wrap=word")

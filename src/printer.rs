@@ -984,7 +984,14 @@ impl Printer for InteractivePrinter<'_> {
             }
         } else {
             let mut line_buf = String::new();
-            let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word);
+            // Printable ASCII uses one column per byte. If the line fits, we can
+            // skip finding word breaks. Tabs can expand beyond the available width.
+            let word_wrap = matches!(self.config.wrapping_mode, WrappingMode::Word)
+                && (line.len() > cursor_max
+                    || !line
+                        .trim_end_matches(['\r', '\n'])
+                        .bytes()
+                        .all(|b| (0x20..0x7F).contains(&b)));
             // Word breaks are found over the whole line, because the whitespace to break
             // at can be in an earlier highlighted region or escape sequence chunk.
             let mut word_breaks = if word_wrap {
