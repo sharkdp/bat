@@ -53,6 +53,7 @@
 - Do not invoke the pager for `-h`/`--help` when stdout is not a terminal, and honor `--paging=always` and `-pp`, see #4253 (@hvboq)
 - Bound the `-A` tab placeholder by the terminal width, so a huge `--tabs` value no longer reserves gigabytes for a single tab and gets the process OOM-killed, see #4252 (@xerxes0001)
 - Keep apostrophes in pager paths on Windows, so a pager under `C:\Users\O'Neil\` is found instead of failing with "Could not parse pager command", see #4236 (@YuranStephan)
+- Allow space-separated hyphen values (such as `-2:`, `-grid`, or `-numbers`) for `--highlight-line` / `-H` and `--style`, see #4242 (@yxshee)
 - Report `'<path>' is a directory.` on Windows when a directory is passed, instead of `Access is denied. (os error 5)`, see #4340 (@erendirek)
 - Treat an empty `BAT_CONFIG_DIR` or `BAT_CACHE_PATH` as unset instead of as the current directory, so `bat` no longer reads `./config` as its config file and `bat cache` no longer writes or deletes files there, see #4383 (@harmless-bot)
 
