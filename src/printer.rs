@@ -31,7 +31,7 @@ use crate::input::OpenedInput;
 use crate::line_range::{MaxBufferedLineNumber, RangeCheckResult};
 use crate::output::OutputHandle;
 use crate::preprocessor::{
-    expand_tabs, replace_nonprintable, sanitize, sanitize_for_terminal, strip_ansi,
+    display_width, expand_tabs, replace_nonprintable, sanitize, sanitize_for_terminal, strip_ansi,
     strip_overstrike,
 };
 use crate::style::StyleComponent;
@@ -512,7 +512,7 @@ impl<'a> InteractivePrinter<'a> {
             );
         }
 
-        *cursor += text.len();
+        *cursor += display_width(text);
         Cow::Borrowed(text)
     }
 
@@ -919,8 +919,9 @@ impl Printer for InteractivePrinter<'_> {
                     match chunk {
                         // Regular text.
                         EscapeSequence::Text(text) => {
-                            let text = self.preprocess(text, &mut cursor_total);
                             let text_trimmed = text.trim_end_matches(['\r', '\n']);
+                            let line_ending = &text[text_trimmed.len()..];
+                            let text_trimmed = self.preprocess(text_trimmed, &mut cursor_total);
 
                             if self.ansi_style.is_empty() {
                                 write!(
@@ -928,7 +929,7 @@ impl Printer for InteractivePrinter<'_> {
                                     "{}",
                                     as_terminal_escaped(
                                         style,
-                                        text_trimmed,
+                                        &text_trimmed,
                                         true_color,
                                         colored_output,
                                         italics,
@@ -952,21 +953,17 @@ impl Printer for InteractivePrinter<'_> {
                             }
 
                             // Pad the rest of the line.
-                            if text.len() != text_trimmed.len() {
+                            if !line_ending.is_empty() {
                                 if let Some(background_color) = background_color {
                                     let ansi_style = Style {
                                         background: to_ansi_color(background_color, true_color),
                                         ..Default::default()
                                     };
 
-                                    let width = if cursor_total <= cursor_max {
-                                        cursor_max - cursor_total + 1
-                                    } else {
-                                        0
-                                    };
+                                    let width = cursor_max.saturating_sub(cursor_total);
                                     write!(handle, "{}", ansi_style.paint(" ".repeat(width)))?;
                                 }
-                                write!(handle, "{}", &text[text_trimmed.len()..])?;
+                                write!(handle, "{line_ending}")?;
                             }
                         }
 

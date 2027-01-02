@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use unicode_width::UnicodeWidthStr;
+
 use crate::{
     nonprintable_notation::NonprintableNotation,
     vscreen::{has_ansi_introducer, EscapeSequenceOffsets, EscapeSequenceOffsetsIterator},
@@ -7,6 +9,16 @@ use crate::{
 
 const SPACES: &str = "                                                                ";
 const BOX_DASHES: &str = "────────────────────────────────────────────────────────────────";
+
+/// Displayed terminal column width of a text slice without ANSI escapes or tabs.
+#[inline]
+pub(crate) fn display_width(text: &str) -> usize {
+    if text.bytes().all(|b| (0x20..0x7F).contains(&b)) {
+        text.len()
+    } else {
+        text.width()
+    }
+}
 
 #[inline]
 fn push_repeated_spaces(buf: &mut String, mut count: usize) {
@@ -37,7 +49,7 @@ pub(crate) fn expand_tabs<'a>(
 ) -> Cow<'a, str> {
     if !has_ansi_introducer(line) {
         if !line.as_bytes().contains(&b'\t') {
-            *cursor += line.len();
+            *cursor += display_width(line);
             return Cow::Borrowed(line);
         }
 
@@ -45,15 +57,16 @@ pub(crate) fn expand_tabs<'a>(
         let mut rest = line;
         while let Some(index) = rest.find('\t') {
             if index > 0 {
-                *cursor += index;
-                buffer.push_str(&rest[..index]);
+                let prefix = &rest[..index];
+                *cursor += display_width(prefix);
+                buffer.push_str(prefix);
             }
             let spaces = (width - (*cursor % width)).min(max_spaces);
             *cursor += spaces;
             push_repeated_spaces(&mut buffer, spaces);
             rest = &rest[index + 1..];
         }
-        *cursor += rest.len();
+        *cursor += display_width(rest);
         buffer.push_str(rest);
         return Cow::Owned(buffer);
     }
@@ -67,8 +80,9 @@ pub(crate) fn expand_tabs<'a>(
                 while let Some(index) = text.find('\t') {
                     // Add previous text.
                     if index > 0 {
-                        *cursor += index;
-                        buffer.push_str(&text[0..index]);
+                        let prefix = &text[0..index];
+                        *cursor += display_width(prefix);
+                        buffer.push_str(prefix);
                     }
 
                     // Add tab.
@@ -80,7 +94,7 @@ pub(crate) fn expand_tabs<'a>(
                     text = &text[index + 1..text.len()];
                 }
 
-                *cursor += text.len();
+                *cursor += display_width(text);
                 buffer.push_str(text);
             }
             _ => {
@@ -698,4 +712,45 @@ fn test_expand_tabs_is_bounded_by_max_spaces() {
         format!("\x1b[31ma{}b\x1b[0m", " ".repeat(80))
     );
     assert_eq!(cursor, 82);
+}
+
+#[test]
+fn test_expand_tabs_aligns_multibyte_and_wide_characters() {
+    // 2-byte single-column character ('é', width 1) reaches tab stop 4 with 3 spaces.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("é\tb", 4, 80, &mut cursor), "é   b");
+    assert_eq!(cursor, 5);
+
+    // 3-byte single-column character ('ก', width 1) reaches tab stop 4 with 3 spaces.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("ก\tb", 4, 80, &mut cursor), "ก   b");
+    assert_eq!(cursor, 5);
+
+    // Double-width character ('日', width 2) reaches tab stop 4 with 2 spaces.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("日\tb", 4, 80, &mut cursor), "日  b");
+    assert_eq!(cursor, 5);
+
+    // Combining mark ('e' + U+0301, width 1) reaches tab stop 4 with 3 spaces.
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("e\u{0301}\tb", 4, 80, &mut cursor),
+        "e\u{0301}   b"
+    );
+    assert_eq!(cursor, 5);
+
+    // Multi-chunk syntax highlighting without a tab in the first chunk keeps display-column cursor.
+    let mut cursor = 0;
+    assert_eq!(expand_tabs("é", 4, 80, &mut cursor), "é");
+    assert_eq!(cursor, 1);
+    assert_eq!(expand_tabs("\tb", 4, 80, &mut cursor), "   b");
+    assert_eq!(cursor, 5);
+
+    // ANSI escape sequences do not affect display-column tab stops.
+    let mut cursor = 0;
+    assert_eq!(
+        expand_tabs("\x1b[31m日\tb\x1b[0m", 4, 80, &mut cursor),
+        "\x1b[31m日  b\x1b[0m"
+    );
+    assert_eq!(cursor, 5);
 }

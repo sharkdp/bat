@@ -7550,3 +7550,70 @@ fn tabs_expansion_is_bounded_by_the_terminal_width() {
     let text = from_utf8(&output).expect("valid UTF-8");
     assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
 }
+
+#[test]
+fn tabs_expansion_aligns_multibyte_and_wide_utf8() {
+    bat()
+        .args([
+            "--tabs=4",
+            "--style=plain",
+            "--decorations=always",
+            "--color=never",
+            "--wrap=never",
+            "--paging=never",
+        ])
+        .write_stdin("a\tx\né\tx\nก\tx\n日\tx\n")
+        .assert()
+        .success()
+        .stdout("a   x\né   x\nก   x\n日  x\n");
+}
+
+#[test]
+fn highlight_line_nowrap_pads_multibyte_and_crlf_to_terminal_width() {
+    let run = |input: &str| {
+        let output = bat()
+            .args([
+                "--highlight-line=1",
+                "--terminal-width=20",
+                "--style=plain",
+                "--decorations=always",
+                "--color=always",
+                "--wrap=never",
+                "--paging=never",
+                "--theme=Monokai Extended",
+                "--language=txt",
+            ])
+            .write_stdin(input)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("valid UTF-8")
+    };
+
+    let ascii_lf = run("a\n");
+    let utf8_lf = run("é\n");
+    let wide_lf = run("日\n");
+    let ascii_crlf = run("a\r\n");
+
+    // 1-column characters ('a', 'é') receive 19 padding spaces on a 20-column terminal,
+    // regardless of UTF-8 byte length or CRLF line ending.
+    assert!(
+        ascii_lf.contains(&" ".repeat(19)) && !ascii_lf.contains(&" ".repeat(20)),
+        "unexpected ascii LF padding: {ascii_lf:?}"
+    );
+    assert!(
+        utf8_lf.contains(&" ".repeat(19)) && !utf8_lf.contains(&" ".repeat(20)),
+        "unexpected utf8 LF padding: {utf8_lf:?}"
+    );
+    assert!(
+        ascii_crlf.contains(&" ".repeat(19)) && !ascii_crlf.contains(&" ".repeat(20)),
+        "unexpected ascii CRLF padding: {ascii_crlf:?}"
+    );
+    // 2-column CJK character ('日') receives 18 padding spaces on a 20-column terminal.
+    assert!(
+        wide_lf.contains(&" ".repeat(18)) && !wide_lf.contains(&" ".repeat(19)),
+        "unexpected wide LF padding: {wide_lf:?}"
+    );
+}
