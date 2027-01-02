@@ -483,6 +483,11 @@ bat --list-themes | fzf --preview="bat --theme={} --color=always /path/to/file"
 You can use the `--theme-dark` / `--theme-light` options or the `BAT_THEME_DARK` / `BAT_THEME_LIGHT` environment variables
 to customize the themes used. This is especially useful if you frequently switch between dark and light mode.
 
+When the output is redirected (for example, in an `fzf` preview command), `bat` cannot detect
+the terminal background and assumes a dark background. Pass an explicit `--theme`, or use
+`--theme=auto:always` to query the terminal's colors anyway (or `--theme=auto:system` on
+macOS), in those commands.
+
 You can also use a custom theme by following the
 ['Adding new themes' section below](#adding-new-themes).
 
