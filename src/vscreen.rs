@@ -684,11 +684,12 @@ impl<'a> EscapeSequenceOffsetsIterator<'a> {
             start_final_byte = end;
         }
 
-        // Take the last char.
-        let end_of_sequence = match self.chars.next() {
-            None => start_final_byte,
-            Some((i, c)) => i + c.len_utf8(),
-        };
+        // Only consume a CSI final byte. An interrupted sequence may be
+        // followed by another escape sequence or ordinary text.
+        let end_of_sequence = self
+            .chars
+            .next_if(|&(_, c)| matches!(c, '\x40'..='\x7E'))
+            .map_or(start_final_byte, |(i, _)| i + 1);
 
         EscapeSequenceOffsets::CSI {
             start_sequence,
