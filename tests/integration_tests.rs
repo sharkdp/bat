@@ -3270,6 +3270,27 @@ fn empty_directory_env_vars_are_ignored() {
 }
 
 #[test]
+fn xdg_directory_env_vars_are_honored() {
+    let tmp_dir = tempdir().expect("can create temporary directory");
+    let xdg_config = tmp_dir.path().join("xdg-config");
+    let xdg_cache = tmp_dir.path().join("xdg-cache");
+
+    bat_with_config()
+        .env("XDG_CONFIG_HOME", &xdg_config)
+        .arg("--config-dir")
+        .assert()
+        .success()
+        .stdout(format!("{}\n", xdg_config.join("bat").display()));
+
+    bat_with_config()
+        .env("XDG_CACHE_HOME", &xdg_cache)
+        .arg("--cache-dir")
+        .assert()
+        .success()
+        .stdout(format!("{}\n", xdg_cache.join("bat").display()));
+}
+
+#[test]
 #[serial]
 fn config_read_arguments_from_file() {
     mocked_pagers::with_mocked_versions_of_more_and_most_in_path(|| {
