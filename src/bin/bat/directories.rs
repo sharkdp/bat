@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use etcetera::BaseStrategy;
 use once_cell::sync::Lazy;
 
-/// Wrapper for 'etcetera' that checks BAT_CACHE_PATH and BAT_CONFIG_DIR and falls back to the
-/// Windows known folder locations on Windows & the XDG Base Directory Specification everywhere else.
+/// Wrapper for 'etcetera' that checks BAT_CACHE_PATH and BAT_CONFIG_DIR, then XDG_CACHE_HOME and
+/// XDG_CONFIG_HOME (including on Windows), and falls back to the Windows known folder locations on
+/// Windows & the XDG Base Directory Specification everywhere else.
 pub struct BatProjectDirs {
     cache_dir: PathBuf,
     config_dir: PathBuf,
@@ -19,25 +20,27 @@ fn dir_from_env(key: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+fn resolve_dir(bat_env: &str, xdg_env: &str, fallback: &Path) -> PathBuf {
+    if let Some(dir) = dir_from_env(bat_env) {
+        return dir;
+    }
+
+    // etcetera uses the Windows known-folder strategy on Windows and ignores XDG_* variables.
+    if cfg!(windows) {
+        if let Some(dir) = dir_from_env(xdg_env) {
+            return dir.join("bat");
+        }
+    }
+
+    fallback.join("bat")
+}
+
 impl BatProjectDirs {
     fn new() -> Option<BatProjectDirs> {
         let basedirs = etcetera::choose_base_strategy().ok()?;
 
-        // Checks whether or not `$BAT_CACHE_PATH` is set. If it isn't, set the cache dir to our
-        // system's default cache home.
-        let cache_dir = if let Some(cache_dir) = dir_from_env("BAT_CACHE_PATH") {
-            cache_dir
-        } else {
-            basedirs.cache_dir().join("bat")
-        };
-
-        // Checks whether or not `$BAT_CONFIG_DIR` is set. If it isn't, set the config dir to our
-        // system's default configuration home.
-        let config_dir = if let Some(config_dir) = dir_from_env("BAT_CONFIG_DIR") {
-            config_dir
-        } else {
-            basedirs.config_dir().join("bat")
-        };
+        let cache_dir = resolve_dir("BAT_CACHE_PATH", "XDG_CACHE_HOME", &basedirs.cache_dir());
+        let config_dir = resolve_dir("BAT_CONFIG_DIR", "XDG_CONFIG_HOME", &basedirs.config_dir());
 
         Some(BatProjectDirs {
             cache_dir,
