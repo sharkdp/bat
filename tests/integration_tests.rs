@@ -7550,3 +7550,23 @@ fn tabs_expansion_is_bounded_by_the_terminal_width() {
     let text = from_utf8(&output).expect("valid UTF-8");
     assert_eq!(text, format!("a{}b\n", " ".repeat(80)));
 }
+
+#[cfg(feature = "application")]
+#[test]
+fn fish_completion_functions_do_not_rely_on_unexported_bat_var() {
+    let output = bat()
+        .args(["--completion", "fish"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let script = from_utf8(&output).expect("valid UTF-8");
+    assert!(script.contains("set -l bat "));
+    assert!(script.contains("command bat --no-paging --list-languages"));
+    assert!(!script.contains("function __bat_complete_one_language -a comp\n    command $bat"));
+    assert!(
+        !script.contains("function __bat_complete_list_languages\n    for spec in (command $bat")
+    );
+}
