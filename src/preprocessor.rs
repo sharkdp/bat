@@ -455,6 +455,13 @@ fn test_strip_ansi() {
 }
 
 #[test]
+fn test_strip_ansi_interrupted_csi() {
+    assert_eq!(strip_ansi("start\x1b[31\x1b[0mend"), "startend");
+    assert_eq!(strip_ansi("a\u{9B}31界b"), "a界b");
+    assert_eq!(strip_ansi("a\x1b[2\rb"), "a\rb");
+}
+
+#[test]
 fn test_strip_ansi_8bit_c1_introducers() {
     assert_eq!(strip_ansi("a\u{9B}31mRED\u{9B}0mb"), "aREDb");
     assert_eq!(strip_ansi("a\x1bP1;0|payload\x1b\\b"), "ab");
