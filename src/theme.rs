@@ -218,8 +218,7 @@ fn theme_impl(options: ThemeOptions, detector: &dyn ColorSchemeDetector) -> Them
 fn choose_theme_opt(color_scheme: Option<ColorScheme>, options: ThemeOptions) -> ThemeResult {
     ThemeResult {
         color_scheme,
-        theme: color_scheme
-            .and_then(|c| choose_theme(options, c))
+        theme: choose_theme(options, color_scheme.unwrap_or_default())
             .unwrap_or(ThemeName::Default),
     }
 }
@@ -457,9 +456,19 @@ mod tests {
         use super::*;
 
         #[test]
-        fn chooses_default_theme_if_unknown() {
+        fn chooses_configured_dark_theme_if_unknown() {
             let options = ThemeOptions {
                 theme_dark: Some(ThemeName::Named("Dark".to_string())),
+                theme_light: Some(ThemeName::Named("Light".to_string())),
+                ..Default::default()
+            };
+            let detector = ConstantDetector(None);
+            assert_eq!("Dark", theme_impl(options, &detector).to_string());
+        }
+
+        #[test]
+        fn chooses_default_theme_if_unknown_and_no_dark_theme_configured() {
+            let options = ThemeOptions {
                 theme_light: Some(ThemeName::Named("Light".to_string())),
                 ..Default::default()
             };
